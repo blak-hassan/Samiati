@@ -8,10 +8,10 @@ with **80 static pages** in the route table. It includes the accepted text pilot
 account-owned drafts/corrections, private review, authoritative metrics/campaign
 accounting, admin/fixtures and the connected contributor screens.
 
-Latest full suite: **1,421 passed / zero failed across 107 files**. Repository
-TypeScript exits 0 and global ESLint exits 0 with **zero errors**. A repository-wide
-Prettier check still reports pre-existing style debt in 395 files; that is tracked
-by the tooling gate and was not mass-reformatted for this Changa checkpoint. See
+Latest full suite: **1,421 passed / zero failed across 107 files**, plus the
+production-route regressions added after the release. Repository TypeScript
+exits 0, global ESLint exits 0 with **zero errors**, and `npm run format:check`
+passes on the released tree. See
 [text pilot gates](gates/changa-text-pilot.md),
 [changa completion gates](changa-completion/GATES.md),
 [campaign acceptance](CHANGA_CAMPAIGN_BOUNDARY_ROOT_REVIEW.md),
@@ -21,13 +21,34 @@ and [correction acceptance](CHANGA_CORRECTION_UI_ROOT_REVIEW.md).
 Local **C01–C04, text-only C06, private review, authoritative metrics/campaign
 accounting, admin/fixtures and connected contributor screens are complete** with
 recorded source evidence. The integrated manager → contributor → reviewer →
-activity journey is proven by `tests/changa-pilot-journey.test.ts`. **C05 media and
+activity journey is proven by `tests/changa-pilot-journey.test.ts`. Connected
+Changa routes can now be enabled in production with the exact build-time value
+`NEXT_PUBLIC_CHANGA_PILOT_UI=true`; Convex policy remains the authoritative gate
+([CHANGA_PILOT_ACCESS.md](CHANGA_PILOT_ACCESS.md)). **C05 media and
 cultural/dialect inputs remain deliberately fail-closed and separately gated** under
 `CHANGA_IMPLEMENTATION_PLAN.md`; attachments, asset review and advanced task types
 still return explicit "text-only"/"outside the text pilot" errors rather than simulated
 completion. Dataset release/training, hosted auth/provider/language evidence, real-device
 and accessibility checks, account-lifecycle/erasure policy and deployment remain separate.
 Deletion/deployment stay aside.
+
+## Open live-release actions (external to this checkout)
+
+These cannot be completed from local source and remain operator actions:
+
+- [ ] Rotate/revoke the provider credential that appeared in an earlier remote
+      branch history. No secret value remains in the released tree.
+- [ ] Confirm Vercel production deployment is paused or approval-gated before
+      the first invitation wave. The Vercel CLI is not available locally.
+- [ ] Confirm hosted CI is green on the exact release commit. GitHub CLI is not
+      authenticated locally.
+- [ ] Execute staging evidence with real Clerk/Convex/provider accounts: account
+      isolation, export/deletion behavior, provider failure and spend caps,
+      language review, phone accessibility, alerts, backup restore and rollback.
+- [ ] Decide retention/public-content policy before enabling destructive account
+      deletion; it stays disabled until then.
+- [ ] Configure hosted Convex pilot flags (see `CHANGA_PILOT_ACCESS.md`) before
+      setting `NEXT_PUBLIC_CHANGA_PILOT_UI=true` in the web build.
 
 Earlier build and failing/corrected checkpoints remain in their uniquely
 prefixed reports and evidence; root current artifacts are promoted only after

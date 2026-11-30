@@ -62,6 +62,31 @@ profile, administrative, media, worker, or dataset surfaces. The presence of
 these helpers does not mean those paths are admitted or globally secured. Other
 Changa routes and UI availability remain unchanged for later reviewed leaves.
 
+## Connected UI availability in the first release
+
+The connected contributor, campaign, review, activity and admin screens are an
+explicit frontend opt-in: set the exact build-time value
+`NEXT_PUBLIC_CHANGA_PILOT_UI=true` together with a configured
+`NEXT_PUBLIC_CONVEX_URL`. This works in production as well as local
+development; without either value those routes stay deferred, so an
+unconfigured build never mounts connected Convex hooks. The sample-only
+`NEXT_PUBLIC_CHANGA_PREVIEW` flag remains development-only and must not be used
+in production.
+
+This flag only makes routes available. Convex still enforces the pilot cohort,
+canonical language, reviewer/manager role and `SAMIATI_ENABLE_CHANGA_INTAKE`
+boundary on every read and write, so an unconfigured deployment cannot admit a
+contributor. Configure the server policy before enabling the frontend:
+
+- `SAMIATI_ENABLE_CHANGA_PILOT=true`
+- `SAMIATI_ENABLE_CHANGA_INTAKE=true`
+- `SAMIATI_CHANGA_PILOT_SUBJECTS` (explicit Clerk subject allowlist)
+- `SAMIATI_CHANGA_PILOT_LANGUAGES` (`sheng`, `sw`, `en`; aliases normalized)
+
+`SAMIATI_ENABLE_CHANGA_PILOT_FIXTURES` is only for an isolated disposable
+development deployment. `tests/changa-production-access.test.ts` covers the
+production opt-in, the closed default and the development-only preview.
+
 The policy validates configuration shape and access eligibility; it does not
 approve language quality, consent scope, processing evidence, source rights, or
 dataset publication. Existing consent/version checks, rate limits, deterministic

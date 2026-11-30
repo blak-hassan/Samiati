@@ -1,6 +1,10 @@
+import { isChangaPilotUi } from '../../config/betaScope';
+
 export const CHANGA_ADMIN_PATH = '/dashboard/changa-admin';
 
-// The connected workspace is opt-in for locally run pilot verification.
-// Convex independently checks every account, role, language and write.
-export const isLocalChangaPilotUi =
-  process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CHANGA_PILOT_UI === 'true';
+/**
+ * Connected pilot workspace opt-in. It is intentionally environment-independent:
+ * production also requires the exact `true` value, and the Convex pilot policy
+ * remains the authoritative admission boundary for every operation.
+ */
+export const isLocalChangaPilotUi = isChangaPilotUi;

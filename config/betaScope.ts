@@ -8,8 +8,17 @@ export const DEFERRED_BETA_SURFACES: readonly BetaSurface[] = Object.freeze([
   'changa',
 ]);
 
+/**
+ * Connected Changa screens are an explicit opt-in in any environment. This is
+ * only route availability: Convex independently enforces the pilot cohort,
+ * language, role and intake policy on every read and write.
+ */
+export const isChangaPilotUi =
+  process.env.NEXT_PUBLIC_CHANGA_PILOT_UI === 'true' &&
+  Boolean(process.env.NEXT_PUBLIC_CONVEX_URL);
+
 export function isBetaSurfaceDeferred(surface: BetaSurface): boolean {
-  if (surface === 'changa' && isLocalChangaPreview) return false;
+  if (surface === 'changa' && (isLocalChangaPreview || isChangaPilotUi)) return false;
   return DEFERRED_BETA_SURFACES.includes(surface);
 }
 
