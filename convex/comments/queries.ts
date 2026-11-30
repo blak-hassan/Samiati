@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Get comments for a target (post/contribution)
 export const list = query({
@@ -9,6 +10,7 @@ export const list = query({
         targetType: v.union(v.literal('post'), v.literal('contribution')),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         // Bound the result so a thread with thousands of comments can't
         // blow up the payload; nested replies stay intact for typical use.
         const comments = await ctx.db
@@ -48,6 +50,7 @@ export const list = query({
                 ...c,
                 author: author ? {
                     name: author.name,
+                    handle: author.handle,
                     avatar: author.avatar,
                 } : null,
                 userVote: commentVoteMap.get(c._id) ?? 0,

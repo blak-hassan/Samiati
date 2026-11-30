@@ -3,15 +3,18 @@ import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
 import type { Doc } from "../_generated/dataModel";
 
-// Fields to strip from public profiles
-const SENSITIVE_FIELDS = ["email", "clerkId", "moderatorStatus"] as const;
+// These are the fields consumed by the public ProfileScreen and its adapter.
+// Keep this projection explicit so newly added account fields stay private.
+const PUBLIC_PROFILE_FIELDS = [
+    "name", "handle", "avatar", "bio", "culturalBackground", "location",
+    "xp", "level", "badges", "followerCount", "followingCount", "languages",
+    "role", "isGuest",
+] as const;
 
-function sanitizeUser(user: Record<string, unknown>) {
-    const sanitized = { ...user };
-    for (const field of SENSITIVE_FIELDS) {
-        sanitized[field] = undefined;
-    }
-    return sanitized;
+function publicProfile(user: Doc<"users">) {
+    const profile: Record<string, unknown> = {};
+    for (const field of PUBLIC_PROFILE_FIELDS) profile[field] = user[field];
+    return profile as Pick<Doc<"users">, (typeof PUBLIC_PROFILE_FIELDS)[number]>;
 }
 
 // Product spec §17 — contributor titles. Progression depends on verified
@@ -75,12 +78,19 @@ const ACCEPTED_STATUSES = new Set(["validated", "curated"]);
 export const getDashboard = query({
     args: {
         userId: v.optional(v.id("users")),
+        handle: v.optional(v.string()),
+        expectedClerkId: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
         let user: Doc<"users"> | null = null;
         try {
             if (args.userId) {
                 user = await ctx.db.get(args.userId);
+            } else if (args.handle) {
+                user = await ctx.db
+                    .query("users")
+                    .withIndex("by_handle", (q) => q.eq("handle", args.handle!))
+                    .unique();
             } else {
                 user = await getCurrentUser(ctx);
             }
@@ -95,7 +105,11 @@ export const getDashboard = query({
         } catch {
             // Auth unavailable — treat as logged out.
         }
+        if (args.expectedClerkId !== undefined && currentUser?.clerkId !== args.expectedClerkId) return null;
         const isMe = currentUser?._id === user._id;
+        // A private profile must not trigger any follower or activity aggregates.
+        if (!isMe && !(user.profileVisible ?? true)) return null;
+        const exposeChanga = isMe || (user.showChanga ?? true);
 
         let isFollowing = false;
         if (currentUser && !isMe) {
@@ -107,17 +121,24 @@ export const getDashboard = query({
             isFollowing = !!follow;
         }
 
-        // Real counts maintained by the follow/unfollow mutations (users.mutations).
-        // Reading the maintained field keeps the profile accurate past 1,000 followers
-        // and avoids a hot-path table scan on every profile view.
-        const followerCount = (user.followerCount as number | undefined) ?? 0;
-        const followingCount = (user.followingCount as number | undefined) ?? 0;
+        // Real counts from the followers table — never denormalized guesses.
+        const followerCount = (await ctx.db
+            .query("followers")
+            .withIndex("by_following", (q) => q.eq("followingId", user._id))
+            .take(1000)).length;
+        const followingCount = (await ctx.db
+            .query("followers")
+            .withIndex("by_follower", (q) => q.eq("followerId", user._id))
+            .take(1000)).length;
 
         // Contribution pipeline (Changa submissions).
-        const submissions = await ctx.db
+        const allSubmissions = exposeChanga ? await ctx.db
             .query("changaSubmissions")
             .withIndex("by_user_status", (q) => q.eq("userId", user._id))
-            .take(1000);
+            .take(1000) : [];
+        const submissions = isMe
+            ? allSubmissions
+            : allSubmissions.filter((submission) => ACCEPTED_STATUSES.has(submission.status));
 
         const byStatus: Record<string, number> = {};
         const byType: Record<string, { total: number; accepted: number }> = {};
@@ -152,15 +173,15 @@ export const getDashboard = query({
             .slice(0, 5)
             .map(([code]) => code);
 
-        const storedStats = await ctx.db
+        const storedStats = isMe && exposeChanga ? await ctx.db
             .query("changaUserStats")
             .withIndex("by_user", (q) => q.eq("userId", user._id))
-            .first();
+            .first() : null;
 
-        const validationCount = (await ctx.db
+        const validationCount = isMe && exposeChanga ? (await ctx.db
             .query("changaValidationVotes")
             .withIndex("by_validator", (q) => q.eq("validatorId", user._id))
-            .take(1000)).length;
+            .take(1000)).length : 0;
 
         // Meaningful activity timeline (spec §10): submissions + validation
         // work, most recent first. Legacy contributions have no timestamp so
@@ -187,14 +208,21 @@ export const getDashboard = query({
             });
         }
 
-        const recentVotes = await ctx.db
+        const recentVotes = exposeChanga ? await ctx.db
             .query("changaValidationVotes")
             .withIndex("by_validator", (q) => q.eq("validatorId", user._id))
             .order("desc")
-            .take(10);
+            .take(10) : [];
 
         for (const vote of recentVotes) {
             const target = await ctx.db.get(vote.submissionId);
+            if (!isMe && (!target || !ACCEPTED_STATUSES.has(target.status))) continue;
+            if (!isMe && target?.userId) {
+                const targetOwner = await ctx.db.get(target.userId);
+                if (!targetOwner || !(targetOwner.profileVisible ?? true) || !(targetOwner.showChanga ?? true)) continue;
+            } else if (!isMe) {
+                continue;
+            }
             timeline.push({
                 kind: "validation",
                 id: vote._id,
@@ -208,16 +236,16 @@ export const getDashboard = query({
         timeline.sort((a, b) => b.timestamp - a.timestamp);
         const recentTimeline = timeline.slice(0, 12);
 
-        const legacyContributionCount = (await ctx.db
+        const legacyContributionCount = isMe && exposeChanga ? (await ctx.db
             .query("contributions")
             .withIndex("by_user", (q) => q.eq("userId", user._id))
-            .take(1000)).length;
+            .take(1000)).length : 0;
 
         // Language role grants (Changa reputation, spec §16).
-        const roleGrants = await ctx.db
+        const roleGrants = exposeChanga ? await ctx.db
             .query("changaRoleGrants")
             .withIndex("by_user_language", (q) => q.eq("userId", user._id))
-            .take(50);
+            .take(50) : [];
         const now = Date.now();
         const activeRoles = roleGrants
             .filter((grant) => grant.status === "active" && (!grant.expiresAt || grant.expiresAt > now))
@@ -231,7 +259,7 @@ export const getDashboard = query({
             acceptRate,
         });
 
-        const profile = (isMe ? user : sanitizeUser(user as Record<string, unknown>)) as typeof user;
+        const profile = isMe ? user : publicProfile(user);
 
         return {
             profile: {
@@ -252,11 +280,11 @@ export const getDashboard = query({
                 needsFix: byStatus["needs_fix"] ?? 0,
                 rejected: byStatus["rejected"] ?? 0,
                 withdrawn: byStatus["withdrawn"] ?? 0,
-                acceptRate,
-                reviewAgreementRate: storedStats?.reviewAgreementRate ?? 0,
-                trustScore: storedStats?.trustScore ?? 0,
+                acceptRate: isMe ? acceptRate : 0,
+                reviewAgreementRate: isMe ? storedStats?.reviewAgreementRate ?? 0 : 0,
+                trustScore: isMe ? storedStats?.trustScore ?? 0 : 0,
                 validationCount,
-                streakDays: storedStats?.streakDays ?? 0,
+                streakDays: isMe ? storedStats?.streakDays ?? 0 : 0,
                 // Voice recordings are a dedicated metric (spec §6/§12):
                 // audio_reading submissions are also counted in byType, but
                 // surfaced prominently on the profile as their own stat.
@@ -265,7 +293,7 @@ export const getDashboard = query({
                 byType,
                 byLanguage,
                 topLanguages,
-                badges: storedStats?.badges ?? [],
+                badges: isMe ? storedStats?.badges ?? [] : [],
             },
             contributorLevel,
             activeRoles,
@@ -273,10 +301,10 @@ export const getDashboard = query({
             timeline: recentTimeline,
             // Privacy (spec §25–27): absent = public/all-on, written by updatePrivacy.
             privacy: {
-                profileVisible: user.profileVisible ?? true,
-                showChanga: user.showChanga ?? true,
-                voiceDataAllowed: user.voiceDataAllowed ?? true,
-                culturalDataAllowed: user.culturalDataAllowed ?? true,
+                profileVisible: isMe ? user.profileVisible ?? true : true,
+                showChanga: isMe ? user.showChanga ?? true : exposeChanga,
+                voiceDataAllowed: isMe ? user.voiceDataAllowed ?? true : false,
+                culturalDataAllowed: isMe ? user.culturalDataAllowed ?? true : false,
             },
         };
     },

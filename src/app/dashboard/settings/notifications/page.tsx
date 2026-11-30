@@ -1,16 +1,15 @@
-"use client";
+'use client';
 
-import SettingsNotificationsScreen from "@/components/screens/SettingsNotificationsScreen";
-import SettingsLayoutClient from "@/components/settings/SettingsLayoutClient";
-import { useNavigation } from "@/hooks/useNavigation";
-import { Screen } from "@/types";
+import SettingsNotificationsScreen from '@/components/screens/SettingsNotificationsScreen';
+import { useAccountSettings } from '@/hooks/useAccountSettings';
 
 export default function SettingsNotificationsPage() {
-    const { navigate, goBack } = useNavigation();
+  const { notificationPreferences, setNotificationPreference } = useAccountSettings();
 
-    return (
-        <SettingsLayoutClient activeScreen={Screen.SETTINGS_NOTIFICATIONS}>
-            <SettingsNotificationsScreen navigate={navigate} goBack={goBack} />
-        </SettingsLayoutClient>
-    );
+  return (
+    <SettingsNotificationsScreen
+      notificationPreferences={notificationPreferences}
+      onChange={setNotificationPreference}
+    />
+  );
 }

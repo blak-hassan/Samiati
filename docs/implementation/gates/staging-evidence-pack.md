@@ -1,0 +1,10 @@
+# Gates: executable staging evidence preparation
+
+- [x] G1: The read-only HTTP smoke runner uses an explicit validated origin, route-specific status/redirect expectations, controlled timeouts and redacted failure output with a nonzero failure exit.
+      CHECK: npx --no-install vitest run tests/ui-smoke.test.ts
+      EXPECT: Exit 0; mocked redirect, outage, runtime-error, timeout and invalid-origin cases distinguish success from failure without real requests.
+      EVIDENCE: Root expanded tests pass 20/20 with mocked fetch only, including real CLI subprocesses with an injected mock transport and actual zero/nonzero exit verification. Root reproduced/fixed credential-bearing redirect acceptance and missing transport cleanup on 200/307/503. Explicit origin, manual redirects, bounded prefix/timeouts and redacted output remain. No server/browser/app request was made.
+- [x] G2: A practical evidence pack maps outstanding auth/history/language/cost/lifecycle/monitoring/restore/rollback checks to operator actions, required artifacts and honest unverified states.
+      EVIDENCE: `docs/implementation/STAGING_EVIDENCE_PACK.md` contains concrete staging steps and blank evidence fields. It identifies required human/credentialed/approved operations and records current lifecycle and disabled-feature limits; no external observation is represented as complete.
+- [x] G3: Focused checks and independent Sol review pass; HTTP compilation/liveness is distinguished from browser, provider, authorization and recovery verification.
+      EVIDENCE: Sol accepts the local leaf after 20 mocked tests, scoped lint, strict runner/test types, formatting and node syntax checks. Added JSDoc interfaces resolve JavaScript import inference for strict TypeScript consumers. Independent pack review corrected the distinction between deferred Changa pages/closed intake-worker-release operations and retained authorized review/cleanup APIs, and clarified intentional opaque handoff tokens and pending waitlist policy. All operational evidence remains blank/unverified. Full integration follows the separate waitlist leaf.

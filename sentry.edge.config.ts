@@ -1,7 +1,12 @@
 import * as Sentry from '@sentry/nextjs';
+import { initializeObservability } from './src/lib/observabilityPrivacy';
 
-Sentry.init({
-  dsn: process.env.SENTRY_DSN,
-  enabled: process.env.NODE_ENV === 'production',
-  tracesSampleRate: 0.1,
-});
+initializeObservability(
+  {
+    nodeEnv: process.env.NODE_ENV,
+    appMode: process.env.NEXT_PUBLIC_APP_MODE,
+    enabled: process.env.SAMIATI_ENABLE_OBSERVABILITY,
+    dsn: process.env.SENTRY_DSN,
+  },
+  Sentry
+);

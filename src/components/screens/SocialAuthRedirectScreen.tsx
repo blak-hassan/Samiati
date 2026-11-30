@@ -22,10 +22,10 @@ const SocialAuthRedirectScreen: React.FC<Props> = ({ provider, onComplete }) => 
           {provider === 'Google' ? 'public' : 'account_circle'}
         </span>
         <div className="absolute -bottom-2 -right-2 bg-primary text-white rounded-full p-1.5 shadow-md">
-           <span className="material-symbols-outlined text-xl animate-spin">sync</span>
+          <span className="material-symbols-outlined text-xl animate-spin">sync</span>
         </div>
       </div>
-      
+
       <h2 className="text-xl font-bold text-stone-900 dark:text-white mb-2">
         Connecting to {provider}...
       </h2>

@@ -1,121 +1,120 @@
-﻿"use client";
+'use client';
 
-import React, { useState } from 'react';
-import { Switch } from "@/components/ui/switch";
-import { Bell, MessageCircle, Shield, Mail } from "lucide-react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { useToast } from "@/hooks/useToast";
-import { Screen } from "@/types";
-import SettingsGroup from "@/components/settings/SettingsGroup";
-import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
+import React from 'react';
+import { Bell, Mail, MessageCircle, Shield } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import SettingsRow from '@/components/settings/SettingsRow';
+import SettingsSection from '@/components/settings/SettingsSection';
+import SettingsShell from '@/components/settings/SettingsShell';
+import { NotificationPreferences } from '@/lib/accountSettings';
 
 interface Props {
-  navigate: (screen: Screen) => void;
-  goBack: () => void;
+  notificationPreferences: NotificationPreferences;
+  onChange: <K extends keyof NotificationPreferences>(
+    key: K,
+    value: NotificationPreferences[K]
+  ) => void;
 }
 
-const SettingsNotificationsScreen: React.FC<Props> = ({ navigate, goBack }) => {
-  const { toast } = useToast();
-  const updatePrefsMutation = useMutation(api.users.mutations.updateNotificationPreferences);
-  const user = useQuery(api.users.queries.getProfile, {});
-
-  const prefs = user?.notificationPreferences ?? {};
-  const [saving, setSaving] = useState(false);
-
-  const updatePref = async (key: string, value: boolean) => {
-    setSaving(true);
-    try {
-      await updatePrefsMutation({ [key]: value } as any);
-      toast("Notification preferences updated", "success");
-    } catch {
-      toast("Failed to update preferences", "error");
-    } finally {
-      setSaving(false);
-    }
-  };
+/**
+ * Notification preferences.
+ *
+ * These were previously local `useState` and were thrown away on refresh.
+ * They are now stored on the user's account, so they follow the user between
+ * devices — the same "account scope" behaviour T3Chat uses.
+ */
+const SettingsNotificationsScreen: React.FC<Props> = ({ notificationPreferences, onChange }) => {
+  const { pauseAll, changa, moderation, sessions, emailDigest } = notificationPreferences;
 
   return (
-    <>
-      <SettingsPageHeader title="Notifications" onBack={goBack} />
-      <main>
-        <div className="space-y-6">
-      <SettingsGroup title="Mute" description="Pause everything, or pick what you want to hear about.">
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Bell className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Pause all</p>
-              <p className="text-xs text-muted-foreground font-medium">Mute all notifications temporarily</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {saving && <span className="text-[10px] text-muted-foreground">Saving…</span>}
-            <Switch checked={prefs.pauseAll ?? false} onCheckedChange={(val) => updatePref("pauseAll", val)} className="data-[state=checked]:bg-primary" aria-label="Pause all notifications" />
-          </div>
+    <SettingsShell title="Notifications" activeSection="notifications">
+      <div className="space-y-8">
+        <SettingsSection title="All notifications">
+          <SettingsRow
+            id="notifications.pauseAll"
+            title="Pause all notifications"
+            description="Mute every notification temporarily"
+            icon={<Bell className="w-5 h-5" />}
+            control={
+              <Switch
+                checked={pauseAll}
+                onCheckedChange={(checked) => onChange('pauseAll', checked)}
+                aria-label="Pause all notifications"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+        </SettingsSection>
+
+        <div
+          className={`transition-opacity duration-300 ${
+            pauseAll ? 'opacity-50 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <SettingsSection title="Notification categories">
+            <SettingsRow
+              id="notifications.changa"
+              title="Changa"
+              description="Contribution, validation and campaign updates"
+              icon={<MessageCircle className="w-5 h-5" />}
+              control={
+                <Switch
+                  checked={changa}
+                  onCheckedChange={(checked) => onChange('changa', checked)}
+                  aria-label="Changa notifications"
+                  className="data-[state=checked]:bg-primary"
+                />
+              }
+            />
+            <SettingsRow
+              id="notifications.moderation"
+              title="Moderation"
+              description="Review requests and moderation alerts"
+              icon={<Shield className="w-5 h-5" />}
+              control={
+                <Switch
+                  checked={moderation}
+                  onCheckedChange={(checked) => onChange('moderation', checked)}
+                  aria-label="Moderation notifications"
+                  className="data-[state=checked]:bg-primary"
+                />
+              }
+            />
+            <SettingsRow
+              id="notifications.sessions"
+              title="Sessions"
+              description="Saved conversation and translation updates"
+              icon={<Bell className="w-5 h-5" />}
+              control={
+                <Switch
+                  checked={sessions}
+                  onCheckedChange={(checked) => onChange('sessions', checked)}
+                  aria-label="Session notifications"
+                  className="data-[state=checked]:bg-primary"
+                />
+              }
+            />
+          </SettingsSection>
+
+          <SettingsSection title="Email">
+            <SettingsRow
+              id="notifications.emailDigest"
+              title="Weekly digest"
+              description="A summary of your week by email"
+              icon={<Mail className="w-5 h-5" />}
+              control={
+                <Switch
+                  checked={emailDigest}
+                  onCheckedChange={(checked) => onChange('emailDigest', checked)}
+                  aria-label="Weekly digest"
+                  className="data-[state=checked]:bg-primary"
+                />
+              }
+            />
+          </SettingsSection>
         </div>
-      </SettingsGroup>
-
-      <div className={prefs.pauseAll ? "opacity-50 pointer-events-none transition-opacity" : "transition-opacity"}>
-        <SettingsGroup title="Categories">
-          <div className="flex items-center justify-between px-4 min-h-14 border-b border-border/60">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <MessageCircle className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">Changa</p>
-                <p className="text-xs text-muted-foreground font-medium">Contributions and updates</p>
-              </div>
-            </div>
-            <Switch checked={prefs.changa ?? true} onCheckedChange={(val) => updatePref("changa", val)} className="data-[state=checked]:bg-primary shrink-0" aria-label="Changa notifications" />
-          </div>
-          <div className="flex items-center justify-between px-4 min-h-14 border-b border-border/60">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 flex items-center justify-center shrink-0">
-                <Shield className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">Moderation</p>
-                <p className="text-xs text-muted-foreground font-medium">Review requests and alerts</p>
-              </div>
-            </div>
-            <Switch checked={prefs.moderation ?? true} onCheckedChange={(val) => updatePref("moderation", val)} className="data-[state=checked]:bg-primary shrink-0" aria-label="Moderation notifications" />
-          </div>
-          <div className="flex items-center justify-between px-4 min-h-14">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300 flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">Sessions</p>
-                <p className="text-xs text-muted-foreground font-medium">Saved content updates</p>
-              </div>
-            </div>
-            <Switch checked={prefs.sessions ?? true} onCheckedChange={(val) => updatePref("sessions", val)} className="data-[state=checked]:bg-primary shrink-0" aria-label="Session notifications" />
-          </div>
-        </SettingsGroup>
-
-        <SettingsGroup title="Email">
-          <div className="flex items-center justify-between px-4 min-h-14">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Mail className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">Weekly digest</p>
-                <p className="text-xs text-muted-foreground font-medium">Summary of top stories and highlights</p>
-              </div>
-            </div>
-            <Switch checked={prefs.emailDigest ?? false} onCheckedChange={(val) => updatePref("emailDigest", val)} className="data-[state=checked]:bg-primary shrink-0" aria-label="Weekly email digest" />
-          </div>
-        </SettingsGroup>
       </div>
-        </div>
-        </main>
-    </>
+    </SettingsShell>
   );
 };
 

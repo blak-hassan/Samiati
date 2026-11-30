@@ -1,15 +1,10 @@
-"use client";
+'use client';
 
-import SuggestChallengeScreen from "@/components/screens/SuggestChallengeScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import SuggestChallengeScreen from '@/components/screens/SuggestChallengeScreen';
+import { useNavigation } from '@/hooks/useNavigation';
 
 export default function SuggestChallengePage() {
-    const { navigate, goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
 
-    return (
-        <SuggestChallengeScreen
-            navigate={navigate}
-            goBack={goBack}
-        />
-    );
+  return <SuggestChallengeScreen navigate={navigate} goBack={goBack} />;
 }

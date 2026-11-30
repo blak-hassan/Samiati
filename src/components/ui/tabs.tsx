@@ -1,21 +1,18 @@
-"use client"
+'use client';
 
-import * as React from "react"
-import * as TabsPrimitive from "@radix-ui/react-tabs"
+import * as React from 'react';
+import * as TabsPrimitive from '@radix-ui/react-tabs';
 
-import { cn } from "@/lib/utils"
+import { cn } from '@/lib/utils';
 
-function Tabs({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn('flex flex-col gap-2', className)}
       {...props}
     />
-  )
+  );
 }
 
 function TabsList({
@@ -23,37 +20,41 @@ function TabsList({
   children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List>) {
-  const listRef = React.useRef<HTMLDivElement>(null)
-  const [indicatorStyle, setIndicatorStyle] = React.useState({ left: 0, width: 0 })
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const [indicatorStyle, setIndicatorStyle] = React.useState({ left: 0, width: 0 });
 
   const updateIndicator = React.useCallback(() => {
-    if (!listRef.current) return
-    const activeEl = listRef.current.querySelector('[data-state="active"]') as HTMLElement
+    if (!listRef.current) return;
+    const activeEl = listRef.current.querySelector('[data-state="active"]') as HTMLElement;
     if (activeEl) {
-      const listRect = listRef.current.getBoundingClientRect()
-      const activeRect = activeEl.getBoundingClientRect()
+      const listRect = listRef.current.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
       setIndicatorStyle({
         left: activeRect.left - listRect.left,
         width: activeRect.width,
-      })
+      });
     }
-  }, [])
+  }, []);
 
   React.useEffect(() => {
-    updateIndicator()
-    const observer = new MutationObserver(updateIndicator)
+    updateIndicator();
+    const observer = new MutationObserver(updateIndicator);
     if (listRef.current) {
-      observer.observe(listRef.current, { attributes: true, subtree: true, attributeFilter: ['data-state'] })
+      observer.observe(listRef.current, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['data-state'],
+      });
     }
-    return () => observer.disconnect()
-  }, [updateIndicator])
+    return () => observer.disconnect();
+  }, [updateIndicator]);
 
   return (
     <TabsPrimitive.List
       ref={listRef}
       data-slot="tabs-list"
       className={cn(
-        "bg-muted text-muted-foreground inline-flex h-9 w-fit items-center justify-center rounded-lg p-[3px] relative",
+        'bg-muted text-muted-foreground inline-flex h-9 w-fit items-center justify-center rounded-lg p-[3px] relative',
         className
       )}
       {...props}
@@ -67,13 +68,10 @@ function TabsList({
         }}
       />
     </TabsPrimitive.List>
-  )
+  );
 }
 
-function TabsTrigger({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
@@ -83,20 +81,17 @@ function TabsTrigger({
       )}
       {...props}
     />
-  )
+  );
 }
 
-function TabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
+function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 outline-none animate-in fade-in duration-200", className)}
+      className={cn('flex-1 outline-none animate-in fade-in duration-200', className)}
       {...props}
     />
-  )
+  );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent }
+export { Tabs, TabsList, TabsTrigger, TabsContent };

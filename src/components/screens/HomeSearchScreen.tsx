@@ -1,26 +1,34 @@
-"use client";
+'use client';
 
-import React, { useState, useRef, useCallback, useEffect } from "react";
-import { useAction } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { Screen, Message, Conversation } from "@/types";
-import SamiatiLogo from "@/components/SamiatiLogo";
-import { Language, LANGUAGES } from "@/components/chat/LanguageSelector";
-import SearchHero from "@/components/search/SearchHero";
-import SearchPhaseIndicator from "@/components/search/SearchPhaseIndicator";
-import SearchResults from "@/components/search/SearchResults";
-import { fetchWikipediaLinks, fetchCommonsImages, SearchResult, SearchImage, SearchAttachment } from "@/services/sunflowerService";
-import { Source } from "@/components/search/SourceCard";
-import { Button } from "@/components/ui/button";
-import { Menu, SquarePen, ArrowDown, Compass } from "lucide-react";
-import { AppSidebar } from "@/components/shared/AppSidebar";
-import FeedbackBar from "@/components/feedback/FeedbackBar";
-import { cn } from "@/lib/utils";
-import { trackEvent } from "@/lib/analytics";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { ArrowDown, Check, Compass, Copy, Menu, SquarePen } from 'lucide-react';
+import { type Conversation, type Message, Screen } from '@/types';
+import { type Language } from '@/components/chat/LanguageSelector';
+import SamiatiLogo from '@/components/SamiatiLogo';
+import SearchHero from '@/components/search/SearchHero';
+import SearchPhaseIndicator from '@/components/search/SearchPhaseIndicator';
+import {
+  searchWithRelatedContent,
+  type SearchImage,
+  type SearchAttachment,
+} from '@/services/sunflowerService';
+import { type Source } from '@/components/search/SourceCard';
+import { Button } from '@/components/ui/button';
+import { AppSidebar } from '@/components/shared/AppSidebar';
+import { useSettings } from '@/hooks/useSettings';
+import { formatMessageTime } from '@/lib/settings';
+import { chatSignInReturnUrl, getSavedLanguageCode } from '@/components/chat/history';
+import { cn } from '@/lib/utils';
+import type { GenerationProjection } from '@/lib/generationClient';
+
+const SearchResults = dynamic(() => import('@/components/search/SearchResults'));
+const FeedbackBar = dynamic(() => import('@/components/feedback/FeedbackBar'));
 
 interface Props {
   user?: {
     name?: string;
+    handle?: string;
     avatar?: string;
     role?: string;
     location?: string;
@@ -29,703 +37,659 @@ interface Props {
   };
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
   unreadCount?: number;
-  notificationCounts?: {
-    contributions?: number;
-    moderation?: number;
-  };
+  notificationCounts?: { contributions?: number; moderation?: number };
   activeConversation?: Conversation | null;
   onNewChat?: () => void;
-  onSaveChat?: (conversationId: string | null, messages: Message[]) => void;
+  onSaveChat?: (conversationId: string | null, messages: Message[], language?: Language) => void;
   conversations?: Conversation[];
   initialQuery?: string;
+  initialDraft?: string;
+  managedGeneration?: ManagedChatController;
+  editorViewToken?: string | number;
+}
+interface ManagedChatController {
+  ready: boolean;
+  canSubmit: boolean;
+  capabilitiesReady: boolean;
+  languages: Language[];
+  request: GenerationProjection | null;
+  busy: boolean;
+  unresolved: boolean;
+  send: (input: {
+    query: string;
+    languageCode: string;
+    document?: string;
+  }) => Promise<GenerationProjection>;
+  recover: () => Promise<GenerationProjection | null>;
+  confirmUnresolved: () => void;
 }
 
-// User queries keep a bubble; AI replies render as plain text (Perplexity style)
-const ThreadMessage: React.FC<{
+function ThreadMessage({
+  msg,
+  conversationId,
+  language,
+  children,
+  feedbackEnabled = true,
+}: {
   msg: Message;
-  contextType?: "chat" | "translate" | "voice" | "tts" | "search";
   conversationId?: string;
   language?: string;
-}> = ({ msg, contextType = "search", conversationId, language }) => (
-  <div
-    className={cn(
-      "w-full animate-in fade-in slide-in-from-bottom-2 duration-300",
-      msg.sender === "user" && "flex justify-end"
-    )}
-  >
-    {msg.sender === "user" ? (
-      <div className="max-w-[85%] px-4 py-3 rounded-2xl rounded-br-md bg-primary text-primary-foreground text-sm md:text-base leading-relaxed tracking-tight whitespace-pre-wrap shadow-sm">
-        {msg.text}
-      </div>
-    ) : (
-      <div className="space-y-1.5">
-        <p className="text-sm md:text-base leading-relaxed tracking-tight whitespace-pre-wrap font-medium text-foreground/85">
-          {msg.text}
-        </p>
-        <FeedbackBar
-          contextType={contextType}
-          messageId={msg.id}
-          conversationId={conversationId}
-          language={language}
-          originalText={msg.text}
-          compact
-        />
-      </div>
-    )}
-  </div>
-);
+  children?: React.ReactNode;
+  feedbackEnabled?: boolean;
+}) {
+  const { settings } = useSettings();
+  const [copyStatus, setCopyStatus] = useState('');
+  const timestamp = msg.timestamp instanceof Date ? msg.timestamp : new Date(msg.timestamp);
+  const validTimestamp = Number.isFinite(timestamp.getTime());
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(msg.text);
+      setCopyStatus('Answer copied.');
+    } catch {
+      setCopyStatus('Copy is unavailable. Select and copy the answer text instead.');
+    }
+  };
+  return (
+    <article
+      aria-label={msg.sender === 'user' ? 'Your message' : 'Samiati response'}
+      className={cn('min-w-0 py-2', msg.sender === 'user' && 'flex justify-end')}
+    >
+      {msg.sender === 'user' ? (
+        <div className="max-w-[90%] rounded-2xl rounded-br-md border border-border bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
+          <p className="whitespace-pre-wrap">{msg.text}</p>
+          {settings.showTimestamps && validTimestamp && (
+            <time
+              dateTime={timestamp.toISOString()}
+              className="mt-2 block text-xs text-muted-foreground"
+            >
+              {formatMessageTime(timestamp, settings.timeFormat)}
+            </time>
+          )}
+        </div>
+      ) : (
+        <div className="min-w-0">
+          <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-ai" />
+            Samiati
+          </p>
+          {children ?? (
+            <>
+              <p className="whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">{msg.text}</p>
+              {msg.translatedText && (
+                <details className="mt-3 rounded-xl border border-border p-3">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    View saved translation
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
+                    {msg.translatedText}
+                  </p>
+                </details>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 text-muted-foreground"
+                  aria-label={copyStatus === 'Answer copied.' ? 'Answer copied' : 'Copy answer'}
+                  onClick={copy}
+                >
+                  {copyStatus === 'Answer copied.' ? (
+                    <Check className="size-4" />
+                  ) : (
+                    <Copy className="size-4" />
+                  )}
+                </Button>
+                {feedbackEnabled && (
+                  <div className="ml-auto [&_button]:min-h-11 [&_button]:min-w-11">
+                    <FeedbackBar
+                      contextType="search"
+                      messageId={msg.id}
+                      conversationId={conversationId}
+                      language={language}
+                      originalText={msg.text}
+                      compact
+                    />
+                  </div>
+                )}
+              </div>
+              {copyStatus && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {copyStatus}
+                </p>
+              )}
+            </>
+          )}
+          {settings.showTimestamps && validTimestamp && (
+            <time
+              dateTime={timestamp.toISOString()}
+              className="mt-2 block text-xs text-muted-foreground"
+            >
+              {formatMessageTime(timestamp, settings.timeFormat)}
+            </time>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
 
-const HomeSearchScreen: React.FC<Props> = ({
+export default function HomeSearchScreen(props: Props) {
+  const identity = props.activeConversation?.id
+    ? `conversation:${props.activeConversation.id}`
+    : `draft:${props.user?.isGuest ? 'guest' : props.user ? 'account' : 'anonymous'}`;
+  const editorKey =
+    props.editorViewToken === undefined ? identity : `view:${props.editorViewToken}`;
+  return <ChatSurface key={editorKey} {...props} />;
+}
+
+function ChatSurface({
   user,
   navigate,
-  unreadCount = 0,
   notificationCounts,
   activeConversation,
   onNewChat,
-  onSaveChat,
   conversations = [],
   initialQuery,
-}) => {
-  // Convex actions — auth handled automatically by the Convex React client
-  const searchAction = useAction(api.sunflower.search);
-  const transcribeAction = useAction(api.asr.transcribeAudio);
-  const ttsAction = useAction(api.tts.synthesizeSpeech);
-
-  // Language
-  const [selectedLanguage, setSelectedLanguage] = useState<Language>(
-    LANGUAGES.find((l) => l.code === "sw") || LANGUAGES[0]
-  );
-
-  // Search state
-  const [query, setQuery] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
-  const [answer, setAnswer] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  initialDraft,
+  managedGeneration,
+}: Props) {
+  const { settings, updateSetting } = useSettings();
+  const initialLanguageCode =
+    getSavedLanguageCode(activeConversation) ?? settings.preferredLanguage;
+  const [selectedLanguageCode, setSelectedLanguageCode] = useState(initialLanguageCode);
+  const [query, setQuery] = useState(() => initialDraft ?? initialQuery ?? '');
+  const lastInitialDraftRef = useRef(initialDraft ?? initialQuery ?? '');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [status, setStatus] = useState('');
+  const [handoffError, setHandoffError] = useState('');
   const [sources, setSources] = useState<Source[]>([]);
   const [images, setImages] = useState<SearchImage[]>([]);
-  const [followUps, setFollowUps] = useState<string[]>([]);
-  const [searchComplete, setSearchComplete] = useState(false);
-
-  // Voice state
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-
-  // TTS state
-  const [isPlaying, setIsPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  // Attachments (documents feed the model; images are kept as context chips)
-  const [attachments, setAttachments] = useState<SearchAttachment[]>([]);
-  const docInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-
-  // Navigation drawer
-  const [isNavOpen, setIsNavOpen] = useState(false);
-
-  // Pre-fill search from Discover "Explore with Samiati"
-  const [hasAutoSearched, setHasAutoSearched] = useState(false);
-  useEffect(() => {
-    if (initialQuery && !hasAutoSearched && user) {
-      setQuery(initialQuery);
-      setHasAutoSearched(true);
-      // Auto-trigger search after a short delay
-      const timer = setTimeout(() => {
-        handleSearch(initialQuery);
-      }, 300);
-      return () => clearTimeout(timer);
-    }
-  }, [initialQuery, hasAutoSearched, user]);
-
-  // Chat-scroll state — auto-scroll to the latest message when the user is
-  // near the bottom; otherwise offer a scroll-to-bottom button.
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const relatedContentRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLElement>(null);
   const nearBottomRef = useRef(true);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const [isNavOpen, setIsNavOpen] = useState(false);
+  const [attachments, setAttachments] = useState<SearchAttachment[]>([]);
+  const [retainedMessages, setRetainedMessages] = useState<Message[]>([]);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const languageOptions = managedGeneration?.languages ?? [];
+  const selectedLanguage =
+    languageOptions.find((language) => language.code === selectedLanguageCode) ??
+    languageOptions[0] ??
+    null;
+  const languageFallback = Boolean(
+    selectedLanguage && selectedLanguage.code !== selectedLanguageCode
+  );
+  const preferredLanguageNotice = languageFallback
+    ? `${initialLanguageCode} is not currently available for text chat. Choose an available language.`
+    : '';
+  const capabilityNotice =
+    !managedGeneration && user && !user.isGuest
+      ? 'Text chat is not available in this preview.'
+      : managedGeneration
+        ? managedGeneration.capabilitiesReady
+          ? languageOptions.length
+            ? ''
+            : 'Text chat is unavailable right now. No question was sent.'
+          : 'Checking available text languages.'
+        : '';
+  const statusText = handoffError || status || preferredLanguageNotice || capabilityNotice;
+  const request = managedGeneration?.request ?? null;
+  const isSearching = Boolean(isSubmitting || managedGeneration?.busy);
+  const voiceDisabledReason = 'Voice is not available for this text chat.';
+  const serverMessages = useMemo(
+    () => activeConversation?.messages ?? [],
+    [activeConversation?.messages]
+  );
+  const requestMessages = useMemo<Message[]>(
+    () =>
+      request
+        ? [
+            {
+              id: request.userMessage.id,
+              sender: 'user',
+              text: request.userMessage.text,
+              targetLanguage: request.userMessage.targetLanguage,
+              timestamp: new Date(request.userMessage.timestamp),
+            },
+            ...(request.assistantMessage
+              ? [
+                  {
+                    id: request.assistantMessage.id,
+                    sender: 'ai' as const,
+                    text: request.assistantMessage.text,
+                    targetLanguage: request.assistantMessage.targetLanguage,
+                    timestamp: new Date(request.assistantMessage.timestamp),
+                  },
+                ]
+              : []),
+          ]
+        : [],
+    [request]
+  );
+  const messages = Array.from(
+    new Map(
+      [...retainedMessages, ...serverMessages, ...requestMessages].map((message) => [
+        message.id,
+        message,
+      ])
+    ).values()
+  );
+  const latestMessageId = request?.assistantMessage?.id ?? null;
+  const requestError =
+    request?.status === 'unknown' || request?.status === 'failed'
+      ? (request.errorMessage ??
+        (request.status === 'unknown'
+          ? 'The response status is unknown. Check this conversation before sending another question.'
+          : 'Samiati could not answer this question. You can send a new question.'))
+      : null;
 
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    nearBottomRef.current = dist < 160;
-    setShowScrollBtn(dist > 240);
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    nearBottomRef.current = true;
-    setShowScrollBtn(false);
-  }, []);
-
-  // Conversation thread — synced with the active conversation from the parent
-  const [messages, setMessages] = useState<Message[]>(activeConversation?.messages ?? []);
-  const messagesRef = useRef<Message[]>(messages);
-
-  // Follow the latest message while chatting
   useEffect(() => {
-    if (!nearBottomRef.current) return;
-    const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [messages, isSearching, searchComplete, answer]);
+    const nextInitialDraft = initialDraft ?? initialQuery ?? '';
+    const previousInitialDraft = lastInitialDraftRef.current;
+    lastInitialDraftRef.current = nextInitialDraft;
+    if (query === previousInitialDraft) setQuery(nextInitialDraft);
+  }, [initialDraft, initialQuery, query]);
 
   useEffect(() => {
-    const msgs = activeConversation?.messages ?? [];
-    messagesRef.current = msgs;
-    setMessages(msgs);
-  }, [activeConversation]);
-
-  const handleSearch = useCallback(
-    async (searchQuery: string) => {
-      // Guests can browse the hero, but AI features require sign-in.
-      // The backend rejects anonymous actions, so gate up front instead of
-      // surfacing a raw "Unauthorized" error as if it were an AI answer.
-      if (!user) {
-        navigate(Screen.SIGN_IN);
-        return;
-      }
-
-      // Track search/translation start for analytics (no PII)
-      trackEvent("translation_started", {
-        languageCode: selectedLanguage.code,
-        service: "search",
-        location: "home_search",
+    if (nearBottomRef.current)
+      scrollRef.current?.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: settings.reduceMotion ? 'instant' : 'smooth',
       });
+  }, [messages, isSearching, requestError, settings.reduceMotion]);
 
-      setQuery(searchQuery);
-      setIsSearching(true);
-      setSearchComplete(false);
-      setAnswer("");
-      setError(null);
-      setSources([]);
-      setImages([]);
-      setFollowUps([]);
-      nearBottomRef.current = true;
-
-      const startTime = Date.now();
-
-      // Timeout: if no response in 12 seconds, show a retry message
-      // (covers slow 3G where the phase indicator looks broken)
-      let timedOut = false;
-      const timeoutId = setTimeout(() => {
-        timedOut = true;
-        setIsSearching(false);
-        setSearchComplete(true);
-        setError("Still working — this can take longer on slower connections. Tap to retry.");
-      }, 12_000);
-
-      try {
-        // Attached documents become grounding context for the answer
-        const documentText = attachments
-          .filter((a) => a.kind === "doc" && a.text)
-          .map((a) => a.text as string)
-          .join("\n\n")
-          .slice(0, 8000);
-
-        // Fetch Wikipedia links + images in parallel while calling the search action
-        const wikiLang = selectedLanguage.code === 'sw' ? 'sw' : 'en';
-        const [links, images, actionResult] = await Promise.all([
-          fetchWikipediaLinks(searchQuery, wikiLang),
-          fetchCommonsImages(searchQuery).catch(() => []),
-          searchAction({
-            query: searchQuery,
-            language: selectedLanguage.name,
-            links: [],
-            document: documentText,
-          }),
-        ]);
-
-        if (timedOut) return; // response arrived after timeout — discard
-
-        clearTimeout(timeoutId);
-        const result: SearchResult = {
-          answer: actionResult?.answer ?? '',
-          sources: Array.isArray(actionResult?.sources) && actionResult.sources.length > 0
-            ? actionResult.sources.map((s: { title: string; url: string; snippet?: string }) => ({
-                title: s.title,
-                url: s.url,
-                snippet: s.snippet ?? '',
-              }))
-            : links,
-          followUps: Array.isArray(actionResult?.followUps) ? actionResult.followUps : [],
-          images,
-        };
-
-        setAnswer(result.answer);
-        setSources(result.sources);
-        setImages(result.images);
-        setFollowUps(result.followUps);
-
-        // Track successful search completion
-        const durationMs = Date.now() - startTime;
-        trackEvent("translation_completed", {
-          languageCode: selectedLanguage.code,
-          service: "search",
-          status: "success",
-          durationMs,
-          location: "home_search",
-        });
-
-        // Persist the Q&A pair into the current conversation
-        const userMsg: Message = {
-          id: `u_${Date.now()}`,
-          sender: "user",
-          text: searchQuery,
-          timestamp: new Date(),
-        };
-        const aiMsg: Message = {
-          id: `a_${Date.now()}`,
-          sender: "ai",
-          text: result.answer,
-          timestamp: new Date(),
-        };
-        const next = [...messagesRef.current, userMsg, aiMsg];
-        messagesRef.current = next;
-        setMessages(next);
-        onSaveChat?.(activeConversation?.id ?? null, next);
-      } catch (err) {
-        if (timedOut) return;
-        clearTimeout(timeoutId);
-        console.error("Search failed:", err);
-
-        // Track failed search
-        trackEvent("translation_failed", {
-          languageCode: selectedLanguage.code,
-          service: "search",
-          status: "error",
-          errorType: timedOut ? "timeout" : "unknown",
-          location: "home_search",
-        });
-
-        setError(
-          "Sorry, I encountered an error while searching. Please try again."
-        );
-      } finally {
-        if (!timedOut) {
-          setIsSearching(false);
-          setSearchComplete(true);
-        }
-      }
+  useEffect(
+    () => () => {
+      relatedContentRef.current?.abort();
     },
-    [selectedLanguage, onSaveChat, activeConversation?.id, attachments, searchAction, user, navigate]
+    []
   );
 
-  const handleFollowUpSelect = (followUpQuery: string) => {
-    handleSearch(followUpQuery);
-  };
-
-  const startRecording = async () => {
-    try {
-      if (!user) {
-        navigate(Screen.SIGN_IN);
+  const beginSignIn = useCallback(
+    (question: string) => {
+      const redirectUrl = chatSignInReturnUrl(question);
+      if (!redirectUrl) {
+        setHandoffError(
+          'This tab could not save your draft. Copy it before signing in, then paste it after you return.'
+        );
         return;
       }
+      setHandoffError('');
+      navigate(Screen.SIGN_IN, { redirect_url: redirectUrl });
+    },
+    [navigate]
+  );
 
-      // Track voice recording start
-      trackEvent("voice_started", {
-        languageCode: selectedLanguage.code,
-        location: "home_search",
-      });
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert("Microphone access is not supported. Please use a secure connection (HTTPS) or localhost.");
+  const handleSearch = useCallback(
+    async (rawQuery: string) => {
+      const searchQuery = rawQuery.trim();
+      if (!searchQuery || searchQuery.length > 5000 || isSearching) return;
+      if (!user || user.isGuest) {
+        beginSignIn(searchQuery);
         return;
       }
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      mediaRecorder.onstop = async () => {
-        setIsTranscribing(true);
-
-        // Track voice recording completion
-        trackEvent("voice_completed", {
-          languageCode: selectedLanguage.code,
-          location: "home_search",
+      if (!managedGeneration?.canSubmit || !selectedLanguage) {
+        setStatus(
+          !managedGeneration
+            ? 'Text chat is not available in this preview. No question was sent.'
+            : managedGeneration.capabilitiesReady
+              ? 'Text chat is unavailable for now. No question was sent.'
+              : 'Checking available text languages. No question was sent.'
+        );
+        return;
+      }
+      if (managedGeneration.unresolved) {
+        setStatus('Check this conversation before sending another question.');
+        return;
+      }
+      const transport = managedGeneration.send;
+      // Keep the completed projection before replacing it with the next request.
+      // The paginated history subscription can arrive after the request subscription.
+      setRetainedMessages((previous) =>
+        Array.from(
+          new Map(
+            [
+              ...previous,
+              ...serverMessages,
+              ...(request?.status === 'succeeded' ? requestMessages : []),
+            ].map((message) => [message.id, message])
+          ).values()
+        )
+      );
+      const submittedLanguage = selectedLanguage;
+      const documentText = attachments
+        .filter((attachment) => attachment.kind === 'doc' && attachment.text)
+        .map((attachment) => attachment.text)
+        .join('\n\n')
+        .slice(0, 8000);
+      relatedContentRef.current?.abort();
+      const relatedContent = new AbortController();
+      relatedContentRef.current = relatedContent;
+      setIsSubmitting(true);
+      setQuery('');
+      setStatus(
+        languageFallback
+          ? `${initialLanguageCode} is not available for text chat right now. Using ${submittedLanguage.name}.`
+          : ''
+      );
+      setSources([]);
+      setImages([]);
+      nearBottomRef.current = true;
+      try {
+        await transport({
+          query: searchQuery,
+          languageCode: submittedLanguage.code,
+          ...(documentText ? { document: documentText } : {}),
         });
+        setAttachments([]);
+        void searchWithRelatedContent({
+          query: searchQuery,
+          language: submittedLanguage.code,
+          dataSaver: settings.dataSaver,
+          signal: relatedContent.signal,
+          // Related material is loaded independently; it is never sent as generation grounding.
+          search: async () => null,
+          onSources: setSources,
+          onImages: setImages,
+        }).catch(() => {});
+      } catch {
+        setStatus(
+          'The request could not be confirmed. Check this conversation before sending a new question.'
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [
+      isSearching,
+      user,
+      beginSignIn,
+      managedGeneration,
+      selectedLanguage,
+      attachments,
+      settings.dataSaver,
+      languageFallback,
+      initialLanguageCode,
+      serverMessages,
+      request,
+      requestMessages,
+    ]
+  );
 
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-
-        const reader = new FileReader();
-        reader.readAsDataURL(audioBlob);
-        reader.onloadend = async () => {
-          try {
-            const base64String = String(reader.result ?? "").split(",")[1];
-            if (base64String) {
-              const response = await transcribeAction({ audioBase64: base64String }) as { text?: string; error?: string | null };
-              if (response.text) {
-                setQuery((prev) => (prev ? `${prev} ${response.text}` : response.text ?? ''));
-              } else if (response.error) {
-                console.error("Transcription error:", response.error);
-              }
-            }
-          } catch (err) {
-            console.error("Transcription failed:", err);
-          } finally {
-            setIsTranscribing(false);
-          }
-        };
-
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      mediaRecorder.start();
-      setIsRecording(true);
-    } catch (err) {
-      console.error("Failed to start recording:", err);
-      alert("Could not access microphone.");
-    }
+  const handleNewChat = () => {
+    relatedContentRef.current?.abort();
+    setQuery('');
+    setStatus('');
+    setSources([]);
+    setImages([]);
+    setAttachments([]);
+    setRetainedMessages([]);
+    setSelectedLanguageCode(settings.preferredLanguage);
+    onNewChat?.();
   };
 
-  const handleVoiceInput = () => {
-    if (isRecording) {
-      if (mediaRecorderRef.current) {
-        mediaRecorderRef.current.stop();
-        setIsRecording(false);
-      }
-    } else {
-      startRecording();
-    }
+  const handleLanguageSelect = (language: Language) => {
+    if (isSearching) return;
+    setSelectedLanguageCode(language.code);
+    updateSetting('preferredLanguage', language.code);
   };
 
-  const handlePlayAudio = async () => {
-    if (!user) {
-      navigate(Screen.SIGN_IN);
-      return;
-    }
-
-    if (isPlaying) {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      setIsPlaying(false);
-      return;
-    }
-
-    if (!answer) return;
-
-    try {
-      const result = await ttsAction({ text: answer, language: selectedLanguage.code }) as { audioBase64?: string | null; contentType?: string; error?: string | null };
-      if (result.audioBase64) {
-        const audio = new Audio(`data:${result.contentType};base64,${result.audioBase64}`);
-        audioRef.current = audio;
-        audio.onended = () => {
-          setIsPlaying(false);
-          audioRef.current = null;
-        };
-        audio.play();
-        setIsPlaying(true);
-      } else if (result.error) {
-        console.error("TTS error:", result.error);
-      }
-    } catch (err) {
-      console.error("Failed to play audio:", err);
-    }
-  };
-
-  const handleDocumentSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const handleDocumentSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Document is too large (max 2MB).");
+    if (!/\.(txt|md|csv|json|log)$/i.test(file.name)) {
+      setStatus('Choose a plain text, Markdown, CSV, JSON or log document.');
       return;
     }
-
+    if (file.size > 2 * 1024 * 1024) {
+      setStatus('Choose a text document smaller than 2 MB.');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => setStatus('This document could not be read. Please try another file.');
     reader.onload = () => {
-      const text = String(reader.result ?? "").slice(0, 20000);
-      setAttachments((prev) => [
-        ...prev,
-        { id: `doc_${Date.now()}`, name: file.name, kind: "doc" as const, text },
+      setAttachments((previous) => [
+        ...previous,
+        {
+          id: `doc_${Date.now()}`,
+          name: file.name,
+          kind: 'doc',
+          text: String(reader.result ?? '').slice(0, 20000),
+        },
       ]);
+      setStatus('Document attached. Up to 8,000 characters will be used as context.');
     };
     reader.readAsText(file);
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setAttachments((prev) => [
-      ...prev,
-      { id: `img_${Date.now()}`, name: file.name, kind: "image" as const },
-    ]);
+  const composerProps = {
+    value: query,
+    onValueChange: setQuery,
+    onSubmit: handleSearch,
+    isSearching,
+    selectedLanguage: selectedLanguage ?? undefined,
+    onLanguageSelect: handleLanguageSelect,
+    availableLanguages: languageOptions,
+    languageCapabilitiesAvailable: Boolean(managedGeneration?.capabilitiesReady),
+    attachments,
+    onAttachDocument: () => docInputRef.current?.click(),
+    onRemoveAttachment: (id: string) =>
+      setAttachments((previous) => previous.filter((attachment) => attachment.id !== id)),
+    voiceDisabledReason,
   };
-
-  const handleRemoveAttachment = (id: string) => {
-    setAttachments((prev) => prev.filter((a) => a.id !== id));
-  };
-
-  const handleNewSearch = () => {
-    setSearchComplete(false);
-    setQuery("");
-    setAnswer("");
-    setError(null);
-    setSources([]);
-    setImages([]);
-    setFollowUps([]);
-    setAttachments([]);
-    if (isPlaying && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-      setIsPlaying(false);
-    }
-    messagesRef.current = [];
-    setMessages([]);
-    onNewChat?.();
-  };
-
-  // While a fresh result is on screen, hide its Q&A from the thread to avoid duplication
-  const threadMessages =
-    searchComplete && !!answer && messages.length >= 2
-      ? messages.slice(0, -2)
-      : messages;
-
-// Welcome mode: empty thread and no active search — centered hero
-  const welcomeMode = !searchComplete && !isSearching && messages.length === 0;
+  const welcomeMode = messages.length === 0 && !isSearching && !requestError;
+  const handleSignIn = () => beginSignIn(query);
 
   return (
-    <div className="flex h-[100dvh] bg-background relative overflow-hidden">
-      {/* Hidden attachment pickers */}
+    <div className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background">
       <input
         ref={docInputRef}
         type="file"
         accept=".txt,.md,.csv,.json,.log,text/plain,text/markdown,text/csv,application/json"
         className="hidden"
+        aria-label="Attach a text document"
         onChange={handleDocumentSelect}
       />
-      <input
-        ref={imageInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleImageSelect}
-      />
-      {/* Sidebar — persistent on desktop, drawer on mobile */}
       <AppSidebar
         open={isNavOpen}
         onOpenChange={setIsNavOpen}
         user={user}
-        onNavigate={navigate}
-        onNewSearch={handleNewSearch}
+        onNavigate={(screen) => {
+          if (screen === Screen.SIGN_IN) handleSignIn();
+          else navigate(screen);
+        }}
+        onNewSearch={handleNewChat}
         notificationCounts={notificationCounts}
         conversations={conversations}
+        activeConversationId={activeConversation?.id}
         onChatSelect={(id) => navigate(Screen.HOME_CHAT, { chatId: id })}
       />
-
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Header — floating, no border */}
-        <header className="sticky top-0 z-30 shrink-0">
-          <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-1 px-4 sm:px-8">
+          <div className="flex min-w-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 lg:hidden"
+              onClick={() => setIsNavOpen(true)}
+              aria-label="Open conversation history"
+              aria-expanded={isNavOpen}
+            >
+              <Menu className="size-5" />
+            </Button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full"
+              onClick={() => navigate(Screen.DISCOVER)}
+              aria-label="Rada!"
+              title="Rada!"
+            >
+              <Compass className="size-4" />
+            </Button>
+            {user && !welcomeMode ? (
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => setIsNavOpen((prev) => !prev)}
-                className="rounded-full transition-colors bg-background/50 backdrop-blur-sm lg:hidden"
-                aria-label="Toggle navigation"
-                aria-expanded={isNavOpen}
+                className="size-11"
+                onClick={handleNewChat}
+                aria-label="Start a new chat"
               >
-                <Menu className="w-6 h-6" />
+                <SquarePen className="size-4" />
               </Button>
-
-              {/* New chat — shown only while a previous conversation is open,
-                  for quick navigation back to the fresh homepage */}
-              {activeConversation && (
+            ) : !user ? (
+              <Button variant="outline" className="h-11 px-3 text-xs" onClick={handleSignIn}>
+                Sign in
+              </Button>
+            ) : null}
+          </div>
+        </header>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          ref={scrollRef}
+          onScroll={() => {
+            const element = scrollRef.current;
+            if (!element) return;
+            const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+            nearBottomRef.current = distance < 160;
+            setShowScrollBtn(distance > 240);
+          }}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
+          {welcomeMode ? (
+            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+3rem)] flex-col items-center justify-center px-4 py-8 sm:px-6">
+              <div className="mb-4 flex shrink-0 justify-center">
+                <h1 className="sr-only">Samiati — Experience Your Culture</h1>
+                <SamiatiLogo size={72} />
+              </div>
+              <SearchHero {...composerProps} />
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 text-center text-xs leading-relaxed text-muted-foreground empty:hidden"
+              >
+                {statusText}
+              </div>
+              {managedGeneration?.unresolved && (
                 <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleNewSearch}
-                  className="rounded-full gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"
-                  aria-label="New chat"
+                  variant="outline"
+                  className="mt-2 min-h-11"
+                  onClick={() => {
+                    managedGeneration.confirmUnresolved();
+                    setStatus('You may now send a new question.');
+                  }}
                 >
-                  <SquarePen className="w-4 h-4" />
-                  <span className="hidden sm:inline">New chat</span>
+                  I checked conversation history
                 </Button>
               )}
             </div>
-
-            <div className="flex items-center gap-2">
-              {user && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => navigate(Screen.DISCOVER)}
-                  className="rounded-full"
-                  title="Discover"
+          ) : (
+            <div
+              className="mx-auto w-full max-w-[var(--app-content-width)] space-y-5 px-4 py-8 sm:px-6"
+              aria-busy={isSearching}
+            >
+              <p className="mb-5 text-xs text-muted-foreground">
+                AI answers can be mistaken. Recent messages in this chat may be used as context.
+              </p>
+              {messages.map((message) => (
+                <ThreadMessage
+                  key={message.id}
+                  msg={message}
+                  conversationId={activeConversation?.id ?? request?.conversationId}
+                  language={message.targetLanguage ?? selectedLanguage?.code}
+                  feedbackEnabled={Boolean(managedGeneration?.ready)}
                 >
-                  <Compass className="w-5 h-5" />
-                </Button>
+                  {message.id === latestMessageId ? (
+                    <SearchResults
+                      answer={message.text}
+                      sources={sources}
+                      followUps={[]}
+                      images={images}
+                      onFollowUpSelect={setQuery}
+                      audioDisabledReason={voiceDisabledReason}
+                      contextType="search"
+                      messageId={message.id}
+                      conversationId={activeConversation?.id ?? request?.conversationId}
+                      language={message.targetLanguage ?? selectedLanguage?.code}
+                    />
+                  ) : undefined}
+                </ThreadMessage>
+              ))}
+              {request?.status === 'queued' || request?.status === 'running' ? (
+                <SearchPhaseIndicator isSearching />
+              ) : null}
+              {requestError && (
+                <>
+                  <SearchResults
+                    answer=""
+                    error={requestError}
+                    sources={[]}
+                    followUps={[]}
+                    onFollowUpSelect={setQuery}
+                  />
+                  {request?.status === 'unknown' && managedGeneration?.recover && (
+                    <Button
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={() => void managedGeneration.recover()}
+                    >
+                      Check status
+                    </Button>
+                  )}
+                </>
               )}
-              {!user && (
+            </div>
+          )}
+        </main>
+        {!welcomeMode && (
+          <div className="relative shrink-0 border-t border-border bg-background px-3 pt-3 pb-2 sm:px-6">
+            {showScrollBtn && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  scrollRef.current?.scrollTo({
+                    top: scrollRef.current.scrollHeight,
+                    behavior: settings.reduceMotion ? 'instant' : 'smooth',
+                  });
+                  nearBottomRef.current = true;
+                }}
+                className="absolute -top-14 right-5 size-11 rounded-full bg-card shadow-sm"
+                aria-label="Scroll to latest message"
+              >
+                <ArrowDown className="size-4" />
+              </Button>
+            )}
+            <div className="mx-auto max-w-[var(--app-content-width)]">
+              <SearchHero {...composerProps} compact />
+              <p
+                role="status"
+                aria-live="polite"
+                className="mt-1 text-center text-xs leading-relaxed text-muted-foreground"
+              >
+                {statusText}
+              </p>
+              {managedGeneration?.unresolved && (
                 <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate(Screen.SIGN_IN)}
-                  className="rounded-full text-xs font-bold px-3 h-8"
+                  variant="outline"
+                  className="mx-auto mt-2 flex min-h-11"
+                  onClick={() => {
+                    managedGeneration.confirmUnresolved();
+                    setStatus('You may now send a new question.');
+                  }}
                 >
-                  Sign In
+                  I checked conversation history
                 </Button>
               )}
             </div>
           </div>
-        </header>
-
-        {/* Welcome Mode — centered hero with input */}
-        {welcomeMode ? (
-          <main className="flex-1 relative overflow-y-auto">
-            {/* Logo + search bar — one tight hero group, raised above the
-                vertical center so the search bar sits roughly where the logo
-                used to be, with the logo directly on top of it. */}
-            <div className="absolute top-[42%] left-0 right-0 -translate-y-1/2 flex flex-col items-center px-4 gap-4 animate-in fade-in duration-500">
-              <div className="hover:scale-105 transition-transform duration-300 shrink-0">
-                <SamiatiLogo size={72} className="scale-110" />
-              </div>
-              <SearchHero
-                value={query}
-                onValueChange={setQuery}
-                onSubmit={handleSearch}
-                onVoiceInput={handleVoiceInput}
-                isSearching={isSearching}
-                isRecording={isRecording}
-                isTranscribing={isTranscribing}
-                selectedLanguage={selectedLanguage}
-                onLanguageSelect={setSelectedLanguage}
-                attachments={attachments}
-                onAttachDocument={() => docInputRef.current?.click()}
-                onAttachImage={() => imageInputRef.current?.click()}
-                onRemoveAttachment={handleRemoveAttachment}
-              />
-            </div>
-
-            {/* Sign-in hint — sits below the search bar, near the bottom */}
-            {!user && (
-              <div className="absolute bottom-10 left-0 right-0 flex justify-center px-4">
-                <p className="text-sm text-muted-foreground text-center">
-                  Sign in to search, use voice, and save your conversations —{" "}
-                  <button
-                    onClick={() => navigate(Screen.SIGN_IN)}
-                    className="font-bold text-primary hover:underline"
-                  >
-                    it&apos;s free
-                  </button>
-                </p>
-              </div>
-            )}
-          </main>
-        ) : (
-          <>
-            {/* Chat Area — scrolls, input stays pinned at the bottom */}
-            <main
-              ref={scrollRef}
-              onScroll={handleScroll}
-              className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
-            >
-              <div className="max-w-2xl mx-auto px-4 py-5 space-y-6">
-                {/* Fresh Result — tabs + answer at the top of the page */}
-                {searchComplete && (answer || error) && (
-                  <div className="animate-in fade-in duration-500 delay-200">
-                    <SearchResults
-                      answer={answer}
-                      error={error}
-                      sources={sources}
-                      images={images}
-                      followUps={followUps}
-                      onFollowUpSelect={handleFollowUpSelect}
-                      onRetry={error ? () => handleSearch(query) : undefined}
-                      isPlaying={isPlaying}
-                      onPlayAudio={handlePlayAudio}
-                      contextType="search"
-                      conversationId={activeConversation?.id}
-                      language={selectedLanguage.code}
-                    />
-                  </div>
-                )}
-
-                {/* Live turn — the just-submitted question while searching */}
-                {isSearching && (
-                  <div className="space-y-3">
-                    <ThreadMessage
-                      msg={{
-                        id: `live_${Date.now()}`,
-                        sender: "user",
-                        text: query,
-                        timestamp: new Date(),
-                      }}
-                    />
-                    <SearchPhaseIndicator isSearching={isSearching} />
-                  </div>
-                )}
-
-                {/* Conversation Thread (previous Q&As) */}
-                {threadMessages.length > 0 && (
-                  <div className="space-y-3 animate-in fade-in duration-500">
-{threadMessages.map((msg) => (
-                      <ThreadMessage
-                        key={msg.id}
-                        msg={msg}
-                        contextType="search"
-                        conversationId={activeConversation?.id}
-                        language={selectedLanguage.code}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </main>
-
-            {/* Scroll to Bottom FAB */}
-            {showScrollBtn && (
-              <button
-                onClick={scrollToBottom}
-                className="absolute bottom-36 right-4 z-30 w-10 h-10 rounded-full bg-background border border-border shadow-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:shadow-xl hover:scale-110 active:scale-95 transition-all duration-200 animate-in fade-in zoom-in-75"
-                aria-label="Scroll to bottom"
-              >
-                <ArrowDown className="w-5 h-5" />
-              </button>
-            )}
-
-            {/* Bottom Input Bar — pinned like standard AI chat apps */}
-            <div className="shrink-0 relative z-20 px-4 pt-4 pb-5 bg-gradient-to-t from-background via-background/80 to-transparent">
-              <div className="max-w-2xl mx-auto">
-                <SearchHero
-                  compact
-                  value={query}
-                  onValueChange={setQuery}
-                  onSubmit={handleSearch}
-                  onVoiceInput={handleVoiceInput}
-                  isSearching={isSearching}
-                  isRecording={isRecording}
-                  isTranscribing={isTranscribing}
-                  selectedLanguage={selectedLanguage}
-                  onLanguageSelect={setSelectedLanguage}
-                  attachments={attachments}
-                  onAttachDocument={() => docInputRef.current?.click()}
-                  onAttachImage={() => imageInputRef.current?.click()}
-                  onRemoveAttachment={handleRemoveAttachment}
-                />
-              </div>
-            </div>
-          </>
         )}
       </div>
     </div>
   );
-};
-
-export default HomeSearchScreen;
+}

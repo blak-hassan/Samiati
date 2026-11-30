@@ -1,4 +1,4 @@
-﻿"use client";
+﻿'use client';
 import React, { useState, useEffect, useRef } from 'react';
 import { Community, ContributionItem, NavigateFn, Screen, User } from '@/types';
 import { Person, useWatuFilters } from '@/hooks/useWatuFilters';
@@ -15,13 +15,21 @@ interface Props {
   initialFilter?: string;
 }
 
-const CURRENT_USER_AVATAR = "https://lh3.googleusercontent.com/aida-public/AB6AXuBeLXbWz4AzkUBDUb3vYkhuHrvvC9EFxb7YuDTFXSRV6e6T547HBjftD2_M3MWQ23u8DdygDU3-kcrmReHHcg1xuI2vz_fBK_UAfIaTV6tCpEh1xW7vkPs6qjbSwVjkqUkPXcPuBDRL_I0E_dA3ckyiMN2POsZ3M2E57RwaQqNiSED1NzWUTMmbbesb_Ko-z2BYoXtkkWP0lVOyL0aKlkzlpsNevnW1dPGKRZ5SxqpNtu6pvvjeFLtIUcElhd54x2R98mDwi_k8K4w";
+const CURRENT_USER_AVATAR =
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuBeLXbWz4AzkUBDUb3vYkhuHrvvC9EFxb7YuDTFXSRV6e6T547HBjftD2_M3MWQ23u8DdygDU3-kcrmReHHcg1xuI2vz_fBK_UAfIaTV6tCpEh1xW7vkPs6qjbSwVjkqUkPXcPuBDRL_I0E_dA3ckyiMN2POsZ3M2E57RwaQqNiSED1NzWUTMmbbesb_Ko-z2BYoXtkkWP0lVOyL0aKlkzlpsNevnW1dPGKRZ5SxqpNtu6pvvjeFLtIUcElhd54x2R98mDwi_k8K4w';
 
-const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile, initialFilter }) => {
+const PeopleToFollowScreen: React.FC<Props> = ({
+  navigate,
+  goBack,
+  onViewProfile,
+  initialFilter,
+}) => {
   const isSelectContactMode = initialFilter === 'SelectContact';
 
   const [people, setPeople] = useState<Person[]>([]);
-  const [activeCommunityTab, setActiveCommunityTab] = useState<'All' | 'People' | 'Communities'>('All');
+  const [activeCommunityTab, setActiveCommunityTab] = useState<'All' | 'People' | 'Communities'>(
+    'All'
+  );
   const communityTabs: Array<'All' | 'People' | 'Communities'> = ['All', 'People', 'Communities'];
   const [communities, setCommunities] = useState<Community[]>([]);
 
@@ -65,7 +73,7 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
   };
 
   const toggleFollow = (id: string) => {
-    setPeople(prev => prev.map(p => p.id === id ? { ...p, isFollowing: !p.isFollowing } : p));
+    setPeople((prev) => prev.map((p) => (p.id === id ? { ...p, isFollowing: !p.isFollowing } : p)));
   };
 
   const handleUserClick = (person: Person) => {
@@ -74,14 +82,15 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
         chatUser: {
           name: person.name,
           avatar: person.avatar,
-          isOnline: false
-        }
+          isOnline: false,
+        },
       });
     } else {
       onViewProfile({
         name: person.name,
+        handle: person.handle,
         avatar: person.avatar,
-        isGuest: false
+        isGuest: false,
       });
     }
   };
@@ -115,14 +124,15 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
           {/* People / Communities Toggle */}
           {!isSelectContactMode && (
             <div className="px-4 py-2 flex items-center gap-2">
-              {communityTabs.map(tab => (
+              {communityTabs.map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveCommunityTab(tab)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${activeCommunityTab === tab
-                    ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-900 border-stone-900 dark:border-white'
-                    : 'bg-transparent text-stone-500 dark:text-stone-400 border-stone-200 dark:border-white/10 hover:border-stone-400 dark:hover:border-white/30'
-                    }`}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                    activeCommunityTab === tab
+                      ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-900 border-stone-900 dark:border-white'
+                      : 'bg-transparent text-stone-500 dark:text-stone-400 border-stone-200 dark:border-white/10 hover:border-stone-400 dark:hover:border-white/30'
+                  }`}
                 >
                   {tab}
                 </button>
@@ -161,7 +171,6 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
         className={`flex-1 overflow-y-auto p-4 space-y-4`}
         style={{ paddingTop: headerHeight + 16 }}
       >
-
         {/* Select Contact Options (WhatsApp Style) */}
         {isSelectContactMode && (
           <div className="bg-white dark:bg-surface-dark py-2 mb-4 rounded-xl shadow-sm border border-stone-100 dark:border-white/5">
@@ -185,7 +194,10 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
               </div>
               <div className="flex flex-col items-start">
                 <span className="font-bold text-stone-900 dark:text-white">New contact</span>
-                <span className="text-xs text-stone-500 dark:text-text-muted"><QrCode className="w-3 h-3 align-middle mr-1 inline" />Scan QR code</span>
+                <span className="text-xs text-stone-500 dark:text-text-muted">
+                  <QrCode className="w-3 h-3 align-middle mr-1 inline" />
+                  Scan QR code
+                </span>
               </div>
             </button>
             <button
@@ -203,58 +215,69 @@ const PeopleToFollowScreen: React.FC<Props> = ({ navigate, goBack, onViewProfile
 
         {/* Empty State */}
         {((!isSelectContactMode &&
-          ((activeCommunityTab === 'People' || activeCommunityTab === 'All') ? filters.filteredPeople.length > 0 : false) === false &&
-          ((activeCommunityTab === 'Communities' || activeCommunityTab === 'All') ? communities.length > 0 : false) === false
-        ) || (isSelectContactMode && filters.filteredPeople.length === 0)) && (
-            <WatuEmptyState
-              type="no-results"
-              searchQuery={filters.searchQuery}
-              onClearFilters={filters.activeFilterCount > 0 ? filters.clearAllFilters : undefined}
-            />
-          )}
+          (activeCommunityTab === 'People' || activeCommunityTab === 'All'
+            ? filters.filteredPeople.length > 0
+            : false) === false &&
+          (activeCommunityTab === 'Communities' || activeCommunityTab === 'All'
+            ? communities.length > 0
+            : false) === false) ||
+          (isSelectContactMode && filters.filteredPeople.length === 0)) && (
+          <WatuEmptyState
+            type="no-results"
+            searchQuery={filters.searchQuery}
+            onClearFilters={filters.activeFilterCount > 0 ? filters.clearAllFilters : undefined}
+          />
+        )}
 
         {/* Render People */}
-        {(!isSelectContactMode && (activeCommunityTab === 'All' || activeCommunityTab === 'People')) || isSelectContactMode ? filters.filteredPeople.map(person => (
-          <WatuUserCard
-            key={person.id}
-            person={person}
-            isSelectContactMode={isSelectContactMode}
-            onUserClick={handleUserClick}
-            onToggleFollow={toggleFollow}
-            onDM={(person) => {
-              navigate(Screen.DIRECT_MESSAGE, {
-                chatUser: {
-                  name: person.name,
-                  avatar: person.avatar,
-                  isOnline: false
-                }
-              });
-            }}
-            showMutualConnections={!isSelectContactMode}
-          />
-        )) : null}
+        {(!isSelectContactMode &&
+          (activeCommunityTab === 'All' || activeCommunityTab === 'People')) ||
+        isSelectContactMode
+          ? filters.filteredPeople.map((person) => (
+              <WatuUserCard
+                key={person.id}
+                person={person}
+                isSelectContactMode={isSelectContactMode}
+                onUserClick={handleUserClick}
+                onToggleFollow={toggleFollow}
+                onDM={(person) => {
+                  navigate(Screen.DIRECT_MESSAGE, {
+                    chatUser: {
+                      name: person.name,
+                      avatar: person.avatar,
+                      isOnline: false,
+                    },
+                  });
+                }}
+                showMutualConnections={!isSelectContactMode}
+              />
+            ))
+          : null}
 
         {/* Render Communities */}
-        {!isSelectContactMode && (activeCommunityTab === 'All' || activeCommunityTab === 'Communities') && communities.map(community => (
-          <WatuUserCard
-            key={community.id}
-            person={{
-              id: community.id,
-              name: community.name,
-              avatar: community.avatar,
-              languages: [community.category || 'General'],
-              region: community.memberCount + ' members',
-              isFollowing: false,
-              role: 'Community',
-              about: community.description,
-              contributionCount: 0
-            }}
-            isSelectContactMode={false}
-            onUserClick={() => { }}
-            onToggleFollow={() => { }}
-            showMutualConnections={false}
-          />
-        ))}
+        {!isSelectContactMode &&
+          (activeCommunityTab === 'All' || activeCommunityTab === 'Communities') &&
+          communities.map((community) => (
+            <WatuUserCard
+              key={community.id}
+              person={{
+                id: community.id,
+                name: community.name,
+                handle: 'Community',
+                avatar: community.avatar,
+                languages: [community.category || 'General'],
+                region: community.memberCount + ' members',
+                isFollowing: false,
+                role: 'Community',
+                about: community.description,
+                contributionCount: 0,
+              }}
+              isSelectContactMode={false}
+              onUserClick={() => {}}
+              onToggleFollow={() => {}}
+              showMutualConnections={false}
+            />
+          ))}
 
         {isSelectContactMode && (
           <>

@@ -2,6 +2,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
 import { isValidAvatarUrl } from "../lib/validation";
+import { requireBetaSurface } from "../lib/capabilities";
 
 const MAX_COMMUNITY_NAME = 100;
 const MAX_COMMUNITY_DESCRIPTION = 1000;
@@ -17,6 +18,7 @@ export const create = mutation({
         isPrivate: v.boolean(),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -66,6 +68,7 @@ export const join = mutation({
         communityId: v.id("communities"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 

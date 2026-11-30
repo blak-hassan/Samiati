@@ -1,16 +1,16 @@
-"use client";
+'use client';
 import React, { useState, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Screen, ContributionItem } from '@/types';
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Card } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import { MediaSelector } from '@/components/media/MediaSelector';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
 import { MediaPreview } from '@/components/media/MediaPreview';
@@ -22,8 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { CONTRIBUTION_TYPES } from '@/lib/constants';
 import { calculateXP } from '@/services/xpService';
 import { contributionSchema, ContributionFormData } from '@/lib/schemas';
@@ -112,9 +112,7 @@ const AddContributionScreen: React.FC<Props> = ({
       label1: 'Local Language',
       placeholder1: 'e.g., Sè woteetee o-pönkö a, na öyè mmerèw.',
       defaultText1:
-        selectedType === 'Proverb' && !input1
-          ? 'Sè woteetee o-pönkö a, na öyè mmerèw.'
-          : '',
+        selectedType === 'Proverb' && !input1 ? 'Sè woteetee o-pönkö a, na öyè mmerèw.' : '',
       label2: 'English Translation',
       placeholder2: 'e.g., If you train a horse well, it becomes gentle.',
       defaultText2:
@@ -223,9 +221,12 @@ const AddContributionScreen: React.FC<Props> = ({
       const newItem: ContributionItem = {
         id: initialData?.id || Date.now().toString(),
         type: selectedType,
-        title: data.input1 || (selectedType === 'Proverb' ? 'Sè woteetee o-pönkö a, na öyè mmerèw.' : 'New Changa'),
+        title:
+          data.input1 ||
+          (selectedType === 'Proverb' ? 'Sè woteetee o-pönkö a, na öyè mmerèw.' : 'New Changa'),
         subtitle:
-          initialData?.subtitle || `${selectedType} • Submitted on ${new Date().toLocaleDateString()}`,
+          initialData?.subtitle ||
+          `${selectedType} • Submitted on ${new Date().toLocaleDateString()}`,
         status: initialData?.status || 'Under Review',
         statusColor: initialData?.statusColor || 'text-warning',
         dotColor: initialData?.dotColor || 'bg-warning',
@@ -271,15 +272,15 @@ const AddContributionScreen: React.FC<Props> = ({
         </h1>
         <div
           className={cn(
-            "h-10 w-10 flex items-center justify-center rounded-full transition-all duration-300",
-            isSubmitting && "bg-primary/10"
+            'h-10 w-10 flex items-center justify-center rounded-full transition-all duration-300',
+            isSubmitting && 'bg-primary/10'
           )}
         >
           <IconRenderer
             name={isSubmitting ? 'progress_activity' : 'check_circle'}
             size={20}
             className={cn(
-              "transition-all duration-500",
+              'transition-all duration-500',
               isSubmitting ? 'text-rasta-gold' : 'text-primary'
             )}
           />
@@ -362,7 +363,7 @@ const AddContributionScreen: React.FC<Props> = ({
               <IconRenderer
                 name="expand_more"
                 className={cn(
-                  "transition-transform duration-500 text-muted-foreground group-hover:text-primary",
+                  'transition-transform duration-500 text-muted-foreground group-hover:text-primary',
                   isTypeExpanded ? 'rotate-180' : ''
                 )}
               />
@@ -375,7 +376,10 @@ const AddContributionScreen: React.FC<Props> = ({
                 <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-background to-transparent z-10 pointer-events-none" />
                 <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent z-10 pointer-events-none" />
 
-                <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-3 pb-4 -mx-6 px-6 snap-x snap-mandatory scroll-smooth" ref={scrollContainerRef}>
+                <div
+                  className="flex flex-nowrap overflow-x-auto no-scrollbar gap-3 pb-4 -mx-6 px-6 snap-x snap-mandatory scroll-smooth"
+                  ref={scrollContainerRef}
+                >
                   {[...CONTRIBUTION_TYPES.map((t) => t.id), ...customTypes].map((type) => (
                     <button
                       key={type}
@@ -384,10 +388,10 @@ const AddContributionScreen: React.FC<Props> = ({
                         setValue('type', type);
                       }}
                       className={cn(
-                        "snap-center shrink-0 h-11 px-6 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all border whitespace-nowrap",
+                        'snap-center shrink-0 h-11 px-6 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all border whitespace-nowrap',
                         selectedType === type
-                          ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 scale-105 z-10"
-                          : "bg-muted/30 text-muted-foreground border-border/50 hover:bg-muted/50"
+                          ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 scale-105 z-10'
+                          : 'bg-muted/30 text-muted-foreground border-border/50 hover:bg-muted/50'
                       )}
                     >
                       {type}
@@ -522,7 +526,9 @@ const AddContributionScreen: React.FC<Props> = ({
           {isRecording ? (
             <AudioRecorder
               onRecorded={(blob) => {
-                const file = new File([blob], `recording-${Date.now()}.webm`, { type: 'audio/webm' });
+                const file = new File([blob], `recording-${Date.now()}.webm`, {
+                  type: 'audio/webm',
+                });
                 addAttachment(file, 'audio');
                 setIsRecording(false);
               }}
@@ -562,7 +568,9 @@ const AddContributionScreen: React.FC<Props> = ({
             ref={fileInputRef}
             className="hidden"
             multiple
-            accept={selectorType === 'audio' ? 'audio/*' : selectorType === 'image' ? 'image/*' : '*'}
+            accept={
+              selectorType === 'audio' ? 'audio/*' : selectorType === 'image' ? 'image/*' : '*'
+            }
             onChange={handleFileSelect}
           />
 
@@ -588,10 +596,10 @@ const AddContributionScreen: React.FC<Props> = ({
                 variant={selectedTags.includes(tag) ? 'default' : 'outline'}
                 onClick={() => toggleTag(tag)}
                 className={cn(
-                  "rounded-full h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all",
+                  'rounded-full h-9 px-4 text-xs font-bold uppercase tracking-wider transition-all',
                   selectedTags.includes(tag)
-                    ? "shadow-lg shadow-primary/20"
-                    : "bg-background border-border"
+                    ? 'shadow-lg shadow-primary/20'
+                    : 'bg-background border-border'
                 )}
               >
                 {tag}
@@ -616,7 +624,12 @@ const AddContributionScreen: React.FC<Props> = ({
                 <p className="text-lg font-bold text-[#F5F5DC]">
                   Earn{' '}
                   <span className="text-[#FFD700] text-xl">
-                    + {calculateXP(selectedType, attachments.some((a) => a.type === 'audio'))} XP
+                    +{' '}
+                    {calculateXP(
+                      selectedType,
+                      attachments.some((a) => a.type === 'audio')
+                    )}{' '}
+                    XP
                   </span>{' '}
                   & the{' '}
                   <span className="text-[#DAA520] italic font-black">
@@ -643,8 +656,8 @@ const AddContributionScreen: React.FC<Props> = ({
                 Community Verification
               </p>
               <p className="text-[11px] text-muted-foreground leading-relaxed font-medium">
-                After you submit, moderators review the changa before it moves to live, needs revision,
-                or declined.
+                After you submit, moderators review the changa before it moves to live, needs
+                revision, or declined.
               </p>
             </div>
           </div>
@@ -679,7 +692,12 @@ const AddContributionScreen: React.FC<Props> = ({
           <p className="text-[10px] font-black uppercase tracking-widest">
             Est. Reward:{' '}
             <span className="text-primary">
-              +{calculateXP(selectedType, attachments.some((a) => a.type === 'audio'))} XP
+              +
+              {calculateXP(
+                selectedType,
+                attachments.some((a) => a.type === 'audio')
+              )}{' '}
+              XP
             </span>
           </p>
         </div>
@@ -722,7 +740,9 @@ const AddContributionScreen: React.FC<Props> = ({
                       <h3 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 mb-2">
                         Context
                       </h3>
-                      <p className="text-sm font-medium text-foreground/80 leading-relaxed">{context}</p>
+                      <p className="text-sm font-medium text-foreground/80 leading-relaxed">
+                        {context}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -744,7 +764,9 @@ const AddContributionScreen: React.FC<Props> = ({
                                 src={att.previewUrl}
                                 alt="Preview"
                                 className="w-full h-full object-cover rounded-lg"
-                               loading="lazy" decoding="async" />
+                                loading="lazy"
+                                decoding="async"
+                              />
                             ) : (
                               <IconRenderer
                                 name={att.type === 'audio' ? 'music_note' : 'videocam'}

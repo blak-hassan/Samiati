@@ -1,4 +1,4 @@
-﻿"use client";
+﻿'use client';
 import React, { useState, useRef, useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,18 +16,14 @@ import {
   Plus,
   Trash2,
   Smile,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "@/components/ui/popover";
-import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { composePostSchema } from '@/lib/schemas';
 import { z } from 'zod';
 import { useUploadFile } from '@/hooks/useUploadFile';
@@ -169,7 +165,7 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
         >
           Cancel
         </Button>
-          <Button
+        <Button
           onClick={handlePublish}
           disabled={(!text.trim() && !imageFile && !showPoll) || isUploading}
           className="rounded-full gap-2 font-black text-xs uppercase tracking-widest px-6 h-9"
@@ -217,11 +213,16 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
                   src={imagePreview}
                   alt="Preview"
                   className="max-w-full h-auto max-h-80 object-cover rounded-2xl group-hover:scale-105 transition-transform duration-500"
-                 loading="lazy" decoding="async" />
+                  loading="lazy"
+                  decoding="async"
+                />
                 <Button
                   size="icon"
                   variant="destructive"
-                  onClick={() => { setImagePreview(null); setImageFile(null); }}
+                  onClick={() => {
+                    setImagePreview(null);
+                    setImageFile(null);
+                  }}
                   className="absolute top-3 right-3 h-8 w-8 rounded-full opacity-90 backdrop-blur-md shadow-lg"
                 >
                   <X className="w-4 h-4" />
@@ -328,10 +329,10 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
               size="sm"
               onClick={() => setShowCw(!showCw)}
               className={cn(
-                "rounded-full font-black text-[11px] uppercase tracking-widest px-3 h-8 gap-1.5 transition-all",
+                'rounded-full font-black text-[11px] uppercase tracking-widest px-3 h-8 gap-1.5 transition-all',
                 showCw
-                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-                  : "text-muted-foreground hover:text-primary"
+                  ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
+                  : 'text-muted-foreground hover:text-primary'
               )}
               title="Content Warning"
             >
@@ -344,8 +345,8 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
               size="icon"
               onClick={() => setShowPoll(!showPoll)}
               className={cn(
-                "rounded-full h-10 w-10 transition-all",
-                showPoll ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-primary"
+                'rounded-full h-10 w-10 transition-all',
+                showPoll ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-primary'
               )}
               title="Poll"
               disabled={!!imageFile}
@@ -378,12 +379,15 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
                       setShowVisibilityMenu(false);
                     }}
                     className={cn(
-                      "w-full justify-start gap-3 h-10 px-3 rounded-xl text-[13px] font-bold transition-all",
-                      visibility === opt ? "bg-primary/10 text-primary shadow-sm" : "hover:bg-muted"
+                      'w-full justify-start gap-3 h-10 px-3 rounded-xl text-[13px] font-bold transition-all',
+                      visibility === opt ? 'bg-primary/10 text-primary shadow-sm' : 'hover:bg-muted'
                     )}
                   >
                     <div
-                      className={cn("w-4 h-4", visibility === opt ? "text-primary" : "text-muted-foreground")}
+                      className={cn(
+                        'w-4 h-4',
+                        visibility === opt ? 'text-primary' : 'text-muted-foreground'
+                      )}
                     >
                       {opt === 'Public' ? (
                         <Globe className="w-4 h-4" />
@@ -405,14 +409,18 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
           <div className="flex items-center gap-3">
             <div
               className={cn(
-                "text-[10px] font-black font-mono tracking-tighter w-8 text-right",
-                text.length > 480 ? "text-destructive scale-110" : "text-muted-foreground/40"
+                'text-[10px] font-black font-mono tracking-tighter w-8 text-right',
+                text.length > 480 ? 'text-destructive scale-110' : 'text-muted-foreground/40'
               )}
             >
               {500 - text.length}
             </div>
             <div className="w-px h-6 bg-border mx-1" />
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground rounded-full">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-muted-foreground rounded-full"
+            >
               <Smile className="w-5 h-5" />
             </Button>
           </div>

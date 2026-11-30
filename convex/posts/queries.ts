@@ -2,6 +2,7 @@ import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
 import { paginationOptsValidator } from "convex/server";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Get main feed posts
 export const feed = query({
@@ -11,6 +12,7 @@ export const feed = query({
         communityId: v.optional(v.id("communities")),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
 
         let posts;
@@ -36,31 +38,29 @@ export const feed = query({
         const authors = await Promise.all(authorIds.map(id => ctx.db.get(id)));
         const authorMap = new Map(authors.filter(Boolean).map(a => [a!._id, a]));
 
-        // Batch fetch user interactions for all posts at once
+        // Fetch only interactions for this page, independent of history size.
         const likedPostIds = new Set<string>();
         const repostedPostIds = new Set<string>();
         const validatedPostIds = new Set<string>();
 
         if (user && posts.page.length > 0) {
-            const postIds = new Set(posts.page.map(p => p._id));
+            await Promise.all(posts.page.map(async (post) => {
+                const [like, repost, validation] = await Promise.all([
+                    ctx.db.query("likes")
+                        .withIndex("by_post", (q) => q.eq("postId", post._id).eq("userId", user._id))
+                        .first(),
+                    ctx.db.query("reposts")
+                        .withIndex("by_user_post", (q) => q.eq("userId", user._id).eq("postId", post._id))
+                        .first(),
+                    ctx.db.query("validations")
+                        .withIndex("by_user_post", (q) => q.eq("userId", user._id).eq("postId", post._id))
+                        .first(),
+                ]);
 
-            // 3 batched queries (one per interaction type) instead of 3 x N
-            // point lookups — bounded by the user's own interaction history.
-            const [likes, reposts, validations] = await Promise.all([
-                ctx.db.query("likes")
-                    .withIndex("by_user", (q) => q.eq("userId", user._id))
-                    .collect(),
-                ctx.db.query("reposts")
-                    .withIndex("by_user", (q) => q.eq("userId", user._id))
-                    .collect(),
-                ctx.db.query("validations")
-                    .withIndex("by_user", (q) => q.eq("userId", user._id))
-                    .collect(),
-            ]);
-
-            likes.forEach((like) => { if (postIds.has(like.postId)) likedPostIds.add(like.postId); });
-            reposts.forEach((repost) => { if (postIds.has(repost.postId)) repostedPostIds.add(repost.postId); });
-            validations.forEach((val) => { if (postIds.has(val.postId)) validatedPostIds.add(val.postId); });
+                if (like) likedPostIds.add(post._id);
+                if (repost) repostedPostIds.add(post._id);
+                if (validation) validatedPostIds.add(post._id);
+            }));
         }
 
         // Enrich posts
@@ -70,6 +70,7 @@ export const feed = query({
                 ...post,
                 author: {
                     name: author?.name ?? "Unknown",
+                    handle: author?.handle ?? "unknown",
                     avatar: author?.avatar ?? "",
                     isVerified: author?.role === 'admin' || author?.role === 'moderator',
                 },
@@ -92,6 +93,7 @@ export const get = query({
         postId: v.id("posts"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const post = await ctx.db.get(args.postId);
         if (!post) return null;
 
@@ -101,6 +103,7 @@ export const get = query({
             ...post,
             author: {
                 name: author?.name ?? "Unknown",
+                handle: author?.handle,
                 avatar: author?.avatar,
             },
         };

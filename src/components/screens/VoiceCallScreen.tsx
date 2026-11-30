@@ -1,17 +1,10 @@
-﻿"use client";
+﻿'use client';
 import React, { useState, useEffect } from 'react';
 import { Screen } from '@/types';
-import {
-  Lock,
-  Volume2,
-  Video,
-  Mic,
-  MicOff,
-  PhoneOff
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+import { Lock, Volume2, Video, Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { cn } from '@/lib/utils';
 
 interface Props {
   goBack: () => void;
@@ -34,7 +27,7 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
 
     const durationTimer = setInterval(() => {
       if (callStatus === 'Connected') {
-        setDuration(prev => prev + 1);
+        setDuration((prev) => prev + 1);
       }
     }, 1000);
 
@@ -52,11 +45,12 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
 
   return (
     <div className="flex flex-col h-screen bg-deep-brown text-white relative overflow-hidden items-center justify-between py-12">
-
       <div className="flex flex-col items-center gap-8 mt-16 animate-in fade-in slide-in-from-top-4 duration-700">
         <div className="flex items-center gap-2 px-3 py-1 bg-white/5 backdrop-blur-md rounded-full border border-white/10">
           <Lock className="w-3 h-3 text-white/50" />
-          <span className="text-white/50 text-[10px] uppercase font-bold tracking-[0.1em]">End-to-end encrypted</span>
+          <span className="text-white/50 text-[10px] uppercase font-bold tracking-[0.1em]">
+            End-to-end encrypted
+          </span>
         </div>
 
         <div className="relative">
@@ -68,9 +62,13 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
         </div>
 
         <div className="text-center space-y-2 relative z-10">
-          <h1 className="text-4xl font-bold text-white tracking-tight drop-shadow-lg">{chatUser.name}</h1>
+          <h1 className="text-4xl font-bold text-white tracking-tight drop-shadow-lg">
+            {chatUser.name}
+          </h1>
           <div className="flex items-center justify-center gap-2 text-white/70 font-bold bg-white/5 px-4 py-1 rounded-full backdrop-blur-sm border border-white/5">
-            {callStatus === 'Connected' && <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />}
+            {callStatus === 'Connected' && (
+              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+            )}
             <span className="tracking-widest capitalize">
               {callStatus === 'Connected' ? formatTime(duration) : callStatus.toLowerCase()}
             </span>
@@ -85,8 +83,8 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
             size="icon"
             onClick={() => setIsSpeaker(!isSpeaker)}
             className={cn(
-              "h-14 w-14 rounded-full transition-all active:scale-95",
-              isSpeaker ? "bg-white text-stone-900" : "bg-white/5 hover:bg-white/10 text-white"
+              'h-14 w-14 rounded-full transition-all active:scale-95',
+              isSpeaker ? 'bg-white text-stone-900' : 'bg-white/5 hover:bg-white/10 text-white'
             )}
           >
             <Volume2 className="w-6 h-6" />
@@ -105,8 +103,8 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
             size="icon"
             onClick={() => setIsMuted(!isMuted)}
             className={cn(
-              "h-14 w-14 rounded-full transition-all active:scale-95",
-              isMuted ? "bg-white text-stone-900" : "bg-white/5 hover:bg-white/10 text-white"
+              'h-14 w-14 rounded-full transition-all active:scale-95',
+              isMuted ? 'bg-white text-stone-900' : 'bg-white/5 hover:bg-white/10 text-white'
             )}
           >
             {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
@@ -127,4 +125,3 @@ const VoiceCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
 };
 
 export default VoiceCallScreen;
-

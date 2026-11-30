@@ -1,18 +1,16 @@
-import { mutation } from "./_generated/server";
-import { v } from "convex/values";
-import { checkRateLimit } from "./lib/rateLimit";
+import { mutation } from './_generated/server';
+import { v } from 'convex/values';
 
-// Per-bucket counter for the public Wikipedia proxy route. The route passes
-// a caller-derived bucket (client IP); counters live in the shared
-// `rateLimits` table with the same sliding-window semantics used elsewhere.
+// Preserve this public reference and its old argument validator so callers
+// already deployed receive a safe rejection. Caller-selected limiter
+// parameters must never operate on the shared rateLimits table.
 export const check = mutation({
-    args: {
-        bucket: v.string(),
-        windowMs: v.number(),
-        maxRequests: v.number(),
-    },
-    handler: async (ctx, args) => {
-        const key = `wiki:${args.bucket}`.slice(0, 120);
-        return checkRateLimit(ctx.db, key, args.windowMs, args.maxRequests);
-    },
+  args: {
+    bucket: v.string(),
+    windowMs: v.number(),
+    maxRequests: v.number(),
+  },
+  handler: async () => {
+    throw new Error('Wiki search is unavailable');
+  },
 });

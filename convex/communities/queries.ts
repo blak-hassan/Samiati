@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // List communities
 export const list = query({
@@ -8,6 +9,7 @@ export const list = query({
         category: v.optional(v.string()), // 'Language', 'Culture', etc
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const communitiesQuery = ctx.db.query("communities");
 
         if (args.category && args.category !== 'All') {
@@ -25,6 +27,7 @@ export const get = query({
         communityId: v.id("communities"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const community = await ctx.db.get(args.communityId);
         if (!community) return null;
 

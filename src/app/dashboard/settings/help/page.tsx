@@ -1,13 +1,22 @@
-"use client";
+'use client';
 
-import SettingsHelpScreen from "@/components/screens/SettingsHelpScreen";
-import SettingsLayoutClient from "@/components/settings/SettingsLayoutClient";
-import { Screen } from "@/types";
+import SettingsHelpScreen from '@/components/screens/SettingsHelpScreen';
+import { useNavigation } from '@/hooks/useNavigation';
+import { useState, useSyncExternalStore } from 'react';
+
+const emptySubscribe = () => () => {};
 
 export default function SettingsHelpPage() {
-    return (
-        <SettingsLayoutClient activeScreen={Screen.SETTINGS_HELP}>
-            <SettingsHelpScreen />
-        </SettingsLayoutClient>
-    );
+  const { navigate, goBack } = useNavigation();
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  if (!isHydrated) {
+    return null;
+  }
+
+  return <SettingsHelpScreen goBack={goBack} />;
 }

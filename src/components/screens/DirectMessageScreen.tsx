@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { NavigateFn, Screen, Message } from '@/types';
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
 import {
   ArrowLeft,
   Phone,
@@ -15,8 +15,8 @@ import {
   CheckCheck,
   Image as ImageIcon,
   FileText,
-  Camera
-} from "lucide-react";
+  Camera,
+} from 'lucide-react';
 import { useUploadFile } from '@/hooks/useUploadFile';
 
 interface Props {
@@ -32,7 +32,14 @@ interface Props {
   onSendMessage?: (text: string, imageStorageId?: string) => Promise<void>;
 }
 
-const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUser, initialMessages, onSendMessage }) => {
+const DirectMessageScreen: React.FC<Props> = ({
+  navigate,
+  goBack,
+  chatId,
+  chatUser,
+  initialMessages,
+  onSendMessage,
+}) => {
   const [activeChatId, setActiveChatId] = useState<string | null>(chatId || null);
   const [messages, setMessages] = useState<Message[]>(() => initialMessages || []);
   const [inputText, setInputText] = useState('');
@@ -78,7 +85,11 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleSend = async (type: 'text' | 'image' | 'voice' = 'text', content: string = inputText, duration?: string) => {
+  const handleSend = async (
+    type: 'text' | 'image' | 'voice' = 'text',
+    content: string = inputText,
+    duration?: string
+  ) => {
     if (type === 'text' && !content.trim()) return;
 
     if (onSendMessage && type === 'text') {
@@ -89,14 +100,17 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
       return;
     } else {
       // Voice note fallback
-      console.log("Voice sending not fully wired yet", type, content);
-      setMessages(prev => [...prev, {
-        id: 'optimistic-' + Date.now(),
-        text: content,
-        sender: 'user',
-        timestamp: new Date(),
-        type: type
-      }]);
+      console.log('Voice sending not fully wired yet', type, content);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: 'optimistic-' + Date.now(),
+          text: content,
+          sender: 'user',
+          timestamp: new Date(),
+          type: type,
+        },
+      ]);
       setInputText('');
     }
 
@@ -135,7 +149,7 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
       setIsRecording(true);
       setRecordingDuration(0);
       recordingInterval.current = setInterval(() => {
-        setRecordingDuration(prev => prev + 1);
+        setRecordingDuration((prev) => prev + 1);
       }, 1000);
     }
   };
@@ -148,10 +162,14 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'read': return <CheckCheck className="w-3 h-3 text-rasta-green" />;
-      case 'delivered': return <CheckCheck className="w-3 h-3 text-muted-foreground/50" />;
-      case 'sent': return <Check className="w-3 h-3 text-muted-foreground/50" />;
-      default: return null;
+      case 'read':
+        return <CheckCheck className="w-3 h-3 text-rasta-green" />;
+      case 'delivered':
+        return <CheckCheck className="w-3 h-3 text-muted-foreground/50" />;
+      case 'sent':
+        return <Check className="w-3 h-3 text-muted-foreground/50" />;
+      default:
+        return null;
     }
   };
 
@@ -162,32 +180,48 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
     <div className="flex flex-col h-full bg-stone-100 dark:bg-background transition-colors duration-300">
       {/* Header */}
       <header className="flex items-center px-4 py-3 bg-background/80 backdrop-blur-md border-b border-border sticky top-0 z-10 shadow-sm">
-        <button onClick={goBack} className="p-2 -ml-2 rounded-full hover:bg-muted flex items-center text-foreground gap-1 transition-colors">
+        <button
+          onClick={goBack}
+          className="p-2 -ml-2 rounded-full hover:bg-muted flex items-center text-foreground gap-1 transition-colors"
+        >
           <ArrowLeft className="w-5 h-5" />
           <div className="relative ml-1">
-            <img src={user.avatar} alt={user.name} className="w-9 h-9 rounded-full object-cover ring-2 ring-background"  loading="lazy" decoding="async" />
-            {user.isOnline && <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-background rounded-full animate-pulse"></span>}
+            <img
+              src={user.avatar}
+              alt={user.name}
+              className="w-9 h-9 rounded-full object-cover ring-2 ring-background"
+              loading="lazy"
+              decoding="async"
+            />
+            {user.isOnline && (
+              <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-background rounded-full animate-pulse"></span>
+            )}
           </div>
         </button>
         <div className="flex-1 ml-3">
           <h1 className="text-base font-bold text-foreground leading-tight">{user.name}</h1>
-          <p className="text-xs text-muted-foreground font-medium">{user.isOnline ? 'Active now' : 'Last seen recently'}</p>
+          <p className="text-xs text-muted-foreground font-medium">
+            {user.isOnline ? 'Active now' : 'Last seen recently'}
+          </p>
         </div>
       </header>
 
       {/* Messages Area */}
-      <div
-        className="flex-1 overflow-y-auto p-4 space-y-2 relative"
-        ref={scrollRef}
-      >
+      <div className="flex-1 overflow-y-auto p-4 space-y-2 relative" ref={scrollRef}>
         <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#000000_1px,transparent_1px)] dark:bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]"></div>
 
-{displayMessages.map((msg) => (
-          <div key={msg.id} className={cn("flex w-full relative z-1", msg.sender === 'user' ? 'justify-end' : 'justify-start')}>
+        {displayMessages.map((msg) => (
+          <div
+            key={msg.id}
+            className={cn(
+              'flex w-full relative z-1',
+              msg.sender === 'user' ? 'justify-end' : 'justify-start'
+            )}
+          >
             <div
               className={cn(
-                "max-w-[80%] rounded-2xl p-3 shadow-sm text-sm relative group mb-1 transition-all",
-                msg.type === 'image' ? "p-1" : "",
+                'max-w-[80%] rounded-2xl p-3 shadow-sm text-sm relative group mb-1 transition-all',
+                msg.type === 'image' ? 'p-1' : '',
                 msg.sender === 'user'
                   ? 'bg-primary text-primary-foreground rounded-br-[2px]'
                   : 'bg-background text-foreground rounded-bl-[2px] border border-border'
@@ -205,19 +239,40 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
               {/* Voice Message */}
               {msg.type === 'voice' && (
                 <div className="flex items-center gap-3 pr-2 py-1 min-w-[160px]">
-                  <button className={cn(
-                    "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-                    msg.sender === 'user' ? "bg-white/20 text-white" : "bg-stone-100 text-stone-600"
-                  )}>
+                  <button
+                    className={cn(
+                      'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
+                      msg.sender === 'user'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-stone-100 text-stone-600'
+                    )}
+                  >
                     <div className="w-0 h-0 border-t-[5px] border-t-transparent border-l-[8px] border-l-current border-b-[5px] border-b-transparent ml-1"></div>
                   </button>
                   <div className="flex flex-col gap-1 w-full">
-                    <div className={cn("h-1 w-full rounded-full", msg.sender === 'user' ? "bg-white/30" : "bg-stone-200")}>
-                      <div className={cn("h-full w-1/3 rounded-full", msg.sender === 'user' ? "bg-white" : "bg-stone-500")}></div>
+                    <div
+                      className={cn(
+                        'h-1 w-full rounded-full',
+                        msg.sender === 'user' ? 'bg-white/30' : 'bg-stone-200'
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'h-full w-1/3 rounded-full',
+                          msg.sender === 'user' ? 'bg-white' : 'bg-stone-500'
+                        )}
+                      ></div>
                     </div>
-                    <span className="text-[10px] opacity-80 font-mono">{msg.duration || '0:30'}</span>
+                    <span className="text-[10px] opacity-80 font-mono">
+                      {msg.duration || '0:30'}
+                    </span>
                   </div>
-                  <Mic className={cn("w-4 h-4 opacity-50", msg.sender === 'user' ? "text-white" : "text-stone-400")} />
+                  <Mic
+                    className={cn(
+                      'w-4 h-4 opacity-50',
+                      msg.sender === 'user' ? 'text-white' : 'text-stone-400'
+                    )}
+                  />
                 </div>
               )}
 
@@ -226,12 +281,20 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
                 <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
               )}
 
-              <div className={cn(
-                "flex justify-end items-center gap-1 text-[10px] mt-0.5",
-                msg.type === 'image' ? "absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/40 rounded-full text-white backdrop-blur-sm" : "",
-                msg.sender === 'user' ? 'text-white/80' : 'text-stone-500 dark:text-text-muted'
-              )}>
-                <span>{msg.timestamp instanceof Date ? msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : String(msg.timestamp)}</span>
+              <div
+                className={cn(
+                  'flex justify-end items-center gap-1 text-[10px] mt-0.5',
+                  msg.type === 'image'
+                    ? 'absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/40 rounded-full text-white backdrop-blur-sm'
+                    : '',
+                  msg.sender === 'user' ? 'text-white/80' : 'text-stone-500 dark:text-text-muted'
+                )}
+              >
+                <span>
+                  {msg.timestamp instanceof Date
+                    ? msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : String(msg.timestamp)}
+                </span>
               </div>
             </div>
           </div>
@@ -240,8 +303,14 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
         {isTyping && (
           <div className="flex justify-start animate-in fade-in slide-in-from-bottom-2">
             <div className="bg-white dark:bg-surface-dark p-3 rounded-2xl rounded-bl-none shadow-sm border border-stone-100 dark:border-white/5 flex gap-1 items-center">
-              <span className="w-1.5 h-1.5 bg-stone-400 rounded-full animate-typing-dot" style={{ animationDelay: '-0.3s' }}></span>
-              <span className="w-1.5 h-1.5 bg-stone-400 rounded-full animate-typing-dot" style={{ animationDelay: '-0.15s' }}></span>
+              <span
+                className="w-1.5 h-1.5 bg-stone-400 rounded-full animate-typing-dot"
+                style={{ animationDelay: '-0.3s' }}
+              ></span>
+              <span
+                className="w-1.5 h-1.5 bg-stone-400 rounded-full animate-typing-dot"
+                style={{ animationDelay: '-0.15s' }}
+              ></span>
               <span className="w-1.5 h-1.5 bg-stone-400 rounded-full animate-typing-dot"></span>
             </div>
           </div>
@@ -261,10 +330,10 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
           <button
             onClick={() => setIsAttachmentOpen(!isAttachmentOpen)}
             className={cn(
-              "p-2 rounded-full transition-all duration-300",
+              'p-2 rounded-full transition-all duration-300',
               isAttachmentOpen
-                ? "bg-muted text-foreground rotate-45"
-                : "text-muted-foreground hover:bg-muted hover:text-primary"
+                ? 'bg-muted text-foreground rotate-45'
+                : 'text-muted-foreground hover:bg-muted hover:text-primary'
             )}
           >
             <Plus className="w-6 h-6" />
@@ -280,14 +349,14 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
                 {isUploading ? 'Uploading...' : 'Photos & Videos'}
               </button>
               <button
-                onClick={() => { }}
+                onClick={() => {}}
                 className="flex items-center gap-3 p-2.5 hover:bg-muted rounded-lg transition-colors text-sm font-medium text-foreground"
               >
                 <Camera className="w-5 h-5 text-rasta-red" />
                 Camera
               </button>
               <button
-                onClick={() => { }}
+                onClick={() => {}}
                 className="flex items-center gap-3 p-2.5 hover:bg-muted rounded-lg transition-colors text-sm font-medium text-foreground"
               >
                 <FileText className="w-5 h-5 text-rasta-green" />
@@ -312,9 +381,9 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
         </div>
 
         <button
-          onClick={() => inputText.trim() ? handleSend() : handleRecordToggle()}
+          onClick={() => (inputText.trim() ? handleSend() : handleRecordToggle())}
           className={cn(
-            "p-3 rounded-full flex items-center justify-center transition-all duration-300 mb-1 hover:scale-105 active:scale-95 shadow-md",
+            'p-3 rounded-full flex items-center justify-center transition-all duration-300 mb-1 hover:scale-105 active:scale-95 shadow-md',
             inputText.trim()
               ? 'bg-primary text-primary-foreground hover:bg-primary/90'
               : isRecording
@@ -322,7 +391,11 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
                 : 'bg-muted text-muted-foreground hover:bg-muted/80'
           )}
         >
-          {inputText.trim() ? <Send className="w-5 h-5 ml-0.5" /> : <Mic className={cn("w-5 h-5", isRecording && "animate-pulse")} />}
+          {inputText.trim() ? (
+            <Send className="w-5 h-5 ml-0.5" />
+          ) : (
+            <Mic className={cn('w-5 h-5', isRecording && 'animate-pulse')} />
+          )}
         </button>
 
         {isRecording && (
@@ -336,4 +409,3 @@ const DirectMessageScreen: React.FC<Props> = ({ navigate, goBack, chatId, chatUs
 };
 
 export default DirectMessageScreen;
-

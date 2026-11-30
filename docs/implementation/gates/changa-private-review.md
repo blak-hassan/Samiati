@@ -1,0 +1,8 @@
+# Gates: Changa private text review and moderation
+
+- [x] G1: Review/role APIs enforce cohort, current language-scoped authority, collection permission, owner/self/withdrawn boundaries and private allowlisted DTOs; raw-reader/media/gold bypasses are closed.
+      EVIDENCE: Root expanded registered permission, role and blind-response coverage; all pass after corrections. See `CHANGA_PRIVATE_REVIEW_ROOT_REVIEW.md` and `changa-private-review-root-verification.json`.
+- [x] G2: Configured quorum, distinct revision-bound votes, disagreement/assignment/held resolution, exact retries and immutable decisions pass registered regressions without inflating stats or manufacturing processing/rights; bounded queries, full tests and static checks pass.
+      EVIDENCE: Root full1,103/80 files, including226 Changa cases/16 files and42 review/moderation cases/3 files, passes. Repository/strict backend types, scoped lint/format and diff checks pass; no new backend-only build. Measured summary: `changa-private-review-root-verification.json`.
+- [x] G3: Sol independently reviews and verifies the complete backend leaf, records exact legacy/compatibility limits and keeps correction, metrics/admin, route activation and live readiness separate.
+      EVIDENCE: Independent source audits plus root registered reproductions and fixes cover the remaining consent, quorum, retry, queue, role and stale-escalation defects. All30 root cases pass. Local backend accepted3/3; compatibility and exact legacy bounds are in `CHANGA_PRIVATE_REVIEW_ROOT_REVIEW.md`. UI, correction, metrics/admin and live scope remain open.

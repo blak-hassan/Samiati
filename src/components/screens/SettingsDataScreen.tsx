@@ -1,171 +1,355 @@
-﻿"use client";
+'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Switch } from "@/components/ui/switch";
-import { Wifi, Image as ImageIcon, Download, Info, Trash2 } from "lucide-react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { useToast } from "@/hooks/useToast";
-import { useSettings } from "@/hooks/useSettings";
-import SettingsRow from "@/components/settings/SettingsRow";
-import SettingsGroup from "@/components/settings/SettingsGroup";
-import { Screen, NavigateFn } from "@/types";
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Database, Download, Fingerprint, Image as ImageIcon, Wifi } from 'lucide-react';
+import { Switch } from '../ui/switch';
+import SettingsRow from '../settings/SettingsRow';
+import SettingsSection from '../settings/SettingsSection';
+import SettingsShell from '../settings/SettingsShell';
+import RestoreDefaultsButton, { useChangedLabels } from '../settings/RestoreDefaultsButton';
+import { useSettings } from '../../hooks/useSettings';
+import { DeviceSettingKey } from '../../lib/settings';
+import {
+  exportConversationText,
+  type ConversationExportTransport,
+  type ExportProgress,
+} from '../../lib/conversationExport';
 
 interface Props {
-  navigate: NavigateFn;
+  /** Export callback is injected only by a connected, authenticated route. */
+  exportAccountData?: (expectedClerkId: string) => Promise<unknown>;
+  /** Current identity key used to discard results after an account switch. */
+  exportIdentity?: string;
+  /** Connected account exists but this environment has no Convex client. */
+  exportUnavailable?: boolean;
+  exportReady?: boolean;
+  listConversations?: ConversationExportTransport['listConversations'];
+  listMessages?: ConversationExportTransport['listMessages'];
+  onManageAccount?: () => void;
 }
 
-const SettingsDataScreen: React.FC<Props> = ({ navigate }) => {
-  const { toast } = useToast();
-  const updatePrivacyMutation = useMutation(api.users.mutations.updatePrivacy);
-  const exportDataQuery = useQuery(api.users.mutations.exportUserData, {});
+/**
+ * Data and storage settings.
+ *
+ * Previously local `useState` — these toggles were lost on every refresh.
+ * They are now part of the persisted device settings.
+ *
+ * Export is injected by the authenticated route so guest/demo mounts never
+ * touch Convex. Device preference controls remain available in every mode.
+ */
+const SettingsDataContent: React.FC<Props> = ({
+  exportAccountData,
+  exportIdentity,
+  exportUnavailable = false,
+  exportReady = true,
+  listConversations,
+  listMessages,
+  onManageAccount,
+}) => {
+  const { settings, updateSetting, resetSetting, resetAll, isChanged } = useSettings();
+  const changedLabels = useChangedLabels();
+  const [exportingIdentity, setExportingIdentity] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<{ identity: string; message: string } | null>(
+    null
+  );
+  const [conversationState, setConversationState] = useState<{
+    identity: string;
+    status: 'idle' | 'running' | 'partial' | 'error';
+    progress: ExportProgress | null;
+    message?: string;
+  } | null>(null);
+  const latestIdentity = useRef<string | null>(exportIdentity ?? null);
+  const activeOperation = useRef<{ identity: string; controller: AbortController } | null>(null);
+  const isExporting = exportingIdentity === exportIdentity;
+  const visibleExportError =
+    exportError?.identity === exportIdentity ? (exportError?.message ?? null) : null;
 
-  const { settings: persistedSettings, updateSetting: updatePersistedSetting } = useSettings();
+  useLayoutEffect(() => {
+    latestIdentity.current = exportIdentity ?? null;
+    return () => {
+      activeOperation.current?.controller.abort();
+      activeOperation.current = null;
+      latestIdentity.current = null;
+    };
+  }, [exportIdentity]);
 
-  const [dataSaver, setDataSaver] = useState(false);
-  const [highQuality, setHighQuality] = useState(true);
-  const [autoDownload, setAutoDownload] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const resetKeys = (keys: DeviceSettingKey[]) => {
+    keys.forEach((key) => resetSetting(key));
+  };
 
-  React.useEffect(() => {
-    if (persistedSettings.autoDownload !== undefined) {
-      setAutoDownload(persistedSettings.autoDownload);
-    }
-  }, [persistedSettings.autoDownload]);
+  const handleExport = async () => {
+    const initiatingIdentity = exportIdentity;
+    if (!exportAccountData || !initiatingIdentity || !exportReady || activeOperation.current)
+      return;
 
-  const persistPrivacy = async (updates: Record<string, boolean>) => {
-    setSaving(true);
+    const operation = { identity: initiatingIdentity, controller: new AbortController() };
+    activeOperation.current = operation;
+    setExportingIdentity(initiatingIdentity);
+    setExportError(null);
     try {
-      await updatePrivacyMutation(updates);
-      toast("Settings saved", "success");
-    } catch {
-      toast("Failed to save settings", "error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDataSaver = async (val: boolean) => {
-    setDataSaver(val);
-    await updatePersistedSetting("dataSaver", val);
-  };
-
-  const handleHighQuality = async (val: boolean) => {
-    setHighQuality(val);
-    await updatePersistedSetting("highQuality", val);
-  };
-
-  const handleAutoDownload = async (val: boolean) => {
-    setAutoDownload(val);
-    await updatePersistedSetting("autoDownload", val);
-  };
-
-  const handleExportData = async () => {
-    setIsExporting(true);
-    try {
-      const data = await exportDataQuery;
-      if (!data) {
-        toast("Failed to load data for export.", "error");
-        setIsExporting(false);
+      const data = await exportAccountData(initiatingIdentity);
+      if (latestIdentity.current !== initiatingIdentity || activeOperation.current !== operation)
         return;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      let url: string | null = null;
+      let link: HTMLAnchorElement | null = null;
+      try {
+        url = URL.createObjectURL(blob);
+        link = document.createElement('a');
+        link.href = url;
+        link.download = `samiati-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link?.remove();
+        if (url) URL.revokeObjectURL(url);
       }
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `samiati-data-export-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      toast("Data exported successfully", "success");
     } catch {
-      toast("Failed to export data. Please try again.", "error");
+      if (latestIdentity.current === initiatingIdentity && activeOperation.current === operation) {
+        setExportError({
+          identity: initiatingIdentity,
+          message: 'Could not prepare the export. Please try again.',
+        });
+      }
     } finally {
-      setIsExporting(false);
+      if (latestIdentity.current === initiatingIdentity && activeOperation.current === operation) {
+        setExportingIdentity((current) => (current === initiatingIdentity ? null : current));
+      }
+      if (activeOperation.current === operation) activeOperation.current = null;
     }
+  };
+
+  const handleConversationExport = async () => {
+    const identity = exportIdentity;
+    if (!identity || !exportReady || !listConversations || !listMessages || activeOperation.current)
+      return;
+    const operation = { identity, controller: new AbortController() };
+    activeOperation.current = operation;
+    setConversationState({
+      identity,
+      status: 'running',
+      progress: { requests: 0, records: 0, conversations: 0, messages: 0 },
+    });
+    try {
+      const result = await exportConversationText({ listConversations, listMessages }, identity, {
+        signal: operation.controller.signal,
+        onProgress: (progress) => {
+          if (latestIdentity.current === identity && activeOperation.current === operation)
+            setConversationState({ identity, status: 'running', progress });
+        },
+      });
+      if (latestIdentity.current !== identity || activeOperation.current !== operation) return;
+      let url: string | null = null;
+      let link: HTMLAnchorElement | null = null;
+      try {
+        url = URL.createObjectURL(
+          new Blob([result.ndjson], { type: 'application/x-ndjson;charset=utf-8' })
+        );
+        link = document.createElement('a');
+        link.href = url;
+        link.download = `samiati-conversation-text-${new Date().toISOString().slice(0, 10)}.ndjson`;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link?.remove();
+        if (url) URL.revokeObjectURL(url);
+      }
+      setConversationState({
+        identity,
+        status: result.partial ? 'partial' : 'idle',
+        progress: result.progress,
+        message: result.partial
+          ? `Partial archive: ${result.reason}${result.omittedUnknownSenders ? `; ${result.omittedUnknownSenders} unsupported messages omitted` : ''}.`
+          : 'Conversation text archive downloaded.',
+      });
+    } catch (error) {
+      if (latestIdentity.current !== identity || activeOperation.current !== operation) return;
+      if ((error as { name?: string }).name === 'AbortError')
+        setConversationState({
+          identity,
+          status: 'idle',
+          progress: null,
+          message: 'Export cancelled. No download was created.',
+        });
+      else
+        setConversationState({
+          identity,
+          status: 'error',
+          progress: null,
+          message: 'Could not prepare the conversation export. No download was created.',
+        });
+    } finally {
+      if (activeOperation.current === operation) activeOperation.current = null;
+    }
+  };
+
+  const cancelConversationExport = () => {
+    const operation = activeOperation.current;
+    if (!operation || conversationState?.status !== 'running') return;
+    operation.controller.abort();
+    activeOperation.current = null;
+    setConversationState({
+      identity: operation.identity,
+      status: 'idle',
+      progress: null,
+      message: 'Export cancelled. No download was created.',
+    });
   };
 
   return (
-    <div className="space-y-6">
-      <SettingsGroup title="Usage">
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Wifi className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Data Saver</p>
-              <p className="text-xs text-muted-foreground font-medium">Reduce image quality and stop autoplay</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {saving && <span className="text-[10px] text-muted-foreground">Saving…</span>}
-            <Switch checked={dataSaver} onCheckedChange={handleDataSaver} className="data-[state=checked]:bg-primary" aria-label="Data Saver" />
-          </div>
-        </div>
-      </SettingsGroup>
+    <SettingsShell
+      title="Data & Storage"
+      activeSection="data"
+      headerAction={
+        <RestoreDefaultsButton changedLabels={changedLabels} onRestore={() => resetAll()} />
+      }
+    >
+      <div className="space-y-8">
+        <SettingsSection title="Usage">
+          <SettingsRow
+            id="data.dataSaver"
+            title="Data saver"
+            description="Reduce image quality and stop autoplay on mobile data"
+            icon={<Wifi className="w-5 h-5" />}
+            changed={isChanged('dataSaver')}
+            onReset={() => resetKeys(['dataSaver'])}
+            control={
+              <Switch
+                checked={settings.dataSaver}
+                onCheckedChange={(checked) => updateSetting('dataSaver', checked)}
+                aria-label="Data saver"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+        </SettingsSection>
 
-      {dataSaver && (
-        <div className="bg-primary/10 border border-primary/20 p-4 rounded-xl flex items-center gap-3">
-          <Info className="w-4 h-4 text-primary" />
-          <p className="text-xs text-foreground">Data Saver is active — images are compressed and autoplay is disabled.</p>
-        </div>
-      )}
+        <SettingsSection title="Media quality">
+          <SettingsRow
+            id="data.highQualityUploads"
+            title="High quality uploads"
+            description="Upload photos and videos in higher resolution"
+            icon={<ImageIcon className="w-5 h-5" />}
+            changed={isChanged('highQualityUploads')}
+            onReset={() => resetKeys(['highQualityUploads'])}
+            control={
+              <Switch
+                checked={settings.highQualityUploads}
+                onCheckedChange={(checked) => updateSetting('highQualityUploads', checked)}
+                aria-label="High quality uploads"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+          <SettingsRow
+            id="data.autoDownloadMedia"
+            title="Auto-download media"
+            description="Automatically download photos on mobile data"
+            icon={<Download className="w-5 h-5" />}
+            changed={isChanged('autoDownloadMedia')}
+            onReset={() => resetKeys(['autoDownloadMedia'])}
+            control={
+              <Switch
+                checked={settings.autoDownloadMedia}
+                onCheckedChange={(checked) => updateSetting('autoDownloadMedia', checked)}
+                aria-label="Auto-download media"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+        </SettingsSection>
 
-      <SettingsGroup title="Media quality">
-        <div className="flex items-center justify-between px-4 min-h-14 border-b border-border/60">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <ImageIcon className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">High quality uploads</p>
-              <p className="text-xs text-muted-foreground font-medium">Upload photos and videos in higher resolution</p>
-            </div>
-          </div>
-          <Switch checked={highQuality} onCheckedChange={handleHighQuality} className="data-[state=checked]:bg-primary shrink-0" aria-label="High quality uploads" />
-        </div>
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Download className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Auto-download media</p>
-              <p className="text-xs text-muted-foreground font-medium">Automatically download photos on mobile data</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {saving && <span className="text-[10px] text-muted-foreground">Saving…</span>}
-            <Switch checked={autoDownload} onCheckedChange={handleAutoDownload} className="data-[state=checked]:bg-primary shrink-0" aria-label="Auto-download media" />
-          </div>
-        </div>
-      </SettingsGroup>
-
-      <SettingsGroup title="Your data">
-        <SettingsRow
-          icon={<Download className="w-4 h-4" />}
-          iconClassName="bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300"
-          label="Download my data"
-          description="Export all your data (GDPR)"
-          trailing={isExporting ? <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /> : undefined}
-          onClick={handleExportData}
-          requiresPrivacy
-        />
-        <SettingsRow
-          icon={<Trash2 className="w-4 h-4" />}
-          label="Delete account"
-          description="Permanently remove all your data"
-          destructive
-          onClick={() => navigate(Screen.SETTINGS_ACCOUNT)}
-          requiresPrivacy
-        />
-      </SettingsGroup>
-    </div>
+        <SettingsSection
+          title="Your data"
+          description="Download a basic account-data export or contact us about a full copy or deletion request."
+        >
+          <SettingsRow
+            id="data.export"
+            title="Basic account-data export"
+            description={
+              visibleExportError ??
+              (exportUnavailable
+                ? 'Account export is unavailable in this environment.'
+                : 'Partial JSON export: profile, posts, comments, likes, follows, notifications and bookmarks. Each list is limited to 1,000 rows; chats, Changa, generation and billing data are not included.')
+            }
+            icon={<Database className="w-5 h-5" />}
+            onClick={exportAccountData && exportIdentity ? handleExport : undefined}
+            control={
+              <span className="text-xs font-bold text-primary">
+                {!exportIdentity
+                  ? exportUnavailable
+                    ? 'Unavailable'
+                    : 'Sign in to export'
+                  : !exportReady
+                    ? 'Checking account…'
+                    : !exportAccountData
+                      ? 'Unavailable'
+                      : isExporting
+                        ? 'Preparing…'
+                        : 'Export'}
+              </span>
+            }
+          />
+          <SettingsRow
+            id="data.conversationExport"
+            title="Conversation-text archive"
+            description={
+              conversationState?.identity === exportIdentity
+                ? (conversationState?.message ??
+                  (conversationState?.progress
+                    ? `Preparing: ${conversationState.progress.conversations} conversations, ${conversationState.progress.messages} messages; ${conversationState.progress.requests} requests.`
+                    : ''))
+                : 'NDJSON archive; conversation text and user/AI messages only. Incomplete, non-snapshot coverage; maximum 20 MiB, 20,000 records and 1,000 requests. Each request asks for 50 rows; returned pages over 100 rows fail safely.'
+            }
+            icon={<Database className="w-5 h-5" />}
+            onClick={
+              conversationState?.identity === exportIdentity &&
+              conversationState?.status === 'running'
+                ? cancelConversationExport
+                : listConversations && listMessages && exportIdentity && exportReady
+                  ? handleConversationExport
+                  : undefined
+            }
+            control={
+              <span className="text-xs font-bold text-primary">
+                {conversationState?.identity === exportIdentity &&
+                conversationState?.status === 'running'
+                  ? 'Cancel'
+                  : !exportIdentity || !exportReady
+                    ? exportIdentity && !exportReady
+                      ? 'Checking account…'
+                      : 'Unavailable'
+                    : !listConversations || !listMessages
+                      ? 'Unavailable'
+                      : 'Export text'}
+              </span>
+            }
+          />
+          {onManageAccount ? (
+            <SettingsRow
+              id="data.manageAccount"
+              title="Manage sign-in account"
+              description="Manage your sign-in identity with the identity provider. Removing it does not delete Samiati data."
+              icon={<Fingerprint className="w-5 h-5" />}
+              onClick={onManageAccount}
+            />
+          ) : null}
+          <p className="px-4 text-sm text-muted-foreground">
+            For a full data copy or deletion request, contact{' '}
+            <a className="text-primary underline" href="mailto:hasb8882@gmail.com">
+              hasb8882@gmail.com
+            </a>
+            .
+          </p>
+        </SettingsSection>
+      </div>
+    </SettingsShell>
   );
 };
 
-export default SettingsDataScreen;
-
+export default function SettingsDataScreen(props: Props) {
+  // A readiness transition permanently invalidates the old operation, even
+  // when the same account becomes ready again before its request completes.
+  const lifecycleKey = `${props.exportIdentity ?? 'disconnected'}:${props.exportReady === false ? 'waiting' : 'ready'}`;
+  return <SettingsDataContent key={lifecycleKey} {...props} />;
+}

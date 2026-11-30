@@ -2,6 +2,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser, isGuestUser } from "../users/utils";
 import { isValidAvatarUrl } from "../lib/validation";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Input validation constants
 const MAX_CONTENT_LENGTH = 5000;
@@ -24,6 +25,7 @@ export const create = mutation({
         // Add other specific fields as optional
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
         
@@ -84,6 +86,7 @@ export const like = mutation({
         postId: v.id("posts"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -141,6 +144,7 @@ export const editPost = mutation({
         languageTag: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -151,14 +155,12 @@ export const editPost = mutation({
             throw new Error("Unauthorized");
         }
 
-        // Validate content length before sanitization to reject oversized input
-        if (args.content.length > MAX_CONTENT_LENGTH) {
-            throw new Error(`Content exceeds maximum length of ${MAX_CONTENT_LENGTH} characters`);
-        }
-
         const sanitizedContent = sanitizeInput(args.content);
         if (!sanitizedContent) {
             throw new Error("Content cannot be empty");
+        }
+        if (sanitizedContent.length > MAX_CONTENT_LENGTH) {
+            throw new Error(`Content exceeds maximum length of ${MAX_CONTENT_LENGTH} characters`);
         }
 
         const allowedTypes = ['standard', 'proverb', 'question', 'fireplace'];

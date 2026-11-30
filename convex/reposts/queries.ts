@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Check if user has reposted a post
 export const hasReposted = query({
@@ -8,6 +9,7 @@ export const hasReposted = query({
         postId: v.id("posts"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return false;
 
@@ -28,6 +30,7 @@ export const getUserReposts = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return [];
 

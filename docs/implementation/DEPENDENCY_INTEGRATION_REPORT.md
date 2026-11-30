@@ -1,0 +1,11 @@
+# Dependency integration
+
+9 November 2026. Sol reviewed and installed Luna's package-only candidate. Next and eslint-config-next are 16.4.5, Sentry 10.78.0, Zod 4.6.7; React remains 19.2.3. Installed Next upgrade guidance was read. The four manifest changes regenerate 1,783 lockfile lines; all resolved package origins were checked as registry.npmjs.org. No force-fix, arbitrary override or application rewrite was used.
+
+The candidate passed npm ci in its isolated worktree. Shared npm ci encountered EPERM because running processes held Windows native CSS/SWC modules. Recovery via npm install --ignore-scripts --no-audit completed without stopping those processes. npm left locked old native files in temporary node_modules directories; no cleanup of another session's files was attempted. The installed versions and exact lock SHA256 were verified: 34DD086358E20F5E07EB756B81A21EA2906FDF7563D6CA52AB7B08EA0904C2F8.
+
+Parent verification: 273 tests passed, frontend TypeScript passed, Next 16.4.5 production build passed (76 pages). Postinstall scripts were skipped during shared recovery; clean worktree install and the parent build both passed. A fresh production dependency audit reports 0 high/critical and 5 moderate affected package entries, retained in dependency-audit-updated.json.
+
+Residual moderate findings follow Sentry's bundler-plugin chain through glob/minimatch, including GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249. They are not suppressed. The observed chain is build tooling; runtime unreachability is not a formal security proof. npm offers a Sentry 11 major upgrade; that is outside this compatible-patch change and requires migration/testing.
+
+New ESLint defaults revealed existing violations: render-time Date.now in TaskContributionScreen; prop-mirroring setState effect in CommunitiesScreen; setState-in-effect and memoization dependency mismatch in the other session's HomeSearchScreen. Those remain tracked until repaired; global lint is not green. Sol fixed the new hook's own ref-during-render issue without disabling the rule. Sentry also reports a deprecated withSentryConfig import, a future small migration before adopting Sentry 11. Existing formatting/runtime/production-readiness gates remain separate.

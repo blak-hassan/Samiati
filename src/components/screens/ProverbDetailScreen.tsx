@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import React, { useState, useEffect, useRef, memo } from 'react';
 import { NavigateFn, Screen } from '@/types';
@@ -33,7 +33,8 @@ interface Comment {
   isReplying: boolean;
 }
 
-const CURRENT_USER_AVATAR = "https://lh3.googleusercontent.com/aida-public/AB6AXuBeLXbWz4AzkUBDUb3vYkhuHrvvC9EFxb7YuDTFXSRV6e6T547HBjftD2_M3MWQ23u8DdygDU3-kcrmReHHcg1xuI2vz_fBK_UAfIaTV6tCpEh1xW7vkPs6qjbSwVjkqUkPXcPuBDRL_I0E_dA3ckyiMN2POsZ3M2E57RwaQqNiSED1NzWUTMmbbesb_Ko-z2BYoXtkkWP0lVOyL0aKlkzlpsNevnW1dPGKRZ5SxqpNtu6pvvjeFLtIUcElhd54x2R98mDwi_k8K4w";
+const CURRENT_USER_AVATAR =
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuBeLXbWz4AzkUBDUb3vYkhuHrvvC9EFxb7YuDTFXSRV6e6T547HBjftD2_M3MWQ23u8DdygDU3-kcrmReHHcg1xuI2vz_fBK_UAfIaTV6tCpEh1xW7vkPs6qjbSwVjkqUkPXcPuBDRL_I0E_dA3ckyiMN2POsZ3M2E57RwaQqNiSED1NzWUTMmbbesb_Ko-z2BYoXtkkWP0lVOyL0aKlkzlpsNevnW1dPGKRZ5SxqpNtu6pvvjeFLtIUcElhd54x2R98mDwi_k8K4w';
 
 const RELATED_CONTENT: {
   id: string;
@@ -52,7 +53,7 @@ const AudioPlayer = memo(function AudioPlayer({ totalTime = 143 }: { totalTime?:
   useEffect(() => {
     if (isPlaying) {
       progressInterval.current = setInterval(() => {
-        setCurrentTime(prev => {
+        setCurrentTime((prev) => {
           if (prev >= totalTime) {
             setIsPlaying(false);
             return 0;
@@ -101,7 +102,9 @@ const AudioPlayer = memo(function AudioPlayer({ totalTime = 143 }: { totalTime?:
           onClick={togglePlay}
           className="w-10 h-10 bg-primary rounded-full flex items-center justify-center text-white hover:bg-primary-hover transition-transform active:scale-95 shadow-lg"
         >
-          <span className="material-symbols-outlined text-xl">{isPlaying ? 'pause' : 'play_arrow'}</span>
+          <span className="material-symbols-outlined text-xl">
+            {isPlaying ? 'pause' : 'play_arrow'}
+          </span>
         </button>
       </div>
 
@@ -149,32 +152,32 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
   const handleMainVote = (type: 'up' | 'down') => {
     if (mainVote === type) {
       setMainVote(null);
-      if (type === 'up') setMainLikes(prev => prev - 1);
+      if (type === 'up') setMainLikes((prev) => prev - 1);
     } else {
-      if (mainVote === 'up') setMainLikes(prev => prev - 1);
+      if (mainVote === 'up') setMainLikes((prev) => prev - 1);
       setMainVote(type);
-      if (type === 'up') setMainLikes(prev => prev + 1);
+      if (type === 'up') setMainLikes((prev) => prev + 1);
     }
   };
 
   const handleCommentLike = (id: string) => {
-    setComments(prev => prev.map(c => {
-      if (c.id === id) {
-        const newIsLiked = !c.isLiked;
-        return {
-          ...c,
-          isLiked: newIsLiked,
-          likes: newIsLiked ? c.likes + 1 : c.likes - 1
-        };
-      }
-      return c;
-    }));
+    setComments((prev) =>
+      prev.map((c) => {
+        if (c.id === id) {
+          const newIsLiked = !c.isLiked;
+          return {
+            ...c,
+            isLiked: newIsLiked,
+            likes: newIsLiked ? c.likes + 1 : c.likes - 1,
+          };
+        }
+        return c;
+      })
+    );
   };
 
   const handleToggleReply = (id: string) => {
-    setComments(prev => prev.map(c =>
-      c.id === id ? { ...c, isReplying: !c.isReplying } : c
-    ));
+    setComments((prev) => prev.map((c) => (c.id === id ? { ...c, isReplying: !c.isReplying } : c)));
   };
 
   const handleSubmitReply = (parentId: string) => {
@@ -188,22 +191,24 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
       text: text,
       time: 'Just now',
       likes: 0,
-      isLiked: false
+      isLiked: false,
     };
 
-    setComments(prev => prev.map(c => {
-      if (c.id === parentId) {
-        return {
-          ...c,
-          replies: [...c.replies, newReply],
-          isReplying: false // Close reply box
-        };
-      }
-      return c;
-    }));
+    setComments((prev) =>
+      prev.map((c) => {
+        if (c.id === parentId) {
+          return {
+            ...c,
+            replies: [...c.replies, newReply],
+            isReplying: false, // Close reply box
+          };
+        }
+        return c;
+      })
+    );
 
     // Clear input
-    setReplyInputs(prev => ({ ...prev, [parentId]: '' }));
+    setReplyInputs((prev) => ({ ...prev, [parentId]: '' }));
   };
 
   const handleAddComment = () => {
@@ -217,15 +222,17 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
       likes: 0,
       isLiked: false,
       replies: [],
-      isReplying: false
+      isReplying: false,
     };
     setComments([newComment, ...comments]);
     setCommentText('');
   };
 
   const handleSocialShare = (platform: string) => {
-    const text = encodeURIComponent("Check out this proverb: Gaskiya ta fi kwabo (Truth is worth more than a penny)");
-    const link = encodeURIComponent("https://samiati.app/proverb/gaskiya-ta-fi-kwabo");
+    const text = encodeURIComponent(
+      'Check out this proverb: Gaskiya ta fi kwabo (Truth is worth more than a penny)'
+    );
+    const link = encodeURIComponent('https://samiati.app/proverb/gaskiya-ta-fi-kwabo');
     let url = '';
 
     switch (platform) {
@@ -248,8 +255,8 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
   };
 
   const handleCopyLink = () => {
-    copyToClipboard("https://samiati.app/proverb/gaskiya-ta-fi-kwabo");
-    setToastMessage("Link copied to clipboard!");
+    copyToClipboard('https://samiati.app/proverb/gaskiya-ta-fi-kwabo');
+    setToastMessage('Link copied to clipboard!');
     setTimeout(() => setToastMessage(null), 3000);
     setIsShareOpen(false);
   };
@@ -264,12 +271,20 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
     <div className="flex flex-col h-full bg-background-dark text-text-main font-sans overflow-hidden">
       {/* Header */}
       <header className="flex items-center p-4 bg-background-dark sticky top-0 z-10 shrink-0 border-b border-white/5">
-        <button onClick={goBack} className="p-2 -ml-2 text-white hover:bg-white/10 rounded-full transition-colors">
+        <button
+          onClick={goBack}
+          className="p-2 -ml-2 text-white hover:bg-white/10 rounded-full transition-colors"
+        >
           <span className="material-symbols-outlined">arrow_back</span>
         </button>
         <div className="flex-1"></div>
-        <button onClick={() => setIsBookmarked(!isBookmarked)} className="p-2 text-white hover:bg-white/10 rounded-full transition-colors">
-          <span className={`material-symbols-outlined ${isBookmarked ? 'fill-active text-primary' : ''}`}>
+        <button
+          onClick={() => setIsBookmarked(!isBookmarked)}
+          className="p-2 text-white hover:bg-white/10 rounded-full transition-colors"
+        >
+          <span
+            className={`material-symbols-outlined ${isBookmarked ? 'fill-active text-primary' : ''}`}
+          >
             {isBookmarked ? 'bookmark' : 'bookmark_border'}
           </span>
         </button>
@@ -282,7 +297,9 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuA6LZtwoRZLVf_mfFqdY11OX1RDMuLNBfzg-1-JqIap60sqItIczvKLkOwTmDA2J4pvgnJj5aFZAOk2PIeB-aYBeYRowNGFP8T6NhD2DXsMXeufNtSm-w5qmkobZjLTsvLwAACWIfN9watEHLy7hX6MckJh3IpQmn_5d1cs77_r6spZ27YrpgTvwW_gUlkhejzZ15PFd6Wav0M6iz-05tnZhk6UZkd-dSx3hIpX_jHEGKs4ob8uyhELqdeumxAYPV-uJ49KGz0AbDw"
             className="w-10 h-10 rounded-full object-cover border border-white/10"
             alt="Amina"
-           loading="lazy" decoding="async" />
+            loading="lazy"
+            decoding="async"
+          />
           <div>
             <h3 className="font-bold text-sm text-text-main">Amina Kone</h3>
             <p className="text-xs text-text-muted">Posted 2 days ago</p>
@@ -291,7 +308,9 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
 
         {/* Content */}
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-text-main mb-2 leading-tight">Gaskiya ta fi kwabo</h1>
+          <h1 className="text-3xl font-bold text-text-main mb-2 leading-tight">
+            Gaskiya ta fi kwabo
+          </h1>
           <p className="text-text-muted text-base leading-relaxed">
             Translation: Truth is worth more than a penny (honesty is the best policy).
           </p>
@@ -307,7 +326,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
               onClick={() => handleMainVote('up')}
               className={`flex items-center gap-2 group transition-colors ${mainVote === 'up' ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
             >
-              <span className={`material-symbols-outlined text-2xl ${mainVote === 'up' ? 'fill-active' : ''}`}>thumb_up</span>
+              <span
+                className={`material-symbols-outlined text-2xl ${mainVote === 'up' ? 'fill-active' : ''}`}
+              >
+                thumb_up
+              </span>
               <span className="font-bold text-sm">
                 {mainLikes >= 1000 ? (mainLikes / 1000).toFixed(1) + 'k' : mainLikes}
               </span>
@@ -317,14 +340,22 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
               onClick={() => handleMainVote('down')}
               className={`flex items-center gap-2 transition-colors ${mainVote === 'down' ? 'text-error' : 'text-text-muted hover:text-text-main'}`}
             >
-              <span className={`material-symbols-outlined text-2xl ${mainVote === 'down' ? 'fill-active' : ''}`}>thumb_down</span>
+              <span
+                className={`material-symbols-outlined text-2xl ${mainVote === 'down' ? 'fill-active' : ''}`}
+              >
+                thumb_down
+              </span>
             </button>
 
             <button
               onClick={() => setShowComments(!showComments)}
               className={`flex items-center gap-2 transition-colors ${showComments ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
             >
-              <span className={`material-symbols-outlined text-2xl ${showComments ? 'fill-active' : ''}`}>chat_bubble</span>
+              <span
+                className={`material-symbols-outlined text-2xl ${showComments ? 'fill-active' : ''}`}
+              >
+                chat_bubble
+              </span>
               <span className="font-bold text-sm">{87 + comments.length}</span>
             </button>
           </div>
@@ -346,7 +377,13 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
             {/* Add Comment Input */}
             <div className="flex gap-3 mb-6 items-start">
               <div className="w-8 h-8 rounded-full bg-surface-dark flex items-center justify-center shrink-0 border border-white/10 overflow-hidden">
-                <img src={CURRENT_USER_AVATAR} alt="You" className="w-full h-full object-cover"  loading="lazy" decoding="async" />
+                <img
+                  src={CURRENT_USER_AVATAR}
+                  alt="You"
+                  className="w-full h-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
               <div className="flex-1 relative">
                 <input
@@ -372,7 +409,13 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
               {comments.map((comment) => (
                 <div key={comment.id} className="animate-in slide-in-from-bottom-2 duration-300">
                   <div className="flex gap-3">
-                    <img src={comment.avatar} alt={comment.author} className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/10"  loading="lazy" decoding="async" />
+                    <img
+                      src={comment.avatar}
+                      alt={comment.author}
+                      className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/10"
+                      loading="lazy"
+                      decoding="async"
+                    />
                     <div className="flex-1">
                       <div className="bg-surface-dark p-3 rounded-2xl rounded-tl-none border border-white/5">
                         <div className="flex justify-between items-baseline mb-1">
@@ -387,7 +430,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
                           onClick={() => handleCommentLike(comment.id)}
                           className={`text-xs font-bold flex items-center gap-1 transition-colors ${comment.isLiked ? 'text-primary' : 'text-text-muted hover:text-text-main'}`}
                         >
-                          <span className={`material-symbols-outlined text-xs ${comment.isLiked ? 'fill-active' : ''}`}>thumb_up</span>
+                          <span
+                            className={`material-symbols-outlined text-xs ${comment.isLiked ? 'fill-active' : ''}`}
+                          >
+                            thumb_up
+                          </span>
                           {comment.likes > 0 && <span>{comment.likes}</span>}
                           {comment.likes === 0 && <span>Like</span>}
                         </button>
@@ -403,14 +450,25 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
                       {comment.isReplying && (
                         <div className="mt-3 flex gap-2 items-center animate-in fade-in slide-in-from-top-1">
                           <div className="w-6 h-6 rounded-full overflow-hidden shrink-0">
-                            <img src={CURRENT_USER_AVATAR} alt="You" className="w-full h-full object-cover"  loading="lazy" decoding="async" />
+                            <img
+                              src={CURRENT_USER_AVATAR}
+                              alt="You"
+                              className="w-full h-full object-cover"
+                              loading="lazy"
+                              decoding="async"
+                            />
                           </div>
                           <div className="flex-1 relative">
                             <input
                               type="text"
                               autoFocus
                               value={replyInputs[comment.id] || ''}
-                              onChange={(e) => setReplyInputs(prev => ({ ...prev, [comment.id]: e.target.value }))}
+                              onChange={(e) =>
+                                setReplyInputs((prev) => ({
+                                  ...prev,
+                                  [comment.id]: e.target.value,
+                                }))
+                              }
                               placeholder={`Reply to ${comment.author}...`}
                               className="w-full bg-surface-dark border border-white/10 rounded-full py-1.5 pl-3 pr-8 text-xs text-text-main focus:border-primary outline-none"
                               onKeyDown={(e) => e.key === 'Enter' && handleSubmitReply(comment.id)}
@@ -420,7 +478,9 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
                               disabled={!replyInputs[comment.id]?.trim()}
                               className="absolute right-1 top-1 w-5 h-5 bg-primary text-white rounded-full flex items-center justify-center disabled:opacity-50 hover:bg-primary-hover"
                             >
-                              <span className="material-symbols-outlined text-xs">arrow_forward</span>
+                              <span className="material-symbols-outlined text-xs">
+                                arrow_forward
+                              </span>
                             </button>
                           </div>
                         </div>
@@ -429,19 +489,33 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
                       {/* Nested Replies */}
                       {comment.replies.length > 0 && (
                         <div className="mt-3 space-y-3">
-                          {comment.replies.map(reply => (
+                          {comment.replies.map((reply) => (
                             <div key={reply.id} className="flex gap-3">
-                              <img src={reply.avatar} alt={reply.author} className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/10"  loading="lazy" decoding="async" />
+                              <img
+                                src={reply.avatar}
+                                alt={reply.author}
+                                className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/10"
+                                loading="lazy"
+                                decoding="async"
+                              />
                               <div className="flex-1">
                                 <div className="bg-surface-dark/60 p-2.5 rounded-2xl rounded-tl-none border border-white/5">
                                   <div className="flex justify-between items-baseline mb-1">
-                                    <span className="font-bold text-xs text-text-main">{reply.author}</span>
-                                    <span className="text-[10px] text-text-muted">{reply.time}</span>
+                                    <span className="font-bold text-xs text-text-main">
+                                      {reply.author}
+                                    </span>
+                                    <span className="text-[10px] text-text-muted">
+                                      {reply.time}
+                                    </span>
                                   </div>
-                                  <p className="text-xs text-text-main/90 leading-relaxed">{reply.text}</p>
+                                  <p className="text-xs text-text-main/90 leading-relaxed">
+                                    {reply.text}
+                                  </p>
                                 </div>
                                 <div className="flex items-center gap-3 mt-1 ml-2">
-                                  <button className="text-[10px] font-bold text-text-muted hover:text-text-main">Like</button>
+                                  <button className="text-[10px] font-bold text-text-muted hover:text-text-main">
+                                    Like
+                                  </button>
                                 </div>
                               </div>
                             </div>
@@ -474,7 +548,10 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
                 onClick={() => handleRelatedClick(item.type)}
                 className="min-w-[160px] w-[160px] bg-surface-dark rounded-xl overflow-hidden border border-white/5 cursor-pointer hover:bg-white/10 transition-colors"
               >
-                <div className="h-28 bg-cover bg-center" style={{ backgroundImage: `url('${item.img}')` }}></div>
+                <div
+                  className="h-28 bg-cover bg-center"
+                  style={{ backgroundImage: `url('${item.img}')` }}
+                ></div>
                 <div className="p-3">
                   <h4 className="font-bold text-sm text-text-main truncate mb-1">{item.title}</h4>
                   <p className="text-xs text-text-muted">{item.type}</p>
@@ -487,27 +564,59 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
 
       {/* Share Modal */}
       {isShareOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans" onClick={() => setIsShareOpen(false)}>
+        <div
+          className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans"
+          onClick={() => setIsShareOpen(false)}
+        >
           <div
             className="bg-surface-dark w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-200 border border-white/5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold text-text-main">Share Proverb</h3>
-              <button onClick={() => setIsShareOpen(false)} className="p-1 rounded-full hover:bg-white/10 text-text-muted">
+              <button
+                onClick={() => setIsShareOpen(false)}
+                className="p-1 rounded-full hover:bg-white/10 text-text-muted"
+              >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
 
             <div className="grid grid-cols-4 gap-4 mb-6">
               {[
-                { name: 'WhatsApp', icon: 'chat', color: 'bg-[#25D366]', action: () => handleSocialShare('whatsapp') },
-                { name: 'Twitter', icon: 'flutter_dash', color: 'bg-[#1DA1F2]', action: () => handleSocialShare('twitter') },
-                { name: 'Facebook', icon: 'facebook', color: 'bg-[#1877F2]', action: () => handleSocialShare('facebook') },
-                { name: 'Email', icon: 'mail', color: 'bg-stone-500', action: () => handleSocialShare('email') },
+                {
+                  name: 'WhatsApp',
+                  icon: 'chat',
+                  color: 'bg-[#25D366]',
+                  action: () => handleSocialShare('whatsapp'),
+                },
+                {
+                  name: 'Twitter',
+                  icon: 'flutter_dash',
+                  color: 'bg-[#1DA1F2]',
+                  action: () => handleSocialShare('twitter'),
+                },
+                {
+                  name: 'Facebook',
+                  icon: 'facebook',
+                  color: 'bg-[#1877F2]',
+                  action: () => handleSocialShare('facebook'),
+                },
+                {
+                  name: 'Email',
+                  icon: 'mail',
+                  color: 'bg-stone-500',
+                  action: () => handleSocialShare('email'),
+                },
               ].map((platform) => (
-                <button key={platform.name} onClick={platform.action} className="flex flex-col items-center gap-2 group">
-                  <div className={`w-14 h-14 rounded-full ${platform.color} flex items-center justify-center text-white shadow-md transform group-hover:scale-110 transition-transform`}>
+                <button
+                  key={platform.name}
+                  onClick={platform.action}
+                  className="flex flex-col items-center gap-2 group"
+                >
+                  <div
+                    className={`w-14 h-14 rounded-full ${platform.color} flex items-center justify-center text-white shadow-md transform group-hover:scale-110 transition-transform`}
+                  >
                     <span className="material-symbols-outlined text-2xl">{platform.icon}</span>
                   </div>
                   <span className="text-xs font-medium text-text-muted">{platform.name}</span>
@@ -535,7 +644,9 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
       )}
 
       {/* Toast */}
-      <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 bg-text-main text-background-dark px-4 py-2 rounded-full shadow-lg font-bold text-sm transition-all duration-300 z-50 flex items-center gap-2 ${toastMessage ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
+      <div
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 bg-text-main text-background-dark px-4 py-2 rounded-full shadow-lg font-bold text-sm transition-all duration-300 z-50 flex items-center gap-2 ${toastMessage ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}
+      >
         <span className="material-symbols-outlined text-success">check_circle</span>
         {toastMessage}
       </div>
@@ -544,4 +655,3 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
 };
 
 export default ProverbDetailScreen;
-

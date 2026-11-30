@@ -1,14 +1,18 @@
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser, isModerator } from "../users/utils";
+import { requireCapability } from "../lib/capabilities";
 import {
     changaExampleTypeValidator,
     changaReleaseStatusValidator,
     changaSplitRecommendationValidator,
 } from "./validators";
-import { internal } from "../_generated/api";
-import { chokepoint } from "../lib/chokepoint";
 import type { Doc } from "../_generated/dataModel";
+import {
+    getCurrentSourceRights,
+    transitionReleaseMembership,
+    validatedLimit,
+} from "./rights";
 
 type SubmissionDoc = Doc<"changaSubmissions">;
 type ExampleDoc = Doc<"changaCuratedExamples">;
@@ -24,7 +28,9 @@ export const listCuratedCandidates = query({
             throw new Error("Unauthorized: Only moderators and admins can view curation candidates");
         }
 
-        const limit = args.limit ?? 50;
+        // Use the status-only index when no language is given, then bound the
+        // result with take() instead of collecting every validated submission.
+        const limit = validatedLimit(args.limit);
         const submissions = await ctx.db.query("changaSubmissions")
             .withIndex(args.languageCode ? "by_language_status" : "by_status", (q) =>
                 args.languageCode
@@ -33,7 +39,12 @@ export const listCuratedCandidates = query({
             )
             .take(limit);
 
-        return submissions;
+        const eligible = [];
+        for (const submission of submissions) {
+            const rights = await getCurrentSourceRights(ctx.db, submission._id);
+            if (submission.status === "validated" && rights) eligible.push(submission);
+        }
+        return eligible;
     },
 });
 
@@ -43,18 +54,27 @@ export const listDatasetReleaseCandidates = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators and admins can view dataset release candidates");
         }
 
+        const limit = validatedLimit(args.limit);
         const examples = await ctx.db.query("changaCuratedExamples")
-            .withIndex("by_releaseStatus_createdAt", (q) => q.eq("releaseStatus", "candidate"))
-            .collect();
+            .withIndex(args.languageCode ? "by_language_releaseStatus" : "by_releaseStatus_createdAt", (q) =>
+                args.languageCode
+                    ? q.eq("languageCode", args.languageCode).eq("releaseStatus", "candidate")
+                    : q.eq("releaseStatus", "candidate"),
+            )
+            .take(limit);
 
-        return examples
-            .filter((example) => !args.languageCode || example.languageCode === args.languageCode)
-            .slice(0, args.limit ?? 50);
+        const eligible = [];
+        for (const example of examples) {
+            const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
+            if (rights?.source.status === "curated") eligible.push(example);
+        }
+        return eligible;
     },
 });
 
@@ -67,6 +87,7 @@ export const promoteSubmissionToCuratedExample = mutation({
         reviewSummary: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators and admins can promote submissions");
@@ -81,29 +102,33 @@ export const promoteSubmissionToCuratedExample = mutation({
             throw new Error("Submission is not ready for curation");
         }
 
+        const rights = await getCurrentSourceRights(ctx.db, args.submissionId);
+        if (!rights) throw new Error("Current collection and training consent is required for curation");
+
+        // A curated candidate must link to its processing evidence.
         const processingRuns = await ctx.db.query("changaProcessingRuns")
             .withIndex("by_submission", (q) => q.eq("submissionId", args.submissionId))
-            .collect();
+            .take(51);
         if (processingRuns.length === 0 || !processingRuns.some((run) => run.status === "completed")) {
             throw new Error("Submission has no completed processing evidence and cannot be curated");
         }
 
-        const existingExample = await ctx.db.query("changaCuratedExamples")
+        const existingExamples = await ctx.db.query("changaCuratedExamples")
             .withIndex("by_sourceSubmission", (q) => q.eq("sourceSubmissionId", args.submissionId))
-            .first();
-        if (existingExample) {
-            return existingExample._id;
-        }
+            .take(2);
+        if (existingExamples.length > 1) throw new Error("Ambiguous curated history; promotion is blocked");
+        // A retired copy remains retired. Returning its id keeps promotion
+        // idempotent without creating a replacement or reopening the copy.
+        if (existingExamples.length === 1) return existingExamples[0]._id;
 
         const assets = await ctx.db.query("changaSubmissionAssets")
             .withIndex("by_submission", (q) => q.eq("submissionId", args.submissionId))
-            .collect();
+            .take(51);
         const audioAsset = assets.find(
             (asset) => asset.assetType === "audio",
         );
 
-        // Route the curated-example insert through the chokepoint.
-        const exampleId = await chokepoint.insertCuratedExample(ctx, {
+        const exampleId = await ctx.db.insert("changaCuratedExamples", {
             sourceSubmissionId: args.submissionId,
             exampleType: args.exampleType,
             languageCode: submission.languageCode,
@@ -121,7 +146,7 @@ export const promoteSubmissionToCuratedExample = mutation({
             createdAt: Date.now(),
         });
 
-        await chokepoint.patchSubmission(ctx, args.submissionId, {
+        await ctx.db.patch(args.submissionId, {
             status: "curated",
             curatedExampleId: exampleId,
             updatedAt: Date.now(),
@@ -138,6 +163,9 @@ export const approveCuratedExample = mutation({
         datasetReleaseId: v.optional(v.id("changaDatasetReleases")),
     },
     handler: async (ctx, args) => {
+        if (args.releaseStatus !== "retired") {
+            requireCapability("datasetRelease");
+        }
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators and admins can approve curated examples");
@@ -145,29 +173,27 @@ export const approveCuratedExample = mutation({
 
         const example = await ctx.db.get(args.exampleId);
         if (!example) throw new Error("Curated example not found");
-        if (args.releaseStatus === "exported" && !args.datasetReleaseId) {
-            throw new Error("An exported example must belong to a dataset release");
+        if (example.releaseStatus === "retired" && args.releaseStatus !== "retired") {
+            throw new Error("Retired curated examples cannot be reactivated");
         }
-        if (args.datasetReleaseId) {
-            const release = await ctx.db.get(args.datasetReleaseId);
-            if (!release) throw new Error("Dataset release not found");
-            if (args.releaseStatus === "exported" && example.datasetReleaseId !== args.datasetReleaseId) {
-                await chokepoint.patchDatasetRelease(ctx, args.datasetReleaseId, {
-                    exampleCount: Math.max(0, release.exampleCount + 1),
-                });
-                if (example.datasetReleaseId) {
-                    const previousRelease = await ctx.db.get(example.datasetReleaseId);
-                    if (previousRelease) {
-                        await chokepoint.patchDatasetRelease(ctx, previousRelease._id, {
-                            exampleCount: Math.max(0, previousRelease.exampleCount - 1),
-                        });
-                    }
+        if (args.releaseStatus !== "retired") {
+            const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
+            if (!rights || rights.source.status !== "curated") {
+                throw new Error("Current collection and training consent is required for release approval");
+            }
+            if (args.releaseStatus === "exported") {
+                if (!args.datasetReleaseId) throw new Error("An exported example must belong to a dataset release");
+                if (!rights.grant.scopes.includes("public_release") || !rights.grant.scopes.includes("commercial_use")) {
+                    throw new Error("Explicit public release and commercial use consent is required for export");
                 }
             }
         }
-        await chokepoint.patchCuratedExample(ctx, args.exampleId, {
+
+        const nextReleaseId = args.releaseStatus === "exported" ? args.datasetReleaseId : undefined;
+        await transitionReleaseMembership(ctx.db, example, args.releaseStatus, nextReleaseId);
+        await ctx.db.patch(args.exampleId, {
             releaseStatus: args.releaseStatus,
-            datasetReleaseId: args.datasetReleaseId,
+            datasetReleaseId: nextReleaseId,
         });
 
         return args.exampleId;
@@ -183,6 +209,7 @@ export const createDatasetRelease = mutation({
         releaseNotes: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators and admins can create releases");
@@ -193,7 +220,7 @@ export const createDatasetRelease = mutation({
             .first();
         if (existing) throw new Error("A dataset release with this version already exists");
 
-        return chokepoint.insertDatasetRelease(ctx, {
+        return ctx.db.insert("changaDatasetReleases", {
             name: args.name.trim().slice(0, 200),
             version: args.version.trim().slice(0, 100),
             languageScope: args.languageScope,
@@ -218,9 +245,8 @@ export const retireCuratedExample = mutation({
 
         const example = await ctx.db.get(args.exampleId);
         if (!example) throw new Error("Curated example not found");
-        await chokepoint.patchCuratedExample(ctx, args.exampleId, {
-            releaseStatus: "retired",
-        });
+        await transitionReleaseMembership(ctx.db, example, "retired");
+        await ctx.db.patch(args.exampleId, { releaseStatus: "retired", datasetReleaseId: undefined });
         return args.exampleId;
     },
 });

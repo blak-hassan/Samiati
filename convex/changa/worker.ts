@@ -1,5 +1,6 @@
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";import { internal } from "../_generated/api";
 import { v } from "convex/values";
+import { isCapabilityEnabled } from "../lib/capabilities";
 import {
     HARD_QUALITY_FLAGS,
     calculateTextSimilarity,
@@ -43,6 +44,7 @@ export const processQueuedRuns = internalAction({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args): Promise<number> => {
+        if (!isCapabilityEnabled("changaWorker")) return 0;
         const batch = await ctx.runQuery(internal.changa.worker.listQueuedRuns, {
             limit: args.limit ?? WORKER_BATCH_SIZE,
         });
@@ -52,7 +54,7 @@ export const processQueuedRuns = internalAction({
 
             switch (run.processor) {
                 case "asr": {
-                    const audioAsset = assets.find((asset: { assetType: string; [k: string]: unknown }) => asset.assetType === "audio");
+                    const audioAsset = assets.find((asset) => asset.assetType === "audio");
                     if (!audioAsset) {
                         await ctx.runMutation(internal.changa.worker.completeAsrRun, {
                             runId: run._id,
@@ -107,29 +109,9 @@ export const processQueuedRuns = internalAction({
                 }
 
                 case "moderation": {
-                    // Phase 2E: classify via the AI router instead of just
-                    // recording a placeholder. The classifier returns
-                    // *scores* and *soft flags* — humans remain the only
-                    // deciders. See convex/changa/moderationClassifier.ts.
-                    const textToClassify =
-                        (submission.transcriptText || submission.targetText || submission.sourceText || "").trim();
-                    if (textToClassify.length > 0) {
-                        await ctx.runAction(
-                            internal.changa.moderationClassifier.classifySubmissionText,
-                            {
-                                runId: run._id,
-                                submissionId: submission._id,
-                                text: textToClassify,
-                            },
-                        );
-                    } else {
-                        // No text to score (audio-only submission? unlikely
-                        // since transcription runs first). Fall back to the
-                        // placeholder so the run completes.
-                        await ctx.runMutation(internal.changa.worker.completeModerationRun, {
-                            runId: run._id,
-                        });
-                    }
+                    await ctx.runMutation(internal.changa.worker.completeModerationRun, {
+                        runId: run._id,
+                    });
                     break;
                 }
 
@@ -162,14 +144,11 @@ export const completeAsrRun = internalMutation({
         const now = Date.now();
 
         if (args.error) {
-            await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-                id: run._id,
-                patch: {
-                    status: "failed",
-                    error: args.error,
-                    modelVersion: ASR_MODEL_VERSION,
-                    completedAt: now,
-                },
+            await ctx.db.patch(run._id, {
+                status: "failed",
+                error: args.error,
+                modelVersion: ASR_MODEL_VERSION,
+                completedAt: now,
             });
             // Route now that the queue is drained: the submission stays in
             // the human lane while `audio_analysis_pending` is a hard flag.
@@ -198,10 +177,7 @@ export const completeAsrRun = internalMutation({
             if (pendingIdx >= 0) flags.splice(pendingIdx, 1);
         }
         if (audioAsset) {
-            await ctx.runMutation(internal.changa.datasetWrites.patchSubmissionAsset, {
-                id: audioAsset._id,
-                patch: { asrText: text },
-            });
+            await ctx.db.patch(audioAsset._id, { asrText: text });
         }
 
         // Compare the transcript the contributor supplied against the ASR
@@ -211,32 +187,23 @@ export const completeAsrRun = internalMutation({
             if (similarity < 0.5 && !flags.includes("low_transcription_confidence")) {
                 flags.push("low_transcription_confidence");
             }
-            await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-                id: run._id,
-                patch: {
-                    status: "completed",
-                    result: { text, similarity, threshold: 0.7, model: ASR_MODEL_VERSION },
-                    modelVersion: ASR_MODEL_VERSION,
-                    completedAt: now,
-                },
+            await ctx.db.patch(run._id, {
+                status: "completed",
+                result: { text, similarity, threshold: 0.7, model: ASR_MODEL_VERSION },
+                modelVersion: ASR_MODEL_VERSION,
+                completedAt: now,
             });
         } else {
-            await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-                id: run._id,
-                patch: {
-                    status: "completed",
-                    result: { text, model: ASR_MODEL_VERSION },
-                    modelVersion: ASR_MODEL_VERSION,
-                    completedAt: now,
-                },
+            await ctx.db.patch(run._id, {
+                status: "completed",
+                result: { text, model: ASR_MODEL_VERSION },
+                modelVersion: ASR_MODEL_VERSION,
+                completedAt: now,
             });
         }
 
         if (submission && flags.length !== (submission.qualityFlags?.length ?? 0)) {
-            await ctx.runMutation(internal.changa.datasetWrites.patchSubmission, {
-                id: submission._id,
-                patch: { qualityFlags: flags, updatedAt: now },
-            });
+            await ctx.db.patch(submission._id, { qualityFlags: flags, updatedAt: now });
         }
 
         await ctx.runMutation(internal.changa.worker.finalizeSubmissionRouting, {
@@ -258,17 +225,14 @@ export const completeLanguageIdRun = internalMutation({
         const run = await ctx.db.get(args.runId);
         if (!run) throw new Error("Processing run not found");
 
-        await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-            id: run._id,
-            patch: {
-                status: "completed",
-                result: {
-                    method: "declared_language",
-                    languageCode: args.declaredLanguageCode,
-                    confidence: null,
-                },
-                completedAt: Date.now(),
+        await ctx.db.patch(run._id, {
+            status: "completed",
+            result: {
+                method: "declared_language",
+                languageCode: args.declaredLanguageCode,
+                confidence: null,
             },
+            completedAt: Date.now(),
         });
         return run._id;
     },
@@ -284,13 +248,10 @@ export const completeModerationRun = internalMutation({
         const run = await ctx.db.get(args.runId);
         if (!run) throw new Error("Processing run not found");
 
-        await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-            id: run._id,
-            patch: {
-                status: "completed",
-                result: { requiresHumanModeration: true },
-                completedAt: Date.now(),
-            },
+        await ctx.db.patch(run._id, {
+            status: "completed",
+            result: { requiresHumanModeration: true },
+            completedAt: Date.now(),
         });
         return run._id;
     },
@@ -305,13 +266,10 @@ export const completeInlineReviewedRun = internalMutation({
         const run = await ctx.db.get(args.runId);
         if (!run) throw new Error("Processing run not found");
 
-        await ctx.runMutation(internal.changa.datasetWrites.patchProcessingRun, {
-            id: run._id,
-            patch: {
-                status: "completed",
-                result: { reviewed: true, note: "decided inline at submit time" },
-                completedAt: Date.now(),
-            },
+        await ctx.db.patch(run._id, {
+            status: "completed",
+            result: { reviewed: true, note: "decided inline at submit time" },
+            completedAt: Date.now(),
         });
         return run._id;
     },
@@ -342,12 +300,9 @@ export const finalizeSubmissionRouting = internalMutation({
         );
 
         if (remaining === 0 && !hasHardFlag) {
-            await ctx.runMutation(internal.changa.datasetWrites.patchSubmission, {
-                id: args.submissionId,
-                patch: {
-                    status: "in_validation",
-                    updatedAt: Date.now(),
-                },
+            await ctx.db.patch(args.submissionId, {
+                status: "in_validation",
+                updatedAt: Date.now(),
             });
         }
     },

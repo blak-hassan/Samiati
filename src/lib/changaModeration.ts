@@ -1,9 +1,4 @@
-import {
-  ContributionItem,
-  ContributionStatus,
-  ModerationStatus,
-  ValidationItem,
-} from '@/types';
+import { ContributionItem, ContributionStatus, ModerationStatus, ValidationItem } from '@/types';
 
 const DEFAULT_LANGUAGE = {
   name: 'Swahili',
@@ -11,15 +6,15 @@ const DEFAULT_LANGUAGE = {
 };
 
 const statusMeta: Record<ContributionStatus, { statusColor: string; dotColor: string }> = {
-  'Draft': { statusColor: 'text-muted-foreground', dotColor: 'bg-muted' },
-  'Live': { statusColor: 'text-success', dotColor: 'bg-success' },
+  Draft: { statusColor: 'text-muted-foreground', dotColor: 'bg-muted' },
+  Live: { statusColor: 'text-success', dotColor: 'bg-success' },
   'Under Review': { statusColor: 'text-warning', dotColor: 'bg-warning' },
   'Needs Revision': { statusColor: 'text-rasta-gold', dotColor: 'bg-rasta-gold' },
-  'Declined': { statusColor: 'text-error', dotColor: 'bg-error' },
+  Declined: { statusColor: 'text-error', dotColor: 'bg-error' },
 };
 
 export const mapModerationStatusToContributionStatus = (
-  status: ModerationStatus,
+  status: ModerationStatus
 ): ContributionStatus => {
   switch (status) {
     case 'approved':
@@ -35,7 +30,7 @@ export const mapModerationStatusToContributionStatus = (
 };
 
 export const mapContributionStatusToModerationStatus = (
-  status?: ContributionStatus,
+  status?: ContributionStatus
 ): ModerationStatus => {
   switch (status) {
     case 'Live':
@@ -57,9 +52,10 @@ export const getLatestModeratorNote = (item: ContributionItem) =>
 
 export const normalizeContributionItem = (
   item: ContributionItem,
-  author: { id: string; name: string; avatar: string },
+  author: { id: string; name: string; handle: string; avatar: string }
 ): ContributionItem => {
-  const moderationStatus = item.moderationStatus || mapContributionStatusToModerationStatus(item.status);
+  const moderationStatus =
+    item.moderationStatus || mapContributionStatusToModerationStatus(item.status);
   const authorStatus = mapModerationStatusToContributionStatus(moderationStatus);
   const meta = getContributionStatusMeta(authorStatus);
   const latestNote = item.moderatorNotes || getLatestModeratorNote(item);
@@ -69,6 +65,7 @@ export const normalizeContributionItem = (
     author: item.author || {
       name: author.name,
       avatar: author.avatar,
+      handle: author.handle,
     },
     authorId: item.authorId || author.id,
     language: item.language || DEFAULT_LANGUAGE.name,
@@ -83,11 +80,10 @@ export const normalizeContributionItem = (
   };
 };
 
-export const buildValidationItemFromContribution = (
-  item: ContributionItem,
-): ValidationItem => ({
+export const buildValidationItemFromContribution = (item: ContributionItem): ValidationItem => ({
   id: item.id,
-  type: item.type === 'Translate Paragraphs' ? 'Translation' : (item.type as ValidationItem['type']),
+  type:
+    item.type === 'Translate Paragraphs' ? 'Translation' : (item.type as ValidationItem['type']),
   language: item.language || DEFAULT_LANGUAGE.name,
   languageCode: item.languageCode || DEFAULT_LANGUAGE.code,
   content: {
@@ -98,6 +94,7 @@ export const buildValidationItemFromContribution = (
   author: {
     id: item.authorId || 'u_current',
     name: item.author?.name || 'You',
+    handle: item.author?.handle || 'you',
     avatar: item.author?.avatar || '',
   },
   sentiment: {

@@ -1,29 +1,31 @@
-import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { v } from 'convex/values';
+import { internalAction, internalMutation, internalQuery } from '../_generated/server';
+import { internal } from '../_generated/api';
+import { requireLegacyAi } from '../lib/capabilities';
 
 // =============================================================================
 // AI ENRICHMENT — Summary Generation, Trend Scoring
 // =============================================================================
 
-const SUNFLOWER_URL = "https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B";
+const SUNFLOWER_URL = 'https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B';
 
 async function callSunflower(
   messages: { role: string; content: string }[],
   maxTokens = 512,
-  temperature = 0.3,
+  temperature = 0.3
 ): Promise<string> {
+  requireLegacyAi();
   const apiKey = process.env.HUGGINGFACE_API_KEY;
-  if (!apiKey) throw new Error("HUGGINGFACE_API_KEY not configured");
+  if (!apiKey) throw new Error('HUGGINGFACE_API_KEY not configured');
 
   const response = await fetch(SUNFLOWER_URL, {
-    method: "POST",
+    method: 'POST',
     headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: "BlakHasan/Sunflower-Gemma4-E2B",
+      model: 'BlakHasan/Sunflower-Gemma4-E2B',
       messages,
       max_tokens: maxTokens,
       temperature,
@@ -37,7 +39,7 @@ async function callSunflower(
   }
 
   const result = await response.json();
-  return result?.choices?.[0]?.message?.content?.trim() || "";
+  return result?.choices?.[0]?.message?.content?.trim() || '';
 }
 
 // Enrich clusters with AI-generated summaries
@@ -45,19 +47,17 @@ export const enrichClusters = internalAction({
   args: {},
   handler: async (ctx): Promise<{ enriched: number; total: number }> => {
     // Get clusters that need enrichment (no summary yet)
-    const clusters = await ctx.runQuery(
-      internal.discover.enrich.getUnenrichedClusters,
-      { limit: 10 }
-    );
+    const clusters = await ctx.runQuery(internal.discover.enrich.getUnenrichedClusters, {
+      limit: 10,
+    });
 
     let enriched = 0;
     for (const cluster of clusters) {
       try {
         // Gather item details for context
-        const items = (await ctx.runQuery(
-          internal.discover.enrich.getClusterItems,
-          { itemIds: cluster.itemIds }
-        )) as { title?: string; description?: string; [k: string]: unknown }[];
+        const items = await ctx.runQuery(internal.discover.enrich.getClusterItems, {
+          itemIds: cluster.itemIds,
+        });
 
         // Generate summary deterministically from article data
         const headlines = items.map((item) => item.title).filter(Boolean);
@@ -67,14 +67,14 @@ export const enrichClusters = internalAction({
         const summaryParts: string[] = [];
         if (descriptions.length > 0) {
           // Use the first meaningful description (up to 2 sentences)
-           const desc = (descriptions[0] ?? "").replace(/<[^>]*>/g, "").trim();
+          const desc = descriptions[0].replace(/<[^>]*>/g, '').trim();
           summaryParts.push(desc.slice(0, 200));
         }
         if (headlines.length > 1) {
-          summaryParts.push(`Also reported by: ${headlines.slice(1, 3).join("; ")}`);
+          summaryParts.push(`Also reported by: ${headlines.slice(1, 3).join('; ')}`);
         }
 
-        const summary = summaryParts.join(" ") || cluster.topicTitle;
+        const summary = summaryParts.join(' ') || cluster.topicTitle;
 
         // Why trending based on source count
         let whyTrending: string;
@@ -83,16 +83,19 @@ export const enrichClusters = internalAction({
         } else if (cluster.sourceCount >= 3) {
           whyTrending = `Picked up by ${cluster.sourceCount} outlets`;
         } else {
-          whyTrending = `From ${cluster.sourceDomains[0] || "a news source"}`;
+          whyTrending = `From ${cluster.sourceDomains[0] || 'a news source'}`;
         }
 
         const suggestedQuery = cluster.topicTitle;
+        const newestItem = [...items].sort((a, b) => b.publishedAt - a.publishedAt)[0];
+        const imageUrl = newestItem?.imageUrl || items.find((item) => item.imageUrl)?.imageUrl;
 
         await ctx.runMutation(internal.discover.enrich.updateClusterEnrichment, {
           clusterId: cluster._id,
           summary,
           whyTrending,
           suggestedQuery,
+          imageUrl,
         });
 
         enriched++;
@@ -106,14 +109,11 @@ export const enrichClusters = internalAction({
   },
 });
 
-// Compute trend scores for all active clusters (bounded retrieval)
+// Compute trend scores for all active clusters
 export const computeTrendScores = internalAction({
-  args: { limit: v.optional(v.number()) },
-  handler: async (ctx, args): Promise<{ scored: number }> => {
-    const clusters = await ctx.runQuery(
-      internal.discover.enrich.getActiveClusters,
-      { limit: args.limit ?? 5000 },
-    );
+  args: {},
+  handler: async (ctx): Promise<{ scored: number }> => {
+    const clusters = await ctx.runQuery(internal.discover.enrich.getActiveClusters);
 
     let scored = 0;
     for (const cluster of clusters) {
@@ -146,70 +146,73 @@ function calculateTrendScore(cluster: {
 
   // Velocity: higher if many sources arrived recently
   const velocityDecay = ageHours < 6 ? 1.0 : ageHours < 24 ? 0.8 : ageHours < 72 ? 0.5 : 0.2;
-  const velocity = Math.min(1.0, (cluster.sourceCount / 10) * Math.log2(cluster.sourceCount + 1) * velocityDecay);
+  const velocity = Math.min(
+    1.0,
+    (cluster.sourceCount / 10) * Math.log2(cluster.sourceCount + 1) * velocityDecay
+  );
 
   // Source breadth: more sources = more important
   const sourceBreadth = Math.min(1.0, cluster.sourceCount / 10);
 
   // Geographic relevance: Kenya gets top priority
-  const geoRelevance = cluster.country === "KE" ? 1.0 :
-    ["UG", "TZ", "ET", "RW", "SS", "SO", "CD"].includes(cluster.country) ? 0.7 :
-    cluster.country === "AF" ? 0.5 : 0.3;
+  const geoRelevance =
+    cluster.country === 'KE'
+      ? 1.0
+      : ['UG', 'TZ', 'ET', 'RW', 'SS', 'SO', 'CD'].includes(cluster.country)
+        ? 0.7
+        : cluster.country === 'AF'
+          ? 0.5
+          : 0.3;
 
   // Category boost: tech/science/AI get slight boost
-  const categoryBoost = ["tech", "kenya"].includes(cluster.category) ? 1.1 :
-    cluster.category === "africa" ? 1.05 : 1.0;
+  const categoryBoost = ['tech', 'kenya'].includes(cluster.category)
+    ? 1.1
+    : cluster.category === 'africa'
+      ? 1.05
+      : 1.0;
 
   // Stale penalty
-  const stalePenalty = ageHours < 6 ? 0.0 :
-    ageHours < 24 ? 0.2 :
-    ageHours < 72 ? 0.5 : 0.8;
+  const stalePenalty = ageHours < 6 ? 0.0 : ageHours < 24 ? 0.2 : ageHours < 72 ? 0.5 : 0.8;
 
   // Final score
-  const score = (
-    recency * 0.30 +
-    velocity * 0.35 +
-    sourceBreadth * 0.15 +
-    geoRelevance * 0.10 +
-    0.5 * 0.10 // base interest
-  ) * categoryBoost - stalePenalty * 0.3;
+  const score =
+    (recency * 0.3 + velocity * 0.35 + sourceBreadth * 0.15 + geoRelevance * 0.1 + 0.5 * 0.1) * // base interest
+      categoryBoost -
+    stalePenalty * 0.3;
 
   return Math.round(Math.max(0, Math.min(100, score * 100)));
 }
 
-// Get clusters that need enrichment (bounded via by_status_summary index)
+// Get clusters that need enrichment
 export const getUnenrichedClusters = internalQuery({
   args: { limit: v.number() },
   handler: async (ctx, args) => {
-    // Clusters are created with `summary: ""` and fill in once the enrich
-    // pass finishes. Equality on the empty string is the "needs enrichment"
-    // predicate — a bounded index range, not a collect of every active
-    // cluster followed by in-memory filtering (Discover F-02). Rows leave
-    // this bucket as they are processed, so the query is starvation-free.
-    return await ctx.db
-      .query("discoverClusters")
-      .withIndex("by_status_summary", (q) => q.eq("status", "active").eq("summary", ""))
-      .take(args.limit);
+    const clusters = await ctx.db
+      .query('discoverClusters')
+      .withIndex('by_status_trendScore', (q) => q.eq('status', 'active'))
+      .collect();
+
+    return clusters
+      .filter((c) => !c.summary || c.summary === '')
+      .sort((a, b) => b.newestPublishedAt - a.newestPublishedAt)
+      .slice(0, args.limit);
   },
 });
 
-// Get all active clusters for scoring (bounded via by_status_newest index)
+// Get all active clusters for scoring
 export const getActiveClusters = internalQuery({
-  args: { limit: v.number() },
-  handler: async (ctx, args) => {
-    // The hourly trend scorer walks the full active set every hour. This used
-    // to be an unbounded `.collect()` (Discover F-02); now it's a bounded
-    // index read with a hard cap so growth never OOMs the cron run.
+  args: {},
+  handler: async (ctx) => {
     return await ctx.db
-      .query("discoverClusters")
-      .withIndex("by_status_newest", (q) => q.eq("status", "active"))
-      .take(args.limit);
+      .query('discoverClusters')
+      .withIndex('by_status_trendScore', (q) => q.eq('status', 'active'))
+      .collect();
   },
 });
 
 // Get items belonging to a cluster
 export const getClusterItems = internalQuery({
-  args: { itemIds: v.array(v.id("discoverItems")) },
+  args: { itemIds: v.array(v.id('discoverItems')) },
   handler: async (ctx, args) => {
     const items = [];
     for (const id of args.itemIds) {
@@ -223,16 +226,18 @@ export const getClusterItems = internalQuery({
 // Update cluster enrichment
 export const updateClusterEnrichment = internalMutation({
   args: {
-    clusterId: v.id("discoverClusters"),
+    clusterId: v.id('discoverClusters'),
     summary: v.string(),
     whyTrending: v.string(),
     suggestedQuery: v.string(),
+    imageUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.clusterId, {
       summary: args.summary,
       whyTrending: args.whyTrending,
       suggestedQuery: args.suggestedQuery,
+      imageUrl: args.imageUrl,
     });
   },
 });
@@ -240,7 +245,7 @@ export const updateClusterEnrichment = internalMutation({
 // Update trend score
 export const updateTrendScore = internalMutation({
   args: {
-    clusterId: v.id("discoverClusters"),
+    clusterId: v.id('discoverClusters'),
     trendScore: v.number(),
   },
   handler: async (ctx, args) => {

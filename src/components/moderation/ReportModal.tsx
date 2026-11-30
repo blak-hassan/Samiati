@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import React from 'react';
 import { useForm } from 'react-hook-form';
@@ -13,7 +13,11 @@ interface Props {
 }
 
 const REASONS = [
-  { id: 'inaccurate', label: 'Inaccurate Translation', desc: 'The translation does not match the original text.' },
+  {
+    id: 'inaccurate',
+    label: 'Inaccurate Translation',
+    desc: 'The translation does not match the original text.',
+  },
   { id: 'low-quality', label: 'Low Linguistic Quality', desc: 'Grammar or spelling is poor.' },
   { id: 'spam', label: 'Spam / Commercial', desc: 'Post is promotional or repetitive.' },
   { id: 'duplicate', label: 'Duplicate Content', desc: 'This contribution already exists.' },
@@ -81,18 +85,26 @@ export const ReportModal: React.FC<Props> = ({ isOpen, onClose, onSubmit }) => {
                 <div className="flex items-center justify-between mb-0.5">
                   <span
                     className={`text-sm font-black ${
-                      selectedReason === reason.id ? 'text-rasta-red' : 'text-stone-900 dark:text-white'
+                      selectedReason === reason.id
+                        ? 'text-rasta-red'
+                        : 'text-stone-900 dark:text-white'
                     }`}
                   >
                     {reason.label}
                   </span>
-                  {selectedReason === reason.id && <div className="size-2 rounded-full bg-rasta-red" />}
+                  {selectedReason === reason.id && (
+                    <div className="size-2 rounded-full bg-rasta-red" />
+                  )}
                 </div>
-                <p className="text-[10px] font-medium text-stone-500 dark:text-text-muted">{reason.desc}</p>
+                <p className="text-[10px] font-medium text-stone-500 dark:text-text-muted">
+                  {reason.desc}
+                </p>
               </button>
             ))}
           </div>
-          {errors.reason && <p className="text-destructive text-xs font-medium mb-4">{errors.reason.message}</p>}
+          {errors.reason && (
+            <p className="text-destructive text-xs font-medium mb-4">{errors.reason.message}</p>
+          )}
 
           {selectedReason === 'other' && (
             <textarea
@@ -111,7 +123,9 @@ export const ReportModal: React.FC<Props> = ({ isOpen, onClose, onSubmit }) => {
               Cancel
             </button>
             <button
-              disabled={!selectedReason || (selectedReason === 'other' && !watch('details')?.trim())}
+              disabled={
+                !selectedReason || (selectedReason === 'other' && !watch('details')?.trim())
+              }
               onClick={handleSubmit(handleFormSubmit)}
               className="flex-1 py-3 bg-rasta-red text-white text-sm font-black rounded-2xl shadow-lg shadow-rasta-red/20 flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 disabled:grayscale"
             >

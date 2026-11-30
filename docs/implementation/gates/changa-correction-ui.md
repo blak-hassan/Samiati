@@ -1,0 +1,8 @@
+# Gates: durable owner correction UI and private activity
+
+- [x] G1: Actual account/source/readiness boundaries, full durable correction snapshots, fresh policy consent and lineage withdrawal preserve accepted backend authority and privacy.
+      EVIDENCE: Thirteen original root regressions plus five additional integration failures were reproduced and repaired. The final 19 root cases include auth/receipt privacy. Explicit consent, exact uncertain intent, readiness/owner separation, latest-scope continuations and policy-independent withdrawal pass. See CHANGA_CORRECTION_UI_ROOT_REVIEW.md.
+- [x] G2: Real screen-and-hook lifecycle/retry/receipt/readiness-error proof, account-bound paged activity beyond 100 records, existing regressions, full tests/types/lint/format and publication-disabled demo build pass.
+      EVIDENCE: Combined focused 56/56 across five files; full 1,244/1,244 across 91 files, exit 0; repository types, global lint 0 errors/192 warnings, source/scoped formatting and whitespace pass. Fresh demo build exits 0 in 38.582 seconds: 77 generation units, 73 HTML files. Prefixed root results/checks/build/verifications supersede candidate evidence.
+- [x] G3: Sol independently accepts the integrated correction UI with exact limits; complete C04, live journey, erasure policy and deployment remain separate.
+      EVIDENCE: Root integrated both leaves, fixed the additional lifecycle defects and obtained final independent review with no remaining blocker. Accepted locally 3/3 on 18 November 2026. CHANGA_CORRECTION_UI_ROOT_REVIEW.md and changa-correction-ui-root-verification.json record exact proof and practical limits; no live/erasure/deployment claim.

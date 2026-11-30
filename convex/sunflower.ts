@@ -1,39 +1,34 @@
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { requireAuthenticatedAction, enforceAiQuotaAction } from "./lib/aiSecurity";
-import { captureException } from "./lib/observability";
-import { internal } from "./_generated/api";
-import "./lib/providers";
+import { inferText, type TextInferenceMessage } from "./lib/textInference";
+import { requireLegacyAi } from "./lib/capabilities";
 
 // =============================================================================
-// SEARCH SERVICE — via the AI router
+// AI SERVICE — Sunflower-Gemma4-E2B via HuggingFace Inference API
 // =============================================================================
-// Primary: Sunflower-Gemma4-E2B on HuggingFace. The router adds an
-// abstraction layer; if HF degrades, a configured fallback is tried.
-// See convex/lib/aiRouter.ts.
+// Single model for chat + search. Replaces Gemini API, Ollama, and previous providers.
+// API key: HUGGINGFACE_API_KEY (Set in Convex Dashboard)
+// Model: BlakHasan/Sunflower-Gemma4-E2B (69 African languages)
 // =============================================================================
 
 const MAX_MESSAGE_LENGTH = 10000;
 const MAX_HISTORY_LENGTH = 20;
 
-/**
- * Shared chat helper. Wraps the router so the call sites below
- * (sendMessage + runSearchCore) can stay focused on prompt construction.
- * Returns the assistant's reply text on success or throws on permanent
- * failure so the callers can map to their own user-facing strings.
- */
-export async function callSunflower(
-    messages: { role: "system" | "user" | "assistant"; content: string }[],
+async function callSunflower(
+    messages: TextInferenceMessage[],
     maxTokens = 1024,
     temperature = 0.7,
 ): Promise<string> {
-    const { routeChat } = await import("./lib/aiRouter");
-    const result = await routeChat({ messages, maxTokens, temperature });
-    if (result.ok) return result.value;
-    const e = result.error;
-    // Permanent errors throw; transient errors have already been
-    // retried via the fallback path inside the router.
-    throw new Error(e.message || "AI provider error");
+    requireLegacyAi();
+    let result: Awaited<ReturnType<typeof inferText>>;
+    try {
+        result = await inferText(messages, { maxTokens, temperature });
+    } catch {
+        throw new Error("Text inference failed. Please try again.");
+    }
+    if (!result.ok) throw new Error(result.safeMessage);
+    return result.content;
 }
 
 export const sendMessage = action({
@@ -46,6 +41,7 @@ export const sendMessage = action({
     },
     handler: async (ctx, args) => {
         await requireAuthenticatedAction(ctx);
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "chat");
 
         if (args.userMessage.length > MAX_MESSAGE_LENGTH) {
@@ -60,9 +56,9 @@ export const sendMessage = action({
 
         const limitedHistory = args.conversationHistory.slice(-MAX_HISTORY_LENGTH);
 
-        const messages = [
+        const messages: TextInferenceMessage[] = [
             {
-                role: "system" as const,
+                role: "system",
                 content: "You are Samiati, a friendly AI assistant focused on African languages and culture. Reply naturally and helpfully.",
             },
             ...limitedHistory.map(msg => ({
@@ -73,16 +69,9 @@ export const sendMessage = action({
         ];
 
         try {
-            // callSunflower delegates to the router but re-throws on
-            // permanent errors, so we lose the UsageEstimate here.
-            // Acceptable: this `sendMessage` is the legacy action and
-            // is not the main chat path (`convex/chat.ts` records
-            // usage). New callers should use `routeChat` directly.
             return await callSunflower(messages, 1024, 0.9);
         } catch (error) {
-            console.error("[Search] sendMessage failed:", error);
-            captureException(error, { tags: { service: "chat" } });
-            return `ERROR: ${error instanceof Error ? error.message : "Failed to get response."}`;
+            return `ERROR: ${error instanceof Error ? error.message : "Text inference failed. Please try again."}`;
         }
     },
 });
@@ -105,14 +94,8 @@ interface SearchResult {
 
 // Shared search core. Kept free of auth/quota so internal callers (SMS
 // pipeline) can reuse it; every public entry point must gate it.
-//
-// `callLLM` is injected so the caller decides whether to use the
-// router (for usage capture) or `callSunflower` (legacy path). The
-// default is the router.
-export async function runSearchCore(
-    args: SearchArgs,
-    callLLM?: (messages: Array<{ role: "system" | "user"; content: string }>, maxTokens: number, temperature: number) => Promise<{ text: string; provider: string; usage: import("./lib/aiRouter").UsageEstimate | undefined }>,
-): Promise<SearchResult> {
+export async function runSearchCore(args: SearchArgs): Promise<SearchResult> {
+    requireLegacyAi();
     if (args.query.length > MAX_QUERY_LENGTH) {
         return { answer: "ERROR: Query too long. Please keep queries under 5,000 characters.", sources: [], followUps: [] };
     }
@@ -132,7 +115,7 @@ export async function runSearchCore(
         ? `\n\nThe user attached a document. Use it as the primary context when answering:\n---\n${doc}\n---`
         : "";
 
-    const messages: Array<{ role: "system" | "user"; content: string }> = [
+    const messages: TextInferenceMessage[] = [
         {
             role: "system",
             content: `You are Samiati, an AI assistant focused on African languages and culture. ${langInstruction}`,
@@ -145,54 +128,47 @@ Question: ${args.query}`,
         },
     ];
 
-    let rawText: string;
     try {
-        if (callLLM) {
-            const r = await callLLM(messages, 1024, 0.7);
-            rawText = r.text;
-        } else {
-            rawText = await callSunflower(messages, 1024, 0.7);
+        const rawText = await callSunflower(messages, 1024, 0.7);
+
+        let answer = rawText;
+        let followUps: string[] = [];
+        let sources: { title: string; url: string; snippet?: string }[] = [];
+
+        const followUpMatch = rawText.match(/FOLLOWUPS:\s*(.+)$/m);
+        if (followUpMatch) {
+            followUps = followUpMatch[1].split("||").map(s => s.trim()).filter(Boolean);
+            answer = answer.replace(/\n?FOLLOWUPS:\s*.+$/, "").trim();
         }
+
+        const sourcesMatch = answer.match(/SOURCES:\s*(.+)$/m);
+        if (sourcesMatch) {
+            answer = answer.replace(/\n?SOURCES:\s*.+$/, "").trim();
+            const byNumber = new Map(links.map((l, i) => [i + 1, l]));
+            const cited = sourcesMatch[1]
+                .split(/[,\s]+/)
+                .map(s => parseInt(s.replace(/[^0-9]/g, ""), 10))
+                .filter(n => !isNaN(n) && byNumber.has(n));
+            sources = cited.map(n => byNumber.get(n)!).filter(Boolean);
+        }
+
+        if (sources.length === 0) {
+            const order: number[] = [];
+            const citationRe = /\[(\d+)\]/g;
+            let m;
+            while ((m = citationRe.exec(answer)) !== null) {
+                const n = parseInt(m[1], 10);
+                if (!order.includes(n)) order.push(n);
+            }
+            const byNumber = new Map(links.map((l, i) => [i + 1, l]));
+            sources = order.map(n => byNumber.get(n)).filter(Boolean) as { title: string; url: string; snippet?: string }[];
+        }
+
+        return { answer, sources, followUps };
     } catch (error) {
-        console.error("[Search] LLM call failed:", error);
-        captureException(error, { tags: { service: "search" } });
-        return { answer: `ERROR: ${error instanceof Error ? error.message : "Search failed."}`, sources: [], followUps: [] };
+        const safeMessage = error instanceof Error ? error.message : "Text inference failed. Please try again.";
+        return { answer: `ERROR: ${safeMessage}`, sources: [], followUps: [] };
     }
-
-    let answer = rawText;
-    let followUps: string[] = [];
-    let sources: { title: string; url: string; snippet?: string }[] = [];
-
-    const followUpMatch = rawText.match(/FOLLOWUPS:\s*(.+)$/m);
-    if (followUpMatch) {
-        followUps = followUpMatch[1].split("||").map(s => s.trim()).filter(Boolean);
-        answer = answer.replace(/\n?FOLLOWUPS:\s*.+$/, "").trim();
-    }
-
-    const sourcesMatch = answer.match(/SOURCES:\s*(.+)$/m);
-    if (sourcesMatch) {
-        answer = answer.replace(/\n?SOURCES:\s*.+$/, "").trim();
-        const byNumber = new Map(links.map((l, i) => [i + 1, l]));
-        const cited = sourcesMatch[1]
-            .split(/[,\s]+/)
-            .map(s => parseInt(s.replace(/[^0-9]/g, ""), 10))
-            .filter(n => !isNaN(n) && byNumber.has(n));
-        sources = cited.map(n => byNumber.get(n)!).filter(Boolean);
-    }
-
-    if (sources.length === 0) {
-        const order: number[] = [];
-        const citationRe = /\[(\d+)\]/g;
-        let m;
-        while ((m = citationRe.exec(answer)) !== null) {
-            const n = parseInt(m[1], 10);
-            if (!order.includes(n)) order.push(n);
-        }
-        const byNumber = new Map(links.map((l, i) => [i + 1, l]));
-        sources = order.map(n => byNumber.get(n)).filter(Boolean) as { title: string; url: string; snippet?: string }[];
-    }
-
-    return { answer, sources, followUps };
 }
 
 export const search = action({
@@ -207,34 +183,13 @@ export const search = action({
         document: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
-        const identity = await requireAuthenticatedAction(ctx);
+        await requireAuthenticatedAction(ctx);
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "search");
         if (args.language.length > 100) {
             return { answer: "ERROR: Invalid language.", sources: [], followUps: [] };
         }
-        return await runSearchCore(args, async (messages, maxTokens, temperature) => {
-            const { routeChat } = await import("./lib/aiRouter");
-            const r = await routeChat({ messages, maxTokens, temperature });
-            if (r.usage) {
-                const { usageToRecordArgs } = await import("./lib/aiUsage");
-                try {
-                    await ctx.runMutation(
-                        internal.lib.aiUsage.recordUsage,
-                        usageToRecordArgs(r.usage, r.provider, {
-                            ok: r.ok,
-                            errorCode: r.ok ? undefined : r.error.code,
-                            subject: identity?.subject,
-                        }),
-                    );
-                } catch (e) {
-                    console.error("[search] failed to record usage:", e);
-                }
-            }
-            if (!r.ok) {
-                throw new Error(r.error.message);
-            }
-            return { text: r.value, provider: r.provider, usage: r.usage };
-        });
+        return await runSearchCore(args);
     },
 });
 
@@ -252,28 +207,6 @@ export const searchInternal = internalAction({
         document: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
-        return await runSearchCore(args, async (messages, maxTokens, temperature) => {
-            const { routeChat } = await import("./lib/aiRouter");
-            const r = await routeChat({ messages, maxTokens, temperature });
-            if (r.usage) {
-                const { usageToRecordArgs } = await import("./lib/aiUsage");
-                try {
-                    await ctx.runMutation(
-                        internal.lib.aiUsage.recordUsage,
-                        usageToRecordArgs(r.usage, r.provider, {
-                            ok: r.ok,
-                            errorCode: r.ok ? undefined : r.error.code,
-                            subject: "sms-pipeline",
-                        }),
-                    );
-                } catch (e) {
-                    console.error("[search-internal] failed to record usage:", e);
-                }
-            }
-            if (!r.ok) {
-                throw new Error(r.error.message);
-            }
-            return { text: r.value, provider: r.provider, usage: r.usage };
-        });
+        return await runSearchCore(args);
     },
 });

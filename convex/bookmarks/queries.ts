@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Check if user has bookmarked a post
 export const isBookmarked = query({
@@ -8,6 +9,7 @@ export const isBookmarked = query({
         postId: v.id("posts"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return false;
 
@@ -28,6 +30,7 @@ export const getUserBookmarks = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return [];
 
@@ -57,6 +60,7 @@ export const getUserBookmarks = query({
                     ...post,
                     author: author ? {
                         name: author.name,
+                        handle: author.handle,
                         avatar: author.avatar,
                     } : null,
                 },

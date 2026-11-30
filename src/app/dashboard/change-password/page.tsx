@@ -1,15 +1,10 @@
-"use client";
+'use client';
 
-import ChangePasswordScreen from "@/components/screens/ChangePasswordScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import ChangePasswordScreen from '@/components/screens/ChangePasswordScreen';
+import { useNavigation } from '@/hooks/useNavigation';
 
 export default function ChangePasswordPage() {
-    const { navigate, goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
 
-    return (
-        <ChangePasswordScreen
-            navigate={navigate}
-            goBack={goBack}
-        />
-    );
+  return <ChangePasswordScreen navigate={navigate} goBack={goBack} />;
 }

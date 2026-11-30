@@ -1,14 +1,15 @@
-import { internalMutation, mutation, query } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser, isGuestUser } from "./utils";
 import { checkRateLimit } from "../lib/rateLimit";
-import { isValidAvatarUrl, sanitizeText } from "../lib/validation";
+import { isValidHandle, isValidAvatarUrl, sanitizeText } from "../lib/validation";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Input validation constants
 const MAX_NAME_LENGTH = 100;
 const MAX_BIO_LENGTH = 500;
 const MAX_LOCATION_LENGTH = 200;
+const MAX_HANDLE_LENGTH = 30;
 
 // Guest creation is a public mutation (no Clerk session exists yet), so it
 // is the primary sybil vector. Bound how fast the whole app can mint rows.
@@ -104,6 +105,7 @@ export const follow = mutation({
         targetUserId: v.id("users"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
         
@@ -196,7 +198,7 @@ export const unfollow = mutation({
 
 // Sync Clerk user (store/update) from original users.ts
 export const store = mutation({
-    args: { name: v.string(), email: v.optional(v.string()), avatar: v.string() },
+    args: { name: v.string(), handle: v.string(), email: v.optional(v.string()), avatar: v.string() },
     handler: async (ctx, args) => {
         const identity = await ctx.auth.getUserIdentity();
         if (!identity) {
@@ -204,11 +206,20 @@ export const store = mutation({
         }
 
         const name = args.name.trim().slice(0, MAX_NAME_LENGTH);
+        const handle = args.handle.trim();
         if (!name) {
             throw new Error("Name cannot be empty");
         }
+        if (!isValidHandle(handle)) {
+            throw new Error("Handle must be 3-30 characters: letters, numbers, underscores");
+        }
         const avatar = args.avatar.trim().slice(0, 2048);
+        // The email is a trusted claim from the Clerk identity, never from
+        // the client request body.
         const email = identity.email ?? args.email?.trim().slice(0, 254) ?? undefined;
+        // SECURITY: Only trust the Clerk identity's emailVerified claim.
+        // Never fall back to client-provided values — this prevents users from
+        // bypassing email verification by sending emailVerified: true.
         const emailVerified = identity.emailVerified === true;
 
         const user = await ctx.db
@@ -217,20 +228,52 @@ export const store = mutation({
             .unique();
 
         if (user !== null) {
-            if (user.name !== name || user.avatar !== avatar || user.email !== email || user.emailVerified !== emailVerified) {
-                await ctx.db.patch(user._id, { name, avatar, email, emailVerified });
+            if (user.handle !== handle) {
+                // Keep the indexed read in this mutation so concurrent renames
+                // to the same handle conflict and are retried by Convex.
+                const existingHandle = await ctx.db
+                    .query("users")
+                    .withIndex("by_handle", (q) => q.eq("handle", handle))
+                    .unique();
+                if (existingHandle && existingHandle._id !== user._id) {
+                    throw new Error("Handle is already taken");
+                }
+            }
+
+            if (user.name !== name || user.handle !== handle || user.avatar !== avatar || user.email !== email || user.emailVerified !== emailVerified) {
+                await ctx.db.patch(user._id, { name, handle, avatar, email, emailVerified });
             }
             return user._id;
         }
 
+        // New user — ensure the handle is unique with retry on collision.
+        let finalHandle = handle;
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const existingHandle = await ctx.db
+                .query("users")
+                .withIndex("by_handle", (q) => q.eq("handle", finalHandle))
+                .unique();
+
+            if (!existingHandle) break;
+
+            finalHandle = `${handle.slice(0, 20)}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        // New user
         return await ctx.db.insert("users", {
             name,
+            handle: finalHandle,
             avatar,
             email,
             emailVerified,
             clerkId: identity.subject,
-            role: 'member',
+            role: 'member', // Default role
             isGuest: false,
+            // Preserve existing accounts above; only new profiles start private.
+            profileVisible: false,
+            showChanga: false,
+            voiceDataAllowed: false,
+            culturalDataAllowed: false,
             joinedAt: Date.now(),
             followerCount: 0,
             followingCount: 0,
@@ -243,17 +286,25 @@ export const store = mutation({
 // Create a guest user (public - no auth required for initial creation)
 // This allows guests to use the app with limited permissions
 export const storeGuestUser = mutation({
-    args: {
-        name: v.string(),
-        avatar: v.optional(v.string())
+    args: { 
+        name: v.string(), 
+        handle: v.string(), 
+        avatar: v.optional(v.string()) 
     },
     handler: async (ctx, args) => {
         const name = args.name.trim().slice(0, MAX_NAME_LENGTH);
+        const handle = args.handle.trim();
         if (!name) {
             throw new Error("Name cannot be empty");
         }
+        if (!isValidHandle(handle) || handle.length > MAX_HANDLE_LENGTH) {
+            throw new Error("Handle must be 3-30 characters: letters, numbers, underscores");
+        }
         const avatar = (args.avatar ?? "").slice(0, 2048);
 
+        // Global rate limits — guest creation is public, so a flood of
+        // unauthenticated requests must not be able to grow the users table
+        // without bound.
         const now = Date.now();
         const hourly = await checkRateLimit(ctx.db, "guest-create:hour", 60 * 60 * 1000, MAX_GUESTS_PER_HOUR, now);
         if (!hourly.allowed) {
@@ -264,24 +315,46 @@ export const storeGuestUser = mutation({
             throw new Error("Too many guest sessions today. Please try again later.");
         }
 
+        // For guest users, we generate a unique ID based on timestamp
+        // In production, you'd want more robust guest identification
         const guestId = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 15)}`;
-
+        
+        // Check if a guest user with this ID already exists
         const existingGuest = await ctx.db
             .query("users")
             .withIndex("by_clerkId", (q) => q.eq("clerkId", guestId))
             .unique();
-
+            
         if (existingGuest) {
             return existingGuest._id;
         }
-
+        
+        // Validate handle uniqueness
+        const existingHandle = await ctx.db
+            .query("users")
+            .withIndex("by_handle", (q) => q.eq("handle", handle))
+            .unique();
+            
+        if (existingHandle) {
+            // Generate a unique handle
+            args.handle = `${handle}_${Math.random().toString(36).slice(2, 6)}`;
+        } else {
+            args.handle = handle;
+        }
+        
+        // Create new guest user with restricted role
         return await ctx.db.insert("users", {
             name,
+            handle: args.handle,
             avatar: avatar || "https://api.dicebear.com/7.x/avataaars/svg?seed=guest",
             email: undefined,
             clerkId: guestId,
             role: 'guest',
             isGuest: true,
+            profileVisible: false,
+            showChanga: false,
+            voiceDataAllowed: false,
+            culturalDataAllowed: false,
             joinedAt: Date.now(),
             followerCount: 0,
             followingCount: 0,
@@ -317,6 +390,16 @@ export const updatePrivacy = mutation({
 });
 
 // Update notification preferences
+// Per-user notification switches. Mirrors the `notificationPreferences` field
+// on the users table.
+type NotificationPreferences = {
+    pauseAll?: boolean;
+    changa?: boolean;
+    moderation?: boolean;
+    sessions?: boolean;
+    emailDigest?: boolean;
+};
+
 export const updateNotificationPreferences = mutation({
     args: {
         pauseAll: v.optional(v.boolean()),
@@ -330,7 +413,7 @@ export const updateNotificationPreferences = mutation({
         if (!user) throw new Error("Unauthorized");
         if (isGuestUser(user)) throw new Error("Guests cannot update notification settings");
 
-        const currentPrefs = user.notificationPreferences ?? {};
+        const currentPrefs: NotificationPreferences = user.notificationPreferences ?? {};
         const newPrefs = {
             pauseAll: args.pauseAll ?? currentPrefs.pauseAll ?? false,
             changa: args.changa ?? currentPrefs.changa ?? true,
@@ -410,222 +493,181 @@ export const backfillJoinedAt = mutation({
     },
 });
 
-// Export all user data (GDPR data portability)
+const ACCOUNT_EXPORT_ROW_LIMIT = 1000;
+
+async function readBoundedExportRows<T>(read: (limit: number) => Promise<T[]>) {
+  const rows = await read(ACCOUNT_EXPORT_ROW_LIMIT + 1);
+  const truncated = rows.length > ACCOUNT_EXPORT_ROW_LIMIT;
+  return {
+    rows: truncated ? rows.slice(0, ACCOUNT_EXPORT_ROW_LIMIT) : rows,
+    truncated,
+  };
+}
+
+// Export a bounded selection of account data. This is intentionally not a
+// complete account archive; coverage metadata describes what is omitted.
 export const exportUserData = query({
-    args: {},
-    handler: async (ctx) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
+  args: { expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx);
+    if (!user) throw new Error('Unauthorized');
+    if (isGuestUser(user)) throw new Error('Unauthorized');
+    if (args.expectedClerkId !== undefined && user.clerkId !== args.expectedClerkId) {
+      throw new Error('Unauthorized');
+    }
 
-        const [posts, comments, likes, followers, following, notifications, bookmarks] = await Promise.all([
-            ctx.db.query("posts").withIndex("by_author", (q) => q.eq("authorId", user._id)).collect(),
-            ctx.db.query("comments").withIndex("by_author", (q) => q.eq("authorId", user._id)).collect(),
-            ctx.db.query("likes").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-            ctx.db.query("followers").withIndex("by_follower", (q) => q.eq("followerId", user._id)).collect(),
-            ctx.db.query("followers").withIndex("by_following", (q) => q.eq("followingId", user._id)).collect(),
-            ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-            ctx.db.query("bookmarks").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-        ]);
+    const [posts, comments, likes, followers, following, notifications, bookmarks] =
+      await Promise.all([
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('posts')
+            .withIndex('by_author', (q) => q.eq('authorId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('comments')
+            .withIndex('by_author', (q) => q.eq('authorId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('likes')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('followers')
+            .withIndex('by_follower', (q) => q.eq('followerId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('followers')
+            .withIndex('by_following', (q) => q.eq('followingId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('notifications')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('bookmarks')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+      ]);
 
-        return {
-            exportedAt: new Date().toISOString(),
-            user: { ...user, clerkId: undefined, email: user.email ?? undefined },
-            posts,
-            comments,
-            likes,
-            followers,
-            following,
-            notifications,
-            bookmarks,
-        };
-    },
+    return {
+      exportedAt: new Date().toISOString(),
+      complete: false,
+      coverage: {
+        posts: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: posts.rows.length,
+          truncated: posts.truncated,
+          redactedFields: ['fireplaceSpeakers'],
+        },
+        comments: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: comments.rows.length,
+          truncated: comments.truncated,
+        },
+        likes: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: likes.rows.length,
+          truncated: likes.truncated,
+        },
+        followers: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: followers.rows.length,
+          truncated: followers.truncated,
+        },
+        following: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: following.rows.length,
+          truncated: following.truncated,
+        },
+        notifications: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: notifications.rows.length,
+          truncated: notifications.truncated,
+          redactedFields: ['userId', 'metadata'],
+        },
+        bookmarks: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: bookmarks.rows.length,
+          truncated: bookmarks.truncated,
+        },
+        conversations: { included: false },
+        messages: { included: false },
+        generationRequests: { included: false },
+        changa: { included: false },
+        billing: { included: false },
+      },
+      user: {
+        name: user.name,
+        handle: user.handle,
+        email: user.email,
+        avatar: user.avatar,
+        bio: user.bio,
+        culturalBackground: user.culturalBackground,
+        location: user.location,
+        isGuest: user.isGuest,
+        languages: user.languages,
+        joinedAt: user.joinedAt,
+        profileVisible: user.profileVisible,
+        showChanga: user.showChanga,
+        voiceDataAllowed: user.voiceDataAllowed,
+        culturalDataAllowed: user.culturalDataAllowed,
+        emailVerified: user.emailVerified,
+        onboardingCompleted: user.onboardingCompleted,
+        notificationPreferences: user.notificationPreferences,
+      },
+      posts: posts.rows.map((post) => {
+        const safePost = { ...post };
+        delete safePost.fireplaceSpeakers;
+        return safePost;
+      }),
+      comments: comments.rows,
+      likes: likes.rows,
+      followers: followers.rows,
+      following: following.rows,
+      notifications: notifications.rows.map((notification) => ({
+        _id: notification._id,
+        _creationTime: notification._creationTime,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message,
+        time: notification.time,
+        isRead: notification.isRead,
+        targetScreen: notification.targetScreen,
+      })),
+      bookmarks: bookmarks.rows,
+    };
+  },
 });
 
-// Helper mutation for batched account deletion. Internal — invoked only by the
-// server-side deletion flow and scheduler, never directly by a client.
-export const deleteAccountBatch = internalMutation({
-    args: {
-        userId: v.id("users"),
-        phase: v.number(), // 0=posts, 1=comments, 2=likes, 3=followers, 4=following, 5=notifications, 6=bookmarks, 7=conversations, 8=changa, 9=delete_user
-    },
-    handler: async (ctx, args) => {
-        const BATCH_SIZE = 50;
-
-        switch (args.phase) {
-            case 0: { // Delete posts and their related data
-                const posts = await ctx.db.query("posts").withIndex("by_author", (q) => q.eq("authorId", args.userId)).take(BATCH_SIZE);
-                for (const post of posts) {
-                    // Cascade: delete comments, likes, bookmarks for this post
-                    const comments = await ctx.db.query("comments").withIndex("by_target", (q) => q.eq("targetType", "post").eq("targetId", post._id)).collect();
-                    for (const comment of comments) {
-                        await ctx.db.delete(comment._id);
-                    }
-                    const likes = await ctx.db.query("likes").withIndex("by_post", (q) => q.eq("postId", post._id)).collect();
-                    for (const like of likes) {
-                        await ctx.db.delete(like._id);
-                    }
-                    const bookmarks = await ctx.db.query("bookmarks").withIndex("by_post", (q) => q.eq("postId", post._id)).collect();
-                    for (const bm of bookmarks) {
-                        await ctx.db.delete(bm._id);
-                    }
-                    await ctx.db.delete(post._id);
-                }
-                // Check if more posts exist
-                const remainingPosts = await ctx.db.query("posts").withIndex("by_author", (q) => q.eq("authorId", args.userId)).first();
-                if (remainingPosts) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 0 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 1 });
-                }
-                break;
-            }
-            case 1: { // Delete user's comments
-                const comments = await ctx.db.query("comments").withIndex("by_author", (q) => q.eq("authorId", args.userId)).take(BATCH_SIZE);
-                for (const comment of comments) {
-                    await ctx.db.delete(comment._id);
-                }
-                const remainingComments = await ctx.db.query("comments").withIndex("by_author", (q) => q.eq("authorId", args.userId)).first();
-                if (remainingComments) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 1 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 2 });
-                }
-                break;
-            }
-            case 2: { // Delete user's likes
-                const likes = await ctx.db.query("likes").withIndex("by_user", (q) => q.eq("userId", args.userId)).take(BATCH_SIZE);
-                for (const like of likes) {
-                    await ctx.db.delete(like._id);
-                }
-                const remainingLikes = await ctx.db.query("likes").withIndex("by_user", (q) => q.eq("userId", args.userId)).first();
-                if (remainingLikes) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 2 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 3 });
-                }
-                break;
-            }
-            case 3: { // Delete outgoing followers (where user is follower)
-                const followers = await ctx.db.query("followers").withIndex("by_follower", (q) => q.eq("followerId", args.userId)).take(BATCH_SIZE);
-                for (const f of followers) {
-                    await ctx.db.delete(f._id);
-                    // Decrement target user's followerCount
-                    const targetUser = await ctx.db.get(f.followingId);
-                    if (targetUser) {
-                        await ctx.db.patch(f.followingId, {
-                            followerCount: Math.max(0, (targetUser.followerCount || 0) - 1)
-                        });
-                    }
-                }
-                const remainingFollowers = await ctx.db.query("followers").withIndex("by_follower", (q) => q.eq("followerId", args.userId)).first();
-                if (remainingFollowers) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 3 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 4 });
-                }
-                break;
-            }
-            case 4: { // Delete incoming followers (where user is following)
-                const following = await ctx.db.query("followers").withIndex("by_following", (q) => q.eq("followingId", args.userId)).take(BATCH_SIZE);
-                for (const f of following) {
-                    await ctx.db.delete(f._id);
-                    // Decrement follower user's followingCount
-                    const followerUser = await ctx.db.get(f.followerId);
-                    if (followerUser) {
-                        await ctx.db.patch(f.followerId, {
-                            followingCount: Math.max(0, (followerUser.followingCount || 0) - 1)
-                        });
-                    }
-                }
-                const remainingFollowing = await ctx.db.query("followers").withIndex("by_following", (q) => q.eq("followingId", args.userId)).first();
-                if (remainingFollowing) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 4 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 5 });
-                }
-                break;
-            }
-            case 5: { // Delete notifications
-                const notifications = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userId", args.userId)).take(BATCH_SIZE);
-                for (const notif of notifications) {
-                    await ctx.db.delete(notif._id);
-                }
-                const remainingNotif = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userId", args.userId)).first();
-                if (remainingNotif) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 5 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 6 });
-                }
-                break;
-            }
-            case 6: { // Delete bookmarks
-                const bookmarks = await ctx.db.query("bookmarks").withIndex("by_user", (q) => q.eq("userId", args.userId)).take(BATCH_SIZE);
-                for (const bm of bookmarks) {
-                    await ctx.db.delete(bm._id);
-                }
-                const remainingBm = await ctx.db.query("bookmarks").withIndex("by_user", (q) => q.eq("userId", args.userId)).first();
-                if (remainingBm) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 6 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 7 });
-                }
-                break;
-            }
-            case 7: { // Delete conversations and messages
-                const conversations = await ctx.db.query("conversations").withIndex("by_user", (q) => q.eq("userId", String(args.userId))).take(BATCH_SIZE);
-                for (const conv of conversations) {
-                    const msgs = await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", conv._id)).collect();
-                    for (const msg of msgs) {
-                        await ctx.db.delete(msg._id);
-                    }
-                    await ctx.db.delete(conv._id);
-                }
-                const remainingConv = await ctx.db.query("conversations").withIndex("by_user", (q) => q.eq("userId", String(args.userId))).first();
-                if (remainingConv) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 7 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 8 });
-                }
-                break;
-            }
-            case 8: { // Delete changa submissions and task claims
-                const changaSubmissions = await ctx.db.query("changaSubmissions").withIndex("by_user_status", (q) => q.eq("userId", args.userId)).take(BATCH_SIZE);
-                for (const sub of changaSubmissions) {
-                    await ctx.db.delete(sub._id);
-                }
-                const changaClaims = await ctx.db.query("changaTaskClaims").withIndex("by_user_task", (q) => q.eq("userId", args.userId)).take(BATCH_SIZE);
-                for (const claim of changaClaims) {
-                    await ctx.db.delete(claim._id);
-                }
-                const remainingSubs = await ctx.db.query("changaSubmissions").withIndex("by_user_status", (q) => q.eq("userId", args.userId)).first();
-                const remainingClaims = await ctx.db.query("changaTaskClaims").withIndex("by_user_task", (q) => q.eq("userId", args.userId)).first();
-                if (remainingSubs || remainingClaims) {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 8 });
-                } else {
-                    await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId: args.userId, phase: 9 });
-                }
-                break;
-            }
-            case 9: { // Delete user record
-                await ctx.db.delete(args.userId);
-                break;
-            }
-        }
-    },
-});
-
-// Delete user account and all associated data (GDPR right to erasure)
+// A partial cleanup cannot safely implement account erasure. Keep this public
+// mutation reference stable while rejecting requests without any writes.
 export const deleteAccount = mutation({
-    args: {},
-    handler: async (ctx) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
-
-        const userId = user._id;
-
-        // Schedule batched deletion starting with phase 0 (posts)
-        await ctx.scheduler.runAfter(0, internal.users.mutations.deleteAccountBatch, { userId, phase: 0 });
-
-        return { success: true, message: "Account deletion scheduled. Processing will continue in the background." };
-    },
+  args: {},
+  handler: async (ctx) => {
+    const user = await getCurrentUser(ctx);
+    if (!user) throw new Error('Unauthorized');
+    throw new Error(
+      'Account deletion is unavailable. Contact support to request Samiati data deletion.'
+    );
+  },
 });

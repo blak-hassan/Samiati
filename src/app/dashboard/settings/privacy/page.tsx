@@ -1,16 +1,22 @@
-"use client";
+'use client';
 
-import SettingsPrivacyScreen from "@/components/screens/SettingsPrivacyScreen";
-import SettingsLayoutClient from "@/components/settings/SettingsLayoutClient";
-import { useNavigation } from "@/hooks/useNavigation";
-import { Screen } from "@/types";
+import { useRouter } from 'next/navigation';
+import SettingsPrivacyScreen from '@/components/screens/SettingsPrivacyScreen';
+import { useAccountSettings } from '@/hooks/useAccountSettings';
+import { useSettings } from '@/hooks/useSettings';
 
 export default function SettingsPrivacyPage() {
-    const { navigate } = useNavigation();
+  const { privacy, setPrivacyPreference } = useAccountSettings();
+  const { settings } = useSettings();
+  const router = useRouter();
 
-    return (
-        <SettingsLayoutClient activeScreen={Screen.SETTINGS_PRIVACY}>
-            <SettingsPrivacyScreen navigate={navigate} />
-        </SettingsLayoutClient>
-    );
+  return (
+    <SettingsPrivacyScreen
+      privacy={privacy}
+      onChange={setPrivacyPreference}
+      onNavigate={(path) => router.push(path)}
+      mutedCount={settings.mutedWords.length}
+      blockedCount={settings.blockedUsers.length}
+    />
+  );
 }

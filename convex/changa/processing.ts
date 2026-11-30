@@ -1,7 +1,7 @@
-import { internalMutation, query, type ActionCtx, type MutationCtx } from "../_generated/server";
+import { internalMutation, query, type MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
-import { getCurrentUser, isModerator } from "../users/utils";
 import type { Doc, Id } from "../_generated/dataModel";
+import { isWithdrawn } from "./taskLifecycle";
 
 // Flags that keep a submission out of peer review until a human looks at it.
 // A raw submission must never be treated as training data on false certainty.
@@ -13,60 +13,53 @@ export const HARD_QUALITY_FLAGS = [
     "audio_analysis_pending",
 ] as const;
 
-// Soft flags produced by the moderation classifier
-// (convex/changa/moderationClassifier.ts). These surface to human
-// reviewers as prioritization signals but do NOT block peer review.
-// A submission with a soft flag is routed to human review normally;
-// the moderator dashboard shows the flag for queue ordering.
-export const SOFT_QUALITY_FLAGS = [
-    "model_toxicity_high",
-    "model_insult_high",
-    "model_threat_high",
-    "model_identity_attack_high",
-    "model_sexual_high",
-] as const;
-
 // Processors that must produce evidence before a raw record is considered for
 // curation. `basic_task_check`, `duplicate_detection`, `audio_quality` (from
 // asset metadata), `language_id` (declared language) and `moderation` are
 // decided inline from stored data; `asr` requires the external worker and is
 // the only processor that stays queued after submission.
-const BASE_PROCESSORS = ["basic_task_check", "duplicate_detection", "language_id", "moderation"] as const;
+const BASE_PROCESSORS = [
+    "basic_task_check",
+    "duplicate_detection",
+    "language_id",
+    "moderation",
+] as const;
 const AUDIO_PROCESSORS = ["audio_quality", "asr"] as const;
 
 export type ProcessorName = (typeof BASE_PROCESSORS)[number] | (typeof AUDIO_PROCESSORS)[number];
 
 export function requiredProcessorsForTask(taskType: string | undefined): readonly ProcessorName[] {
-    return taskType === "audio_reading" ? [...BASE_PROCESSORS, ...AUDIO_PROCESSORS] : BASE_PROCESSORS;
+    return taskType === "audio_reading"
+        ? [...BASE_PROCESSORS, ...AUDIO_PROCESSORS]
+        : BASE_PROCESSORS;
 }
 
 // Insert queued processing runs for a submission, avoiding duplicates for
-// processors that already have a queued run. The inserts go through the
-// dataset-write chokepoint so the CI grep-assert (which flags direct
-// writes to changa* tables outside the chokepoint) stays accurate.
+// processors that already have a queued run.
 export async function enqueueSubmissionProcessing(
-    ctx: { db: MutationCtx["db"]; runMutation: MutationCtx["runMutation"] | ActionCtx["runMutation"]; scheduler?: MutationCtx["scheduler"] },
+    db: MutationCtx["db"],
     submissionId: Id<"changaSubmissions">,
-    taskType: string | undefined,
-    targetProcessor?: ProcessorName,
+    taskType: string | undefined
 ): Promise<Id<"changaProcessingRuns">[]> {
-    const existing = await ctx.db.query("changaProcessingRuns")
+    const existing = await db
+        .query("changaProcessingRuns")
         .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
         .collect();
-    const queued = new Set(existing.filter((run) => run.status === "queued").map((run) => run.processor));
-
-    // When a specific processor is requested (re-run flow), only that processor
-    // is queued so completed unrelated processors are not re-enqueued.
-    const processors = targetProcessor ? [targetProcessor] : requiredProcessorsForTask(taskType);
+    const queued = new Set(
+        existing.filter((run) => run.status === "queued").map((run) => run.processor)
+    );
 
     const created: Id<"changaProcessingRuns">[] = [];
-    for (const processor of processors) {
+    for (const processor of requiredProcessorsForTask(taskType)) {
         if (queued.has(processor)) continue;
-        const id = await ctx.runMutation(
-            (await import("../_generated/api")).internal.changa.datasetWrites.insertProcessingRun,
-            { submissionId, processor },
+        created.push(
+            await db.insert("changaProcessingRuns", {
+                submissionId,
+                processor,
+                status: "queued",
+                createdAt: Date.now(),
+            })
         );
-        created.push(id as Id<"changaProcessingRuns">);
     }
     return created;
 }
@@ -80,35 +73,22 @@ export function calculateTextSimilarity(text1: string, text2: string): number {
     return union > 0 ? intersection / union : 0;
 }
 
-// Near-duplicate scan over recent submissions AND the curated example store.
-// CHANGA-12: the original placeholder only looked at recent submissions; we now
-// also compare against accepted curated examples so known-good text is not
-// re-collected. This is still a heuristic, not a definitive determination.
+// Placeholder exact/near-duplicate scan over recent submissions. The index
+// strategy and per-task thresholds are repaired in Phase 2; this must not be
+// treated as a definitive duplicate determination.
 export async function findDuplicateText(
     db: MutationCtx["db"],
     text: string,
-    excludeId: Id<"changaSubmissions">,
+    excludeId: Id<"changaSubmissions">
 ): Promise<number> {
     if (!text) return 0;
-    const submissions = await db.query("changaSubmissions")
-        .order("desc")
-        .take(200);
+    const submissions = await db.query("changaSubmissions").order("desc").take(200);
     let maxSimilarity = 0;
     for (const sub of submissions) {
-        if (sub._id === excludeId) continue;
+        if (sub._id === excludeId || sub.status === "draft" || isWithdrawn(sub)) continue;
         const similarity = calculateTextSimilarity(text, sub.sourceText || sub.targetText || "");
         if (similarity > maxSimilarity) maxSimilarity = similarity;
     }
-
-    // Compare against curated examples (accepted training data) as well.
-    const curated = await db.query("changaCuratedExamples")
-        .order("desc")
-        .take(200);
-    for (const example of curated) {
-        const similarity = calculateTextSimilarity(text, example.targetText || example.sourceText || "");
-        if (similarity > maxSimilarity) maxSimilarity = similarity;
-    }
-
     return maxSimilarity;
 }
 
@@ -119,17 +99,21 @@ export async function findDuplicateText(
 // (routed to human) rather than claiming a false certainty.
 export async function runSubmissionChecks(
     ctx: { db: MutationCtx["db"] },
-    submissionId: Id<"changaSubmissions">,
+    submissionId: Id<"changaSubmissions">
 ): Promise<{ routedTo: "in_validation" | "submitted"; flags: string[] }> {
     const db = ctx.db;
     const submission = await db.get(submissionId);
     if (!submission) throw new Error("Submission not found");
+    if (isWithdrawn(submission))
+        return { routedTo: "submitted", flags: [...(submission.qualityFlags ?? [])] };
 
-    const runs = await db.query("changaProcessingRuns")
+    const runs = await db
+        .query("changaProcessingRuns")
         .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
         .collect();
 
-    const assets = await db.query("changaSubmissionAssets")
+    const assets = await db
+        .query("changaSubmissionAssets")
         .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
         .collect();
 
@@ -161,26 +145,19 @@ export async function runSubmissionChecks(
         }
     }
 
-        // duplicate_detection — exact/near text similarity against recent work.
-        // For audio_reading submissions without an ASR transcript, there is no
-        // transcribed text to compare, so skip text comparison rather than
-        // falling back to the shared sourceText.
-        const duplicateRun = runs.find((run) => run.processor === "duplicate_detection");
-        if (duplicateRun && duplicateRun.status === "queued") {
-            const hasTranscript = typeof submission.transcriptText === "string" && submission.transcriptText.trim().length > 0;
-            const isAudioWithoutTranscript = submission.submissionType === "audio_reading" && !hasTranscript;
-            if (!isAudioWithoutTranscript) {
-                const text = String(submission.targetText || submission.transcriptText || submission.sourceText || "");
-                const similarity = await findDuplicateText(db, text, submissionId);
-                const threshold = 0.8;
-                if (similarity > threshold && !flags.includes("potential_duplicate")) {
-                    flags.push("potential_duplicate");
-                }
-                await complete(duplicateRun, { maxSimilarity: similarity, threshold });
-            } else {
-                await complete(duplicateRun, { skipped: true, reason: "no_transcript" });
-            }
+    // duplicate_detection — exact/near text similarity against recent work.
+    const duplicateRun = runs.find((run) => run.processor === "duplicate_detection");
+    if (duplicateRun && duplicateRun.status === "queued") {
+        const text = String(
+            submission.targetText || submission.transcriptText || submission.sourceText || ""
+        );
+        const similarity = await findDuplicateText(db, text, submissionId);
+        const threshold = 0.8;
+        if (similarity > threshold && !flags.includes("potential_duplicate")) {
+            flags.push("potential_duplicate");
         }
+        await complete(duplicateRun, { maxSimilarity: similarity, threshold });
+    }
 
     // audio_quality — only decides from recorded asset signal metadata; with
     // no metadata it records that a manual audio review is required.
@@ -219,10 +196,12 @@ export async function runSubmissionChecks(
     await db.patch(submissionId, { qualityFlags: flags, updatedAt: now });
 
     const hasUnresolvedFlag = flags.some((flag) =>
-        (HARD_QUALITY_FLAGS as readonly string[]).includes(flag),
+        (HARD_QUALITY_FLAGS as readonly string[]).includes(flag)
     );
 
-    const routedTo: "in_validation" | "submitted" = hasUnresolvedFlag ? "submitted" : "in_validation";
+    const routedTo: "in_validation" | "submitted" = hasUnresolvedFlag
+        ? "submitted"
+        : "in_validation";
     if (submission.status === "submitted" && routedTo !== submission.status) {
         await db.patch(submissionId, { status: routedTo });
     }
@@ -236,68 +215,8 @@ export const getSubmissionStatus = query({
     args: {
         submissionId: v.id("changaSubmissions"),
     },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
-
-        const submission = await ctx.db.get(args.submissionId);
-        if (!submission) throw new Error("Submission not found");
-        if (submission.userId !== user._id && !isModerator(user)) {
-            throw new Error("Unauthorized");
-        }
-
-        const processingRuns = await ctx.db.query("changaProcessingRuns")
-            .withIndex("by_submission", (q) => q.eq("submissionId", args.submissionId))
-            .collect();
-
-        const qualityFlags = submission.qualityFlags || [];
-        const autoChecks = submission.autoChecks || {};
-
-        // Derive a transparent status message.
-        let status: "received" | "needs_retry" | "in_review" | "accepted" | "rejected" = "received";
-        let message = "Your contribution was received and is being checked.";
-        let retryReason: string | null = null;
-
-        if (submission.status === "validated" || submission.status === "curated") {
-            status = "accepted";
-            message = "Your contribution was accepted and is eligible for training data.";
-        } else if (submission.status === "rejected") {
-            status = "rejected";
-            message = "This contribution could not be accepted.";
-        } else if (submission.status === "needs_fix") {
-            status = "needs_retry";
-            message = "We need a small correction before this can be accepted.";
-            retryReason = "reviewer_requested_fix";
-        } else if (qualityFlags.includes("low_audio_quality")) {
-            status = "needs_retry";
-            message = "Please re-record — the audio was too quiet.";
-            retryReason = "low_audio_quality";
-        } else if (qualityFlags.includes("low_transcription_confidence")) {
-            status = "needs_retry";
-            message = "The transcription did not match the audio closely enough.";
-            retryReason = "low_transcription_confidence";
-        } else if (qualityFlags.includes("potential_duplicate")) {
-            status = "needs_retry";
-            message = "This looks very similar to an existing contribution.";
-            retryReason = "potential_duplicate";
-        } else if (submission.status === "in_validation") {
-            status = "in_review";
-            message = "Your contribution is being reviewed by the community.";
-        }
-
-        return {
-            submissionId: args.submissionId,
-            status,
-            message,
-            retryReason,
-            qualityFlags,
-            autoChecks,
-            processingRuns: processingRuns.map((run) => ({
-                processor: run.processor,
-                status: run.status,
-                completedAt: run.completedAt,
-            })),
-        };
+    handler: async () => {
+        throw new Error("Submission status endpoint is retired; use the owner receipt interface");
     },
 });
 
@@ -308,20 +227,21 @@ export const getSubmissionStatus = query({
 export const enqueueProcessing = internalMutation({
     args: {
         submissionId: v.id("changaSubmissions"),
-        processor: v.optional(v.union(
+        processor: v.union(
             v.literal("basic_task_check"),
             v.literal("audio_quality"),
             v.literal("asr"),
             v.literal("language_id"),
             v.literal("duplicate_detection"),
-            v.literal("moderation"),
-        )),
+            v.literal("moderation")
+        ),
     },
     handler: async (ctx, args) => {
         const submission = await ctx.db.get(args.submissionId);
         if (!submission) throw new Error("Submission not found");
+        if (isWithdrawn(submission)) throw new Error("Withdrawn submissions cannot be processed");
 
-        await enqueueSubmissionProcessing(ctx, args.submissionId, submission.submissionType, args.processor);
+        await enqueueSubmissionProcessing(ctx.db, args.submissionId, submission.submissionType);
         return args.submissionId;
     },
 });
@@ -337,19 +257,15 @@ export const completeProcessingRun = internalMutation({
     handler: async (ctx, args) => {
         const run = await ctx.db.get(args.runId);
         if (!run) throw new Error("Processing run not found");
+        const source = await ctx.db.get(run.submissionId);
+        if (!source || isWithdrawn(source)) return args.runId;
 
-        await ctx.runMutation(
-            (await import("../_generated/api")).internal.changa.datasetWrites.patchProcessingRun,
-            {
-                id: args.runId,
-                patch: {
-                    status: args.error ? "failed" : "completed",
-                    result: args.result,
-                    error: args.error,
-                    completedAt: Date.now(),
-                },
-            },
-        );
+        await ctx.db.patch(args.runId, {
+            status: args.error ? "failed" : "completed",
+            result: args.result,
+            error: args.error,
+            completedAt: Date.now(),
+        });
 
         return args.runId;
     },

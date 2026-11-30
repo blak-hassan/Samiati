@@ -1,8 +1,27 @@
 import { v } from "convex/values";
-import { internalMutation, query, MutationCtx, QueryCtx } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation, query } from "../_generated/server";
+import type { GenericDatabaseReader, GenericDatabaseWriter } from "convex/server";
+import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import { getCurrentUser } from "../users/utils";
 
 export type PlanTier = "free" | "learner" | "fluent" | "organization";
+
+type UsageTrackingDoc = Doc<"usageTracking">;
+
+// Usage counters for the current billing period.
+type UsageCounts = {
+    chatMessages: number;
+    translateRequests: number;
+    voiceMessages: number;
+    voiceMinutes: number;
+};
+
+const ZERO_USAGE: UsageCounts = {
+    chatMessages: 0,
+    translateRequests: 0,
+    voiceMessages: 0,
+    voiceMinutes: 0,
+};
 
 export const PLAN_LIMITS: Record<PlanTier, {
     monthlyMessages: number;
@@ -43,26 +62,45 @@ function getCurrentPeriod(): { periodStart: number; periodEnd: number } {
     return { periodStart: start, periodEnd: end };
 }
 
-// Read-only lookup of the current usage period (safe inside queries).
-async function getUsagePeriod(
-    db: QueryCtx["db"],
+// Read-only lookup for the current period.
+//
+// Convex queries cannot write, so the usage record is only ever created by
+// `recordUsage` (a mutation). A user who has not used the service yet simply
+// has no record, and every counter reads as zero.
+async function readUsagePeriod(
+    db: GenericDatabaseReader<DataModel>,
     userId: Id<"users">,
-): Promise<Doc<"usageTracking"> | null> {
+): Promise<{ periodStart: number; periodEnd: number; counts: UsageCounts }> {
     const { periodStart, periodEnd } = getCurrentPeriod();
-    return db
+
+    const doc = await db
         .query("usageTracking")
         .withIndex("by_user_period", (q) =>
             q.eq("userId", userId).eq("periodStart", periodStart)
         )
         .first();
+
+    if (!doc) {
+        return { periodStart, periodEnd, counts: { ...ZERO_USAGE } };
+    }
+
+    return {
+        periodStart,
+        periodEnd,
+        counts: {
+            chatMessages: doc.chatMessages,
+            translateRequests: doc.translateRequests,
+            voiceMessages: doc.voiceMessages,
+            voiceMinutes: doc.voiceMinutes,
+        },
+    };
 }
 
-// Read or create the current usage period. Only valid inside a mutation, since
-// it may insert a new tracking document.
+// Write path — only ever called from a mutation.
 async function getOrCreateUsagePeriod(
-    db: MutationCtx["db"],
+    db: GenericDatabaseWriter<DataModel>,
     userId: Id<"users">,
-): Promise<{ periodStart: number; periodEnd: number; doc: Doc<"usageTracking"> }> {
+): Promise<{ periodStart: number; periodEnd: number; doc: UsageTrackingDoc }> {
     const { periodStart, periodEnd } = getCurrentPeriod();
 
     const existing = await db
@@ -80,14 +118,14 @@ async function getOrCreateUsagePeriod(
         userId,
         periodStart,
         periodEnd,
-        chatMessages: 0,
-        translateRequests: 0,
-        voiceMessages: 0,
-        voiceMinutes: 0,
+        ...ZERO_USAGE,
     });
 
     const doc = await db.get(docId);
-    if (!doc) throw new Error("Failed to create usage period");
+    if (!doc) {
+        throw new Error("Failed to create the usage tracking record");
+    }
+
     return { periodStart, periodEnd, doc };
 }
 
@@ -105,7 +143,12 @@ export const recordUsage = internalMutation({
     handler: async (ctx, args) => {
         const { doc } = await getOrCreateUsagePeriod(ctx.db, args.userId);
 
-        const updates: Partial<Doc<"usageTracking">> = {};
+        const updates: {
+            chatMessages?: number;
+            translateRequests?: number;
+            voiceMessages?: number;
+            voiceMinutes?: number;
+        } = {};
         if (args.service === "chat" || args.service === "search") {
             updates.chatMessages = doc.chatMessages + 1;
         } else if (args.service === "translate") {
@@ -137,20 +180,23 @@ export const checkUsageLimit = query({
         ),
     },
     handler: async (ctx, args) => {
+        const user = await getCurrentUser(ctx);
+        if (!user || user._id !== args.userId) throw new Error("Unauthorized");
+
         const limits = PLAN_LIMITS[args.tier];
-        const doc = await getUsagePeriod(ctx.db, args.userId);
+        const { counts } = await readUsagePeriod(ctx.db, args.userId);
 
         let current = 0;
         let limit = 0;
 
         if (args.service === "chat" || args.service === "search") {
-            current = doc?.chatMessages ?? 0;
+            current = counts.chatMessages;
             limit = limits.monthlyMessages;
         } else if (args.service === "translate") {
-            current = doc?.translateRequests ?? 0;
+            current = counts.translateRequests;
             limit = limits.monthlyTranslations;
         } else if (args.service === "tts" || args.service === "asr") {
-            current = doc?.voiceMessages ?? 0;
+            current = counts.voiceMessages;
             limit = limits.monthlyVoiceMessages;
         }
 
@@ -175,29 +221,32 @@ export const getUsageStats = query({
         ),
     },
     handler: async (ctx, args) => {
+        const user = await getCurrentUser(ctx);
+        if (!user || user._id !== args.userId) throw new Error("Unauthorized");
+
         const limits = PLAN_LIMITS[args.tier];
-        const doc = await getUsagePeriod(ctx.db, args.userId);
+        const { counts, periodStart, periodEnd } = await readUsagePeriod(ctx.db, args.userId);
 
         return {
             chat: {
-                current: doc?.chatMessages ?? 0,
+                current: counts.chatMessages,
                 limit: limits.monthlyMessages,
-                percentUsed: Math.round(((doc?.chatMessages ?? 0) / limits.monthlyMessages) * 100),
+                percentUsed: Math.round((counts.chatMessages / limits.monthlyMessages) * 100),
             },
             translate: {
-                current: doc?.translateRequests ?? 0,
+                current: counts.translateRequests,
                 limit: limits.monthlyTranslations,
-                percentUsed: Math.round(((doc?.translateRequests ?? 0) / limits.monthlyTranslations) * 100),
+                percentUsed: Math.round((counts.translateRequests / limits.monthlyTranslations) * 100),
             },
             voice: {
-                current: doc?.voiceMessages ?? 0,
+                current: counts.voiceMessages,
                 limit: limits.monthlyVoiceMessages,
-                minutes: doc?.voiceMinutes ?? 0,
+                minutes: counts.voiceMinutes,
                 maxMinutes: limits.voiceMinutes,
-                percentUsed: Math.round(((doc?.voiceMessages ?? 0) / limits.monthlyVoiceMessages) * 100),
+                percentUsed: Math.round((counts.voiceMessages / limits.monthlyVoiceMessages) * 100),
             },
-            periodStart: doc?.periodStart ?? 0,
-            periodEnd: doc?.periodEnd ?? 0,
+            periodStart,
+            periodEnd,
         };
     },
 });

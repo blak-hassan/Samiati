@@ -1,27 +1,15 @@
-"use client";
+'use client';
 
-import React, { useState } from "react";
-import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import {
-  ThumbsUp,
-  ThumbsDown,
-  Pencil,
-  X,
-  Send,
-  Check,
-  AlertCircle,
-  Languages,
-  Mic,
-  Volume2,
-  MessageCircle,
-  Search,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { trackEvent } from "@/lib/analytics";
+import React, { useState } from 'react';
+import { useMutation } from 'convex/react';
+import { api } from '../../../convex/_generated/api';
+import { ThumbsUp, ThumbsDown, Pencil, Send, Check, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { FEEDBACK_REASONS } from '../../../convex/feedbackConstants';
+import { PromoteFeedbackDialog } from './PromoteFeedbackDialog';
 
-export type FeedbackContext = "chat" | "translate" | "voice" | "tts" | "search";
+export type FeedbackContext = 'chat' | 'translate' | 'voice' | 'tts' | 'search';
 
 interface FeedbackBarProps {
   contextType: FeedbackContext;
@@ -33,50 +21,14 @@ interface FeedbackBarProps {
   compact?: boolean;
 }
 
-const DOWN_REASONS: Record<FeedbackContext, { id: string; label: string }[]> = {
-  chat: [
-    { id: "incorrect", label: "Incorrect" },
-    { id: "not_natural", label: "Not natural" },
-    { id: "offensive", label: "Offensive" },
-    { id: "wrong_language", label: "Wrong language" },
-    { id: "missing_context", label: "Missing context" },
-    { id: "other", label: "Other" },
-  ],
-  translate: [
-    { id: "bad_translation", label: "Bad translation" },
-    { id: "not_natural", label: "Not natural" },
-    { id: "wrong_register", label: "Wrong formality" },
-    { id: "missing_meaning", label: "Lost meaning" },
-    { id: "wrong_dialect", label: "Wrong dialect" },
-    { id: "other", label: "Other" },
-  ],
-  voice: [
-    { id: "wrong_transcript", label: "Wrong transcript" },
-    { id: "wrong_language", label: "Wrong language" },
-    { id: "misheard", label: "Misheard words" },
-    { id: "other", label: "Other" },
-  ],
-  tts: [
-    { id: "bad_pronunciation", label: "Bad pronunciation" },
-    { id: "unnatural", label: "Unnatural voice" },
-    { id: "wrong_language", label: "Wrong language accent" },
-    { id: "other", label: "Other" },
-  ],
-  search: [
-    { id: "incorrect", label: "Incorrect answer" },
-    { id: "outdated", label: "Outdated info" },
-    { id: "hallucination", label: "Hallucination" },
-    { id: "irrelevant", label: "Irrelevant" },
-    { id: "other", label: "Other" },
-  ],
-};
+const DOWN_REASONS = FEEDBACK_REASONS as Record<FeedbackContext, { id: string; label: string }[]>;
 
 const CONTEXT_HINTS: Record<FeedbackContext, string> = {
-  chat: "Suggest a better response",
-  translate: "Suggest a better translation",
-  voice: "Correct the transcript",
-  tts: "Suggest better pronunciation",
-  search: "Suggest a better answer",
+  chat: 'Suggest a better response',
+  translate: 'Suggest a better translation',
+  voice: 'Correct the transcript',
+  tts: 'Suggest better pronunciation',
+  search: 'Suggest a better answer',
 };
 
 const FeedbackBar: React.FC<FeedbackBarProps> = ({
@@ -90,24 +42,41 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
 }) => {
   const submitFeedback = useMutation(api.feedback.submit);
 
-  const [vote, setVote] = useState<"up" | "down" | null>(null);
+  const [vote, setVote] = useState<'up' | 'down' | null>(null);
   const [showReasons, setShowReasons] = useState(false);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [showCorrection, setShowCorrection] = useState(false);
-  const [correction, setCorrection] = useState("");
+  const [correction, setCorrection] = useState('');
+  const [submittedCorrection, setSubmittedCorrection] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The id and public code of the report the user just filed. Both are needed
+  // to offer the correction for review and to let the user quote it.
+  const [feedbackId, setFeedbackId] = useState<string | null>(null);
+  const [feedbackCode, setFeedbackCode] = useState<string | null>(null);
+  const [showPromote, setShowPromote] = useState(false);
 
   const reasons = DOWN_REASONS[contextType];
 
-  const handleVote = async (type: "up" | "down") => {
+  // Record the id/code the server returned so the correction can be promoted
+  // and quoted afterwards.
+  const trackSubmission = (result: { id?: string; code?: string | null }) => {
+    if (result.id) setFeedbackId(result.id);
+    if (result.code) setFeedbackCode(result.code);
+  };
+
+  const handleVote = async (type: 'up' | 'down') => {
+    setSubmittedCorrection('');
+    setFeedbackId(null);
+    setFeedbackCode(null);
+    setShowPromote(false);
     // Toggle off if same vote
     if (vote === type) {
       setVote(null);
       setShowReasons(false);
       setSelectedReason(null);
       setShowCorrection(false);
-      setCorrection("");
+      setCorrection('');
       setSubmitted(false);
       return;
     }
@@ -115,24 +84,25 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
     setVote(type);
     setSelectedReason(null);
     setShowCorrection(false);
-    setCorrection("");
+    setCorrection('');
     setSubmitted(false);
 
-    if (type === "up") {
+    if (type === 'up') {
       // Submit thumbs up immediately
       try {
         setIsSubmitting(true);
-        await submitFeedback({
+        const result = await submitFeedback({
           messageId,
           conversationId,
-          type: "up",
+          type: 'up',
           contextType,
           language,
           originalText,
         });
+        trackSubmission(result);
         setSubmitted(true);
       } catch (err) {
-        console.error("Failed to submit feedback:", err);
+        console.error('Failed to submit feedback:', err);
       } finally {
         setIsSubmitting(false);
       }
@@ -147,51 +117,48 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
     // Submit thumbs down with reason
     try {
       setIsSubmitting(true);
-      await submitFeedback({
+      const result = await submitFeedback({
         messageId,
         conversationId,
-        type: "down",
+        type: 'down',
         reason: reasonId,
         contextType,
         language,
         originalText,
       });
-
-      // Track feedback given for analytics (no PII - no content sent)
-      trackEvent("feedback_given", {
-        location: "feedback_bar",
-        status: "success",
-      });
-
+      trackSubmission(result);
       setSubmitted(true);
       // Show correction prompt after a brief moment
       setTimeout(() => setShowCorrection(true), 300);
     } catch (err) {
-      console.error("Failed to submit feedback:", err);
+      console.error('Failed to submit feedback:', err);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleCorrectionSubmit = async () => {
-    if (!correction.trim()) return;
+    const correctionText = correction.trim();
+    if (!correctionText || isSubmitting) return;
     try {
       setIsSubmitting(true);
-      await submitFeedback({
+      const result = await submitFeedback({
         messageId,
         conversationId,
-        type: "down",
+        type: 'down',
         reason: selectedReason ?? undefined,
-        correction: correction.trim(),
+        correction: correctionText,
         contextType,
         language,
         originalText,
       });
+      trackSubmission(result);
+      setSubmittedCorrection(correctionText);
       setSubmitted(true);
       setShowCorrection(false);
-      setCorrection("");
+      setCorrection('');
     } catch (err) {
-      console.error("Failed to submit correction:", err);
+      console.error('Failed to submit correction:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -201,59 +168,59 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
     setShowReasons(false);
     setSelectedReason(null);
     setShowCorrection(false);
-    setCorrection("");
+    setCorrection('');
   };
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn('flex flex-col gap-2', className)}>
       {/* Main vote bar */}
-      <div className={cn("flex items-center", compact ? "gap-0.5" : "gap-1")}>
+      <div className={cn('flex items-center', compact ? 'gap-0.5' : 'gap-1')}>
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => handleVote("up")}
+          onClick={() => handleVote('up')}
           disabled={isSubmitting}
           className={cn(
-            compact ? "h-7 w-7" : "h-8 w-8",
-            "rounded-full transition-all",
-            vote === "up"
-              ? "text-green-500 bg-green-500/10"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            compact ? 'h-7 w-7' : 'h-8 w-8',
+            'rounded-full transition-all',
+            vote === 'up'
+              ? 'text-green-500 bg-green-500/10'
+              : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
           )}
           title="Helpful"
         >
-          {submitted && vote === "up" ? (
-            <Check className={cn(compact ? "w-3.5 h-3.5" : "w-4 h-4")} />
+          {submitted && vote === 'up' ? (
+            <Check className={cn(compact ? 'w-3.5 h-3.5' : 'w-4 h-4')} />
           ) : (
-            <ThumbsUp className={cn(compact ? "w-3.5 h-3.5" : "w-4 h-4")} />
+            <ThumbsUp className={cn(compact ? 'w-3.5 h-3.5' : 'w-4 h-4')} />
           )}
         </Button>
 
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => handleVote("down")}
+          onClick={() => handleVote('down')}
           disabled={isSubmitting}
           className={cn(
-            compact ? "h-7 w-7" : "h-8 w-8",
-            "rounded-full transition-all",
-            vote === "down"
-              ? "text-destructive bg-destructive/10"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            compact ? 'h-7 w-7' : 'h-8 w-8',
+            'rounded-full transition-all',
+            vote === 'down'
+              ? 'text-destructive bg-destructive/10'
+              : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
           )}
           title="Not quite right"
         >
-          {submitted && vote === "down" ? (
-            <Check className={cn(compact ? "w-3.5 h-3.5" : "w-4 h-4")} />
+          {submitted && vote === 'down' ? (
+            <Check className={cn(compact ? 'w-3.5 h-3.5' : 'w-4 h-4')} />
           ) : (
-            <ThumbsDown className={cn(compact ? "w-3.5 h-3.5" : "w-4 h-4")} />
+            <ThumbsDown className={cn(compact ? 'w-3.5 h-3.5' : 'w-4 h-4')} />
           )}
         </Button>
 
         {/* Thank you message after submission */}
         {submitted && vote && (
           <span className="text-[11px] text-muted-foreground ml-1 animate-in fade-in duration-300">
-            {vote === "up" ? "Glad it helped!" : "Thanks for the feedback"}
+            {vote === 'up' ? 'Glad it helped!' : 'Thanks for the feedback'}
           </span>
         )}
       </div>
@@ -261,9 +228,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
       {/* Reason selection (after thumbs down) */}
       {showReasons && !submitted && (
         <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-          <p className="text-[11px] font-medium text-muted-foreground mb-1.5">
-            What went wrong?
-          </p>
+          <p className="text-[11px] font-medium text-muted-foreground mb-1.5">What went wrong?</p>
           <div className="flex flex-wrap gap-1.5">
             {reasons.map((reason) => (
               <button
@@ -271,12 +236,12 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
                 onClick={() => handleReasonSelect(reason.id)}
                 disabled={isSubmitting}
                 className={cn(
-                  "px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all",
-                  "hover:bg-destructive/5 hover:border-destructive/30 hover:text-destructive",
-                  "active:scale-95 disabled:opacity-50",
+                  'px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all',
+                  'hover:bg-destructive/5 hover:border-destructive/30 hover:text-destructive',
+                  'active:scale-95 disabled:opacity-50',
                   selectedReason === reason.id
-                    ? "border-destructive bg-destructive/10 text-destructive"
-                    : "border-border/50 text-muted-foreground"
+                    ? 'border-destructive bg-destructive/10 text-destructive'
+                    : 'border-border/50 text-muted-foreground'
                 )}
               >
                 {reason.label}
@@ -307,17 +272,17 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
               value={correction}
               onChange={(e) => setCorrection(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   handleCorrectionSubmit();
                 }
               }}
               placeholder={
-                contextType === "translate"
-                  ? "e.g. Better translation would be..."
-                  : contextType === "voice"
-                    ? "e.g. The correct word is..."
-                    : "Your suggested improvement..."
+                contextType === 'translate'
+                  ? 'e.g. Better translation would be...'
+                  : contextType === 'voice'
+                    ? 'e.g. The correct word is...'
+                    : 'Your suggested improvement...'
               }
               className="flex-1 px-3 py-1.5 text-xs bg-background border border-border/50 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground/40"
               autoFocus
@@ -336,7 +301,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
       )}
 
       {/* Thank you after correction */}
-      {submitted && !showCorrection && selectedReason && !correction && (
+      {submitted && !showCorrection && selectedReason && !submittedCorrection && !correction && (
         <div className="animate-in fade-in duration-300">
           <button
             onClick={() => {
@@ -348,6 +313,34 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
             {CONTEXT_HINTS[contextType]} (optional)
           </button>
         </div>
+      )}
+
+      {/* The correction has been filed. Offer to send it for community review,
+          and give the user a quotable reference for it. */}
+      {submitted && submittedCorrection && feedbackId && (
+        <div className="animate-in fade-in duration-300 space-y-1.5">
+          <button
+            onClick={() => setShowPromote(true)}
+            className="flex items-center gap-1.5 text-[11px] font-medium text-primary hover:underline"
+          >
+            <Sparkles className="w-3 h-3" />
+            Send this correction for community review
+          </button>
+          {feedbackCode && (
+            <p className="text-[10px] text-muted-foreground/70">
+              Reference: <span className="font-mono">{feedbackCode}</span>
+            </p>
+          )}
+        </div>
+      )}
+
+      {showPromote && feedbackId && (
+        <PromoteFeedbackDialog
+          feedbackId={feedbackId}
+          correction={submittedCorrection}
+          language={language}
+          onClose={() => setShowPromote(false)}
+        />
       )}
     </div>
   );

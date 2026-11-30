@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Get user's contributions
 export const getUserContributions = query({
@@ -8,6 +9,7 @@ export const getUserContributions = query({
         userId: v.optional(v.id("users")),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         let targetId = args.userId;
         if (!targetId) {
             const user = await getCurrentUser(ctx);
@@ -31,6 +33,7 @@ export const getContribution = query({
         contributionId: v.id("contributions"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const contribution = await ctx.db.get(args.contributionId);
         if (!contribution) return null;
 
@@ -50,6 +53,7 @@ export const getContribution = query({
 export const getPending = query({
     args: {},
     handler: async (ctx) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user || (user.role !== 'admin' && user.role !== 'moderator')) {
             throw new Error("Unauthorized");

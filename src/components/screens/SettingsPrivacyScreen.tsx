@@ -1,165 +1,139 @@
-﻿"use client";
+'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Screen, NavigateFn } from '@/types';
-import { Switch } from "@/components/ui/switch";
-import { Eye, EyeOff, Database, Mic, Globe } from "lucide-react";
-import { useSettings } from "@/hooks/useSettings";
-import { useToast } from "@/hooks/useToast";
-import { useQuery, useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import SettingsRow from "@/components/settings/SettingsRow";
-import SettingsGroup from "@/components/settings/SettingsGroup";
+import React from 'react';
+import { Ban, Database, Eye, EyeOff, Mic, ScrollText, VolumeX } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import SettingsRow from '@/components/settings/SettingsRow';
+import SettingsSection from '@/components/settings/SettingsSection';
+import SettingsShell from '@/components/settings/SettingsShell';
+import { PrivacyPreferences } from '@/lib/accountSettings';
 
 interface Props {
-  navigate: NavigateFn;
+  privacy: PrivacyPreferences;
+  onChange: <K extends keyof PrivacyPreferences>(key: K, value: PrivacyPreferences[K]) => void;
+  onNavigate: (
+    path: '/dashboard/settings/blocked' | '/dashboard/settings/muted' | '/dashboard/settings/data'
+  ) => void;
+  mutedCount: number;
+  blockedCount: number;
 }
 
-const SettingsPrivacyScreen: React.FC<Props> = ({ navigate }) => {
-  const { toast } = useToast();
-  const { settings, saving, updateSetting } = useSettings({
-    onlineStatus: true,
-    readReceipts: true,
-  });
-
-  const profile = useQuery(api.users.queries.getProfile, {});
-  const updatePrivacyMutation = useMutation(api.users.mutations.updatePrivacy);
-  const [privateAccount, setPrivateAccountState] = useState(false);
-  const [voiceDataAllowed, setVoiceDataAllowed] = useState(true);
-  const [culturalDataAllowed, setCulturalDataAllowed] = useState(true);
-
-  useEffect(() => {
-    if (profile?.profileVisible !== undefined) {
-      setPrivateAccountState(profile.profileVisible === false);
-    }
-    if (profile?.voiceDataAllowed !== undefined) setVoiceDataAllowed(!!profile.voiceDataAllowed);
-    if (profile?.culturalDataAllowed !== undefined) setCulturalDataAllowed(!!profile.culturalDataAllowed);
-  }, [profile?.profileVisible, profile?.voiceDataAllowed, profile?.culturalDataAllowed]);
-
-  const setPrivateAccount = async (val: boolean) => {
-    setPrivateAccountState(val);
-    try {
-      await updatePrivacyMutation({ profileVisible: !val });
-      toast(val ? "Private account enabled" : "Private account disabled", "success");
-    } catch {
-      setPrivateAccountState(!val);
-      toast("Couldn't update privacy", "error");
-    }
-  };
-  const setVoice = async (val: boolean) => {
-    const prev = voiceDataAllowed;
-    setVoiceDataAllowed(val);
-    try {
-      await updatePrivacyMutation({ voiceDataAllowed: val });
-      toast("Voice data setting updated", "success");
-    } catch {
-      setVoiceDataAllowed(prev);
-      toast("Couldn't update privacy", "error");
-    }
-  };
-  const setCultural = async (val: boolean) => {
-    const prev = culturalDataAllowed;
-    setCulturalDataAllowed(val);
-    try {
-      await updatePrivacyMutation({ culturalDataAllowed: val });
-      toast("Cultural data setting updated", "success");
-    } catch {
-      setCulturalDataAllowed(prev);
-      toast("Couldn't update privacy", "error");
-    }
-  };
-  const setOnlineStatus = async (val: boolean) => { await updateSetting("onlineStatus", val); toast("Online status updated", "success"); };
-  const setReadReceipts = async (val: boolean) => { await updateSetting("readReceipts", val); toast("Read receipts updated", "success"); };
-
+/**
+ * Privacy and safety settings.
+ *
+ * The four consent flags here are the same flags the profile screen writes,
+ * so the two screens now share one source of truth on the account rather
+ * than drifting apart. Muted words, blocked accounts and data settings are
+ * device-scoped and live in the settings store.
+ */
+const SettingsPrivacyScreen: React.FC<Props> = ({
+  privacy,
+  onChange,
+  onNavigate,
+  mutedCount,
+  blockedCount,
+}) => {
   return (
-    <div className="space-y-6">
-      <SettingsGroup
-        title="Account privacy"
-        description="Control who can see your profile and contributions."
-      >
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Eye className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Private account</p>
-              <p className="text-xs text-muted-foreground font-medium">Only approved followers can see your posts</p>
-            </div>
-          </div>
-          <Switch checked={privateAccount} onCheckedChange={setPrivateAccount} className="data-[state=checked]:bg-primary shrink-0" aria-label="Private account" />
-        </div>
-      </SettingsGroup>
+    <SettingsShell title="Privacy & Safety" activeSection="privacy">
+      <div className="space-y-8">
+        <SettingsSection title="Visibility" description="Who can see your profile">
+          <SettingsRow
+            id="privacy.profileVisible"
+            title="Public profile"
+            description="Let other people find and view your profile"
+            icon={<Eye className="w-5 h-5" />}
+            control={
+              <Switch
+                checked={privacy.profileVisible}
+                onCheckedChange={(checked) => onChange('profileVisible', checked)}
+                aria-label="Public profile"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+          <SettingsRow
+            id="privacy.showChanga"
+            title="Show Changa activity"
+            description="Show your contributions on your public profile"
+            icon={<EyeOff className="w-5 h-5" />}
+            control={
+              <Switch
+                checked={privacy.showChanga}
+                onCheckedChange={(checked) => onChange('showChanga', checked)}
+                aria-label="Show Changa activity"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+        </SettingsSection>
 
-      <SettingsGroup title="Activity status">
-        <div className="flex items-center justify-between px-4 min-h-14 border-b border-border/60">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Show online status</p>
-              <p className="text-xs text-muted-foreground font-medium">Let others see when you&apos;re active</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {saving && <span className="text-[10px] text-muted-foreground">Saving…</span>}
-            <Switch checked={settings.onlineStatus ?? true} onCheckedChange={setOnlineStatus} className="data-[state=checked]:bg-primary" aria-label="Show online status" />
-          </div>
-        </div>
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <EyeOff className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Read receipts</p>
-              <p className="text-xs text-muted-foreground font-medium">Show when you&apos;ve read messages</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {saving && <span className="text-[10px] text-muted-foreground">Saving…</span>}
-            <Switch checked={settings.readReceipts ?? true} onCheckedChange={setReadReceipts} className="data-[state=checked]:bg-primary" aria-label="Read receipts" />
-          </div>
-        </div>
-      </SettingsGroup>
+        <SettingsSection
+          title="Data consent"
+          description="Control how your contributions may be used"
+        >
+          <SettingsRow
+            id="privacy.voiceDataAllowed"
+            title="Voice data"
+            description="Allow your voice recordings to be used for model training"
+            icon={<Mic className="w-5 h-5" />}
+            control={
+              <Switch
+                checked={privacy.voiceDataAllowed}
+                onCheckedChange={(checked) => onChange('voiceDataAllowed', checked)}
+                aria-label="Voice data consent"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+          <SettingsRow
+            id="privacy.culturalDataAllowed"
+            title="Cultural data"
+            description="Allow your cultural contributions to improve the models"
+            icon={<ScrollText className="w-5 h-5" />}
+            control={
+              <Switch
+                checked={privacy.culturalDataAllowed}
+                onCheckedChange={(checked) => onChange('culturalDataAllowed', checked)}
+                aria-label="Cultural data consent"
+                className="data-[state=checked]:bg-primary"
+              />
+            }
+          />
+        </SettingsSection>
 
-      <SettingsGroup title="Data you share" description="Samiati only uses your data to improve your experience.">
-        <div className="flex items-center justify-between px-4 min-h-14 border-b border-border/60">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 flex items-center justify-center shrink-0">
-              <Mic className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Voice data</p>
-              <p className="text-xs text-muted-foreground font-medium">Allow voice recordings to help train Samiati</p>
-            </div>
-          </div>
-          <Switch checked={voiceDataAllowed} onCheckedChange={setVoice} className="data-[state=checked]:bg-primary shrink-0" aria-label="Allow voice data" />
-        </div>
-        <div className="flex items-center justify-between px-4 min-h-14">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center shrink-0">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-foreground">Cultural context</p>
-              <p className="text-xs text-muted-foreground font-medium">Allow cultural notes to inform recommendations</p>
-            </div>
-          </div>
-          <Switch checked={culturalDataAllowed} onCheckedChange={setCultural} className="data-[state=checked]:bg-primary shrink-0" aria-label="Allow cultural data" />
-        </div>
-      </SettingsGroup>
-
-      <SettingsGroup title="Safety">
-        <SettingsRow
-          icon={<Database className="w-4 h-4" />}
-          label="Data settings"
-          onClick={() => navigate(Screen.SETTINGS_DATA)}
-          requiresPrivacy
-        />
-      </SettingsGroup>
-    </div>
+        <SettingsSection title="Safety">
+          <SettingsRow
+            id="moderation.blockedUsers"
+            title="Blocked accounts"
+            description={
+              blockedCount > 0
+                ? `${blockedCount} account${blockedCount === 1 ? '' : 's'} blocked`
+                : 'People who can no longer see or contact you'
+            }
+            icon={<Ban className="w-5 h-5" />}
+            onClick={() => onNavigate('/dashboard/settings/blocked')}
+          />
+          <SettingsRow
+            id="moderation.mutedWords"
+            title="Muted words"
+            description={
+              mutedCount > 0
+                ? `${mutedCount} word${mutedCount === 1 ? '' : 's'} muted`
+                : 'Hide posts that contain words you mute'
+            }
+            icon={<VolumeX className="w-5 h-5" />}
+            onClick={() => onNavigate('/dashboard/settings/muted')}
+          />
+          <SettingsRow
+            id="section.data"
+            title="Data settings"
+            description="Data saver, media quality and exports"
+            icon={<Database className="w-5 h-5" />}
+            onClick={() => onNavigate('/dashboard/settings/data')}
+          />
+        </SettingsSection>
+      </div>
+    </SettingsShell>
   );
 };
 

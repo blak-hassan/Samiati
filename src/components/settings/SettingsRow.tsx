@@ -1,71 +1,125 @@
-"use client";
+'use client';
 
-import React from "react";
-import { ChevronRight, Lock } from "lucide-react";
-import { cn } from "@/lib/utils";
+import React from 'react';
+import { RotateCcw } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-interface SettingsRowProps {
-  icon: React.ReactNode;
-  iconClassName?: string;
-  label: string;
+export interface SettingsRowProps {
+  /** Stable id, matching the settings catalogue. Used for search focus. */
+  id?: string;
+  title: string;
   description?: string;
-  trailing?: React.ReactNode;
+  /** The interactive control — a Switch, Select, Input or a link button. */
+  control?: React.ReactNode;
+  /** Icon shown in the leading tile. */
+  icon?: React.ReactNode;
+  /** Tints the icon tile. Defaults to the accent colour. */
+  tone?: 'default' | 'danger';
+  /** Rendered when the value differs from its default. */
+  onReset?: () => void;
+  /** Show the "reset to default" affordance. */
+  changed?: boolean;
+  /** Renders the row as a link that navigates. */
   onClick?: () => void;
-  href?: string;
-  destructive?: boolean;
-  requiresPrivacy?: boolean;
-  as?: "button" | "a";
   className?: string;
 }
 
-const SettingsRow = React.forwardRef<HTMLButtonElement | HTMLAnchorElement, SettingsRowProps>(
-  function SettingsRow(
-    { icon, iconClassName, label, description, trailing, onClick, href, destructive, requiresPrivacy, className },
-    ref,
-  ) {
-    const content = (
-      <>
+/**
+ * A single settings row: icon, label, description and a control.
+ *
+ * T3Chat uses the same primitive (`SettingsRow` in `settingsLayout.tsx`) for
+ * every setting, which is what makes the per-setting "reset to default"
+ * button and the consistent spacing possible. Samiati previously hand-rolled
+ * this markup in every screen, so the reset affordance had nowhere to live.
+ */
+const SettingsRow: React.FC<SettingsRowProps> = ({
+  id,
+  title,
+  description,
+  control,
+  icon,
+  tone = 'default',
+  onReset,
+  changed = false,
+  onClick,
+  className,
+}) => {
+  const isInteractive = typeof onClick === 'function';
+
+  const content = (
+    <>
+      {icon ? (
         <div
           className={cn(
-            "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110",
-            destructive
-              ? "bg-destructive/10 text-destructive"
-              : iconClassName ?? "bg-primary/10 text-primary",
+            'w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-colors duration-200',
+            tone === 'danger' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
           )}
         >
           {icon}
         </div>
-        <div className="flex-1 min-w-0 text-left">
-          <div className="flex items-center gap-1.5">
-            <p className={cn("text-sm font-bold tracking-tight", destructive ? "text-destructive" : "text-foreground")}>{label}</p>
-            {requiresPrivacy && <Lock className="w-3 h-3 text-muted-foreground shrink-0" aria-label="Affects privacy" />}
-          </div>
-          {description && <p className="text-xs text-muted-foreground font-medium mt-0.5">{description}</p>}
-        </div>
-        {trailing ?? (onClick || href ? (
-          <ChevronRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-foreground transition-colors shrink-0" />
-        ) : null)}
-      </>
-    );
+      ) : null}
 
-    const baseClass = cn(
-      "group w-full flex items-center gap-3 px-4 min-h-14 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:bg-muted/30",
-      className,
-    );
+      <div className="flex-1 min-w-[min(100%,10rem)] text-left">
+        <p
+          className={cn(
+            'text-sm font-bold tracking-tight',
+            tone === 'danger' ? 'text-destructive' : 'text-foreground'
+          )}
+        >
+          {title}
+        </p>
+        {description ? (
+          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{description}</p>
+        ) : null}
+      </div>
 
-    if (href) {
-      return (
-        <a ref={ref as React.Ref<HTMLAnchorElement>} href={href} className={baseClass}>
-          {content}
-        </a>
-      );
-    }
+      {control ? (
+        <div className="min-w-0 max-w-full shrink-0 flex items-center gap-2">{control}</div>
+      ) : null}
+
+      {changed && onReset ? (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onReset();
+          }}
+          aria-label={`Reset ${title} to default`}
+          title={`Reset ${title} to default`}
+          className="shrink-0 w-11 h-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+        >
+          <RotateCcw className="w-4 h-4" />
+        </button>
+      ) : null}
+    </>
+  );
+
+  if (isInteractive) {
     return (
-      <button ref={ref as React.Ref<HTMLButtonElement>} type="button" onClick={onClick} className={baseClass}>
+      <button
+        type="button"
+        id={id}
+        onClick={onClick}
+        data-slot="settings-row"
+        className={cn(
+          'w-full flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 hover:bg-muted/30 transition-colors duration-200 group text-left',
+          className
+        )}
+      >
         {content}
       </button>
     );
-  },
-);
+  }
+
+  return (
+    <div
+      id={id}
+      data-slot="settings-row"
+      className={cn('w-full flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 group', className)}
+    >
+      {content}
+    </div>
+  );
+};
 
 export default SettingsRow;

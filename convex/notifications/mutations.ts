@@ -1,6 +1,7 @@
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser, isAdmin } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Create a notification (admin only — notifications should be created server-side)
 export const create = mutation({
@@ -13,6 +14,7 @@ export const create = mutation({
         metadata: v.optional(v.any()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const caller = await getCurrentUser(ctx);
         if (!caller || !isAdmin(caller)) {
             throw new Error("Unauthorized: Only admins can create notifications directly");

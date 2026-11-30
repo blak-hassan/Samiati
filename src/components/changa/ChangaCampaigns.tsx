@@ -1,330 +1,324 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useChangaQuery as useQuery, useChangaMutation as useMutation } from "@/hooks/useChangaData";
-import { api } from "../../../convex/_generated/api";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Screen } from "@/types";
+import { Suspense, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useMutation, useQuery } from 'convex/react';
+import { Plus } from 'lucide-react';
+import { api } from '../../../convex/_generated/api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { changaTaskLabel } from '@/lib/changa';
+import { Screen } from '@/types';
+import { ChangaCampaignCard } from './ChangaCampaignCard';
 import {
-    ArrowLeft,
-    ArrowRight,
-    Clock,
-    Flame,
-    Languages,
-    Plus,
-    Target,
-    Trophy,
-    Users,
-    Zap,
-} from "lucide-react";
-import type { Id } from "../../../convex/_generated/dataModel";
-
-const TASK_TYPE_LABELS: Record<string, string> = {
-    lexicon_entry: "Words",
-    phrase_translation: "Phrases",
-    sentence_translation: "Sentences",
-    audio_reading: "Audio",
-    transcription: "Transcription",
-    cultural_context: "Culture",
-};
+  ChangaPilotHeader,
+  ChangaPilotShell,
+  ChangaPilotView,
+  changaLanguageName,
+  type ChangaPilotSession,
+  type PilotLanguage,
+  type PilotTaskType,
+} from './ChangaPilotView';
 
 interface ChangaCampaignsProps {
-    navigate: (screen: Screen, params?: Record<string, unknown>) => void;
-    goBack: () => void;
+  navigate: (screen: Screen, params?: Record<string, unknown>) => void;
+  goBack: () => void;
 }
 
-export default function ChangaCampaigns({ navigate, goBack }: ChangaCampaignsProps) {
-    const [showPropose, setShowPropose] = useState(false);
-    const [proposalTitle, setProposalTitle] = useState("");
-    const [proposalDescription, setProposalDescription] = useState("");
-    const [proposalGoal, setProposalGoal] = useState("100");
+const CAMPAIGN_WINDOW = 20;
 
-    const campaigns = useQuery(api.changa.campaigns.listActiveCampaigns, { limit: 20 });
-    const userStats = useQuery(api.changa.stats.getUserContributionStats, {});
-    const submitProposal = useMutation(api.changa.campaigns.submitCampaignProposal);
+export default function ChangaCampaigns({ navigate }: ChangaCampaignsProps) {
+  return (
+    <ChangaPilotView title="Campaigns">
+      {(session) => (
+        <Suspense
+          fallback={
+            <p role="status" className="p-8">
+              Loading campaigns…
+            </p>
+          }
+        >
+          <CampaignList {...session} navigate={navigate} />
+        </Suspense>
+      )}
+    </ChangaPilotView>
+  );
+}
 
-    const activeCampaigns = (campaigns || []).filter((c) => c.status === "active");
-    const totalContributions = activeCampaigns.reduce((sum, c) => sum + (c.currentCount || 0), 0);
-    const totalGoals = activeCampaigns.reduce((sum, c) => sum + (c.goalCount || 0), 0);
+function CampaignList({
+  accountId,
+  access,
+  navigate,
+}: ChangaPilotSession & Pick<ChangaCampaignsProps, 'navigate'>) {
+  const requestedLanguage = useSearchParams().get('language');
+  const [selection, setSelection] = useState<PilotLanguage | ''>();
+  const language =
+    selection === ''
+      ? undefined
+      : access.languages.find((item) => item === (selection ?? requestedLanguage));
+  const [showProposal, setShowProposal] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const campaigns = useQuery(api.changa.campaigns.listActiveCampaigns, {
+    expectedClerkId: accountId,
+    languageCode: language,
+    limit: CAMPAIGN_WINDOW,
+  });
 
-    const handlePropose = async () => {
-        if (!proposalTitle.trim() || !proposalDescription.trim()) return;
-        try {
-            await submitProposal({
-                title: proposalTitle.trim(),
-                description: proposalDescription.trim(),
-                languageCode: "sheng",
-                taskTypes: ["sentence_translation", "audio_reading"],
-                goalCount: parseInt(proposalGoal) || 100,
-            });
-            setShowPropose(false);
-            setProposalTitle("");
-            setProposalDescription("");
-            setProposalGoal("100");
-        } catch {
-            // Submission failed
+  return (
+    <ChangaPilotShell>
+      <ChangaPilotHeader
+        title="Campaigns"
+        description="Work with other speakers on a shared language goal."
+        backHref="/dashboard/changa"
+        actions={
+          access.canWrite &&
+          !showProposal && (
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => {
+                setSubmitted(false);
+                setShowProposal(true);
+              }}
+            >
+              <Plus aria-hidden="true" /> Propose a campaign
+            </Button>
+          )
         }
-    };
+      />
 
-    const startTask = (taskId: string) => {
-        navigate(Screen.ADD_CONTRIBUTION, { taskId });
-    };
+      {showProposal && access.canWrite && (
+        <CampaignProposal
+          accountId={accountId}
+          access={access}
+          initialLanguage={language}
+          onCancel={() => setShowProposal(false)}
+          onSent={() => {
+            setSubmitted(true);
+            setShowProposal(false);
+          }}
+        />
+      )}
+      {submitted && (
+        <p role="status" className="rounded-xl border p-4 text-sm">
+          Proposal submitted for review.
+        </p>
+      )}
 
-    return (
-        <main className="min-h-screen bg-amber-50 px-4 py-6 dark:bg-stone-950 sm:py-10">
-            <div className="mx-auto max-w-xl space-y-5">
-                {/* Header */}
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={goBack}
-                        className="rounded-full p-2 hover:bg-muted transition-colors"
-                    >
-                        <ArrowLeft className="size-5" />
-                    </button>
-                    <div className="flex-1">
-                        <h1 className="text-2xl font-bold tracking-tight">Campaigns</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Join a campaign to help collect Sheng data.
-                        </p>
-                    </div>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowPropose(!showPropose)}
-                        className="gap-1.5"
-                    >
-                        <Plus className="size-4" />
-                        Propose
-                    </Button>
-                </div>
-
-                {/* Overall progress */}
-                {activeCampaigns.length > 0 && (
-                    <Card className="grid grid-cols-3 divide-x divide-border p-4 text-center">
-                        <div>
-                            <p className="text-2xl font-bold text-amber-700 dark:text-amber-300">
-                                {activeCampaigns.length}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Active campaigns</p>
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-violet-700 dark:text-violet-300">
-                                {totalContributions}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Total contributions</p>
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-                                {totalGoals > 0 ? Math.round((totalContributions / totalGoals) * 100) : 0}%
-                            </p>
-                            <p className="text-xs text-muted-foreground">Overall progress</p>
-                        </div>
-                    </Card>
-                )}
-
-                {/* Your impact */}
-                {userStats && userStats.contributionCount > 0 && (
-                    <Card className="flex items-center gap-4 p-4">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                            <Zap className="size-5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold">Your campaign contributions</p>
-                            <p className="text-xs text-muted-foreground">
-                                {userStats.contributionCount} total contributions across all campaigns
-                            </p>
-                        </div>
-                        {userStats.trustScore > 0 && (
-                            <div className="text-right">
-                                <p className="text-lg font-bold text-amber-700 dark:text-amber-300">
-                                    {userStats.trustScore}
-                                </p>
-                                <p className="text-[10px] text-muted-foreground">Trust</p>
-                            </div>
-                        )}
-                    </Card>
-                )}
-
-                {/* Propose form */}
-                {showPropose && (
-                    <Card className="space-y-4 p-5 border-amber-300/60 dark:border-amber-800/60">
-                        <h3 className="text-sm font-semibold">Propose a campaign</h3>
-                        <input
-                            type="text"
-                            placeholder="Campaign title"
-                            value={proposalTitle}
-                            onChange={(e) => setProposalTitle(e.target.value)}
-                            className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                        />
-                        <textarea
-                            placeholder="Describe what this campaign collects and why it matters..."
-                            value={proposalDescription}
-                            onChange={(e) => setProposalDescription(e.target.value)}
-                            rows={3}
-                            className="w-full rounded-lg border bg-background px-3 py-2 text-sm resize-none"
-                        />
-                        <div className="flex items-center gap-2">
-                            <label className="text-sm text-muted-foreground">Goal:</label>
-                            <input
-                                type="number"
-                                value={proposalGoal}
-                                onChange={(e) => setProposalGoal(e.target.value)}
-                                className="w-24 rounded-lg border bg-background px-3 py-2 text-sm"
-                                min="10"
-                            />
-                            <span className="text-sm text-muted-foreground">contributions</span>
-                        </div>
-                        <div className="flex gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setShowPropose(false)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                size="sm"
-                                onClick={handlePropose}
-                                disabled={!proposalTitle.trim() || !proposalDescription.trim()}
-                            >
-                                Submit proposal
-                            </Button>
-                        </div>
-                    </Card>
-                )}
-
-                {/* Campaign list */}
-                {campaigns === undefined ? (
-                    <Card className="space-y-3 p-6 text-center">
-                        <div className="mx-auto size-8 animate-pulse rounded-full bg-muted" />
-                        <p className="text-sm text-muted-foreground">Loading campaigns...</p>
-                    </Card>
-                ) : activeCampaigns.length === 0 ? (
-                    <Card className="space-y-3 p-6 text-center">
-                        <Target className="mx-auto size-8 text-muted-foreground" />
-                        <h2 className="text-lg font-semibold">No active campaigns</h2>
-                        <p className="text-sm text-muted-foreground">
-                            Be the first to propose a campaign for collecting Sheng data.
-                        </p>
-                    </Card>
-                ) : (
-                    <section className="space-y-3">
-                        <h3 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
-                            <Trophy className="size-3.5" />
-                            Active campaigns
-                        </h3>
-                        <div className="space-y-3">
-                            {activeCampaigns.map((campaign) => {
-                                const progress =
-                                    campaign.goalCount > 0
-                                        ? Math.min(
-                                              100,
-                                              Math.round(
-                                                  (campaign.currentCount / campaign.goalCount) * 100,
-                                              ),
-                                          )
-                                        : 0;
-                                const isComplete = progress >= 100;
-                                return (
-                                    <Card key={campaign._id} className="p-4 space-y-3">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <p className="text-sm font-semibold truncate">
-                                                        {campaign.title}
-                                                    </p>
-                                                    {isComplete && (
-                                                        <span className="shrink-0 text-xs font-bold text-emerald-600">
-                                                            Complete!
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                                                    {campaign.description}
-                                                </p>
-                                            </div>
-                                            <span className="shrink-0 text-xs font-bold text-amber-700 dark:text-amber-300">
-                                                {progress}%
-                                            </span>
-                                        </div>
-
-                                        {/* Metadata pills */}
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {campaign.languageCode && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                                                    <Languages className="size-2.5" />
-                                                    {campaign.languageCode}
-                                                </span>
-                                            )}
-                                            {campaign.taskTypes.map((tt) => (
-                                                <span
-                                                    key={tt}
-                                                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground"
-                                                >
-                                                    {TASK_TYPE_LABELS[tt] || tt}
-                                                </span>
-                                            ))}
-                                            {campaign.endAt && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                                                    <Clock className="size-2.5" />
-                                                    Ends{" "}
-                                                    {new Date(campaign.endAt).toLocaleDateString()}
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {/* Progress bar */}
-                                        <div>
-                                            <div className="w-full bg-muted rounded-full h-1.5">
-                                                <div
-                                                    className={`h-1.5 rounded-full transition-all ${
-                                                        isComplete
-                                                            ? "bg-emerald-500"
-                                                            : "bg-amber-500"
-                                                    }`}
-                                                    style={{ width: `${progress}%` }}
-                                                />
-                                            </div>
-                                            <p className="text-[10px] text-muted-foreground mt-1">
-                                                {campaign.currentCount} / {campaign.goalCount}{" "}
-                                                contributions
-                                            </p>
-                                        </div>
-
-                                        {/* Actions */}
-                                        {!isComplete && (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="w-full gap-1.5"
-                                                onClick={() => {
-                                                    // Navigate to CHANGA with a filter hint
-                                                    navigate(Screen.CHANGA);
-                                                }}
-                                            >
-                                                <Flame className="size-3.5" />
-                                                Contribute to this campaign
-                                                <ArrowRight className="size-3.5" />
-                                            </Button>
-                                        )}
-                                    </Card>
-                                );
-                            })}
-                        </div>
-                    </section>
-                )}
-
-                {/* Leaderboard hint */}
-                {activeCampaigns.length > 0 && (
-                    <Card className="space-y-3 p-4 text-center border-dashed">
-                        <Users className="mx-auto size-6 text-muted-foreground" />
-                        <p className="text-sm text-muted-foreground">
-                            Top contributors get higher trust scores and early access to new features.
-                        </p>
-                    </Card>
-                )}
+      <section aria-labelledby="changa-campaign-results" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 id="changa-campaign-results" className="font-display text-xl font-semibold">
+            Active campaigns
+          </h2>
+          <label className="grid gap-1 text-sm font-medium">
+            Campaign language
+            <select
+              value={language ?? ''}
+              onChange={(event) =>
+                setSelection(access.languages.find((item) => item === event.target.value) ?? '')
+              }
+              className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
+            >
+              <option value="">All pilot languages</option>
+              {access.languages.map((item) => (
+                <option key={item} value={item}>
+                  {changaLanguageName(item)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {campaigns === undefined ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Finding campaigns…
+          </p>
+        ) : campaigns.length === 0 ? (
+          <Card className="p-5 text-sm">There are no active campaigns for this selection.</Card>
+        ) : (
+          <>
+            {campaigns.length === CAMPAIGN_WINDOW && (
+              <p className="text-sm text-muted-foreground">
+                Showing the {CAMPAIGN_WINDOW} most recent campaigns. Choose a language to narrow the
+                list.
+              </p>
+            )}
+            <div className="grid gap-3 md:grid-cols-2">
+              {campaigns.map((campaign) => (
+                <ChangaCampaignCard
+                  key={campaign._id}
+                  accountId={accountId}
+                  campaign={campaign}
+                  canWrite={access.canWrite}
+                  onOpen={() =>
+                    navigate(Screen.CHANGA, {
+                      campaignId: campaign._id,
+                      language: campaign.languageCode,
+                    })
+                  }
+                />
+              ))}
             </div>
-        </main>
-    );
+          </>
+        )}
+      </section>
+    </ChangaPilotShell>
+  );
+}
+
+function CampaignProposal({
+  accountId,
+  access,
+  initialLanguage,
+  onSent,
+  onCancel,
+}: ChangaPilotSession & {
+  initialLanguage?: PilotLanguage;
+  onSent: () => void;
+  onCancel: () => void;
+}) {
+  const submitProposal = useMutation(api.changa.campaigns.submitCampaignProposal);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [goal, setGoal] = useState('100');
+  const [languageChoice, setLanguageChoice] = useState<PilotLanguage>();
+  const [selectedTypes, setSelectedTypes] = useState<PilotTaskType[]>([]);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const submissionLock = useRef(false);
+  const language =
+    access.languages.find((item) => item === (languageChoice ?? initialLanguage)) ??
+    access.languages[0];
+  const taskTypes = access.taskTypes.filter((type) => selectedTypes.includes(type));
+  const goalCount = Number(goal);
+  const valid =
+    Boolean(language && title.trim() && description.trim() && taskTypes.length) &&
+    Number.isSafeInteger(goalCount) &&
+    goalCount >= 1 &&
+    goalCount <= 1000;
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!valid || !access.canWrite || submissionLock.current) return;
+    submissionLock.current = true;
+    setPending(true);
+    setError(undefined);
+    try {
+      await submitProposal({
+        expectedClerkId: accountId,
+        title: title.trim(),
+        description: description.trim(),
+        languageCode: language,
+        taskTypes,
+        goalCount,
+      });
+      onSent();
+    } catch {
+      setError('We couldn’t confirm your proposal. Please try again.');
+    } finally {
+      submissionLock.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card className="gap-4 rounded-2xl p-5 shadow-none">
+      <h2 className="font-display text-lg font-semibold">Propose a campaign</h2>
+      <form onSubmit={send} className="space-y-4">
+        <fieldset disabled={pending} className="space-y-4">
+          <label className="grid gap-1 text-sm font-medium">
+            Campaign title
+            <Input
+              value={title}
+              required
+              maxLength={200}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-medium">
+            Description
+            <Textarea
+              value={description}
+              required
+              maxLength={2000}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+            />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-medium">
+              Proposal language
+              <select
+                value={language ?? ''}
+                className="min-h-11 rounded-xl border border-input bg-background px-3"
+                onChange={(event) =>
+                  setLanguageChoice(access.languages.find((item) => item === event.target.value))
+                }
+              >
+                {access.languages.map((item) => (
+                  <option key={item} value={item}>
+                    {changaLanguageName(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Collection goal
+              <Input
+                type="number"
+                value={goal}
+                required
+                min={1}
+                max={1000}
+                step={1}
+                onChange={(event) => setGoal(event.target.value)}
+              />
+            </label>
+          </div>
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-sm font-medium">Task types</legend>
+            {access.taskTypes.map((type) => (
+              <label
+                key={type}
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm hover:bg-muted/40"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedTypes.includes(type)}
+                  className="size-4 accent-primary"
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setSelectedTypes((items) =>
+                      checked ? [...items, type] : items.filter((item) => item !== type)
+                    );
+                  }}
+                />
+                {changaTaskLabel(type)}
+              </label>
+            ))}
+          </fieldset>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={pending || !valid} className="min-h-11">
+            {pending ? 'Sending proposal…' : 'Submit proposal'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            className="min-h-11"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
 }

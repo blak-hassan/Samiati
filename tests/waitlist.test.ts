@@ -1,168 +1,115 @@
-// tests/waitlist.test.ts
-// Unit tests for the waitlist subscribe mutation logic.
-//
-// The handler is exercised through a mock MutationCtx so we can assert the
-// three security invariants without a live Convex backend:
-//   1. Duplicate emails are rejected (idempotent ok=true, alreadySubscribed).
-//   2. Rate-limit exhaustion throws.
-//   3. A valid first submission inserts a row and returns ok=true.
-//
-// The real-time counter behaviour is covered by e2e/journey.spec.ts.
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { joinWaitlist, getWaitlistCount } from "../convex/waitlist/utils";
 
-import { describe, it, expect } from 'vitest';
-import { subscribeHandler } from '../convex/waitlist/mutations';
-import type { MutationCtx } from '../convex/_generated/server';
+type Row = { _id: string; [key: string]: unknown };
 
-// Minimal mock of MutationCtx["db"] scoped per table. It supports the
-// `.query(table).withIndex(name, builderCb)` + `.first()` surface used by
-// `subscribeHandler` and `checkRateLimit`, plus `insert`, `patch`, and
-// `delete`.
-function makeDb(
-  seed: Array<{ table: string; doc: Record<string, unknown> }> = [],
-) {
-  // docs[table] = Map<id, doc>
-  const tables = new Map<string, Map<string, Record<string, unknown>>>();
-  let seq = 0;
+const originalEnv = { ...process.env };
 
-  function tableMap(name: string) {
-    let m = tables.get(name);
-    if (!m) {
-      m = new Map();
-      tables.set(name, m);
-    }
-    return m;
-  }
+beforeEach(() => {
+  process.env.SAMIATI_ENABLE_WAITLIST = 'true';
+  process.env.SAMIATI_WAITLIST_DAILY_JOIN_LIMIT = '100';
+});
 
-  for (const { table, doc } of seed) {
-    const id = `doc_${seq++}`;
-    tableMap(table).set(id, { ...doc, _id: id });
-  }
+afterEach(() => {
+  process.env = originalEnv;
+});
 
-  function runQuery(
-    table: string,
-    builderCb: (b: { eq: (f: string, v: unknown) => void }) => void,
-  ) {
-    const conditions: Array<{ field: string; value: unknown }> = [];
-    const fakeBuilder = {
-      eq: (field: string, value: unknown) => {
-        conditions.push({ field, value });
-        return fakeBuilder;
-      },
+function createMockCtx(identity: { subject: string } | null = null) {
+    const tables: Record<string, Row[]> = {
+        waitlist: [],
+        waitlistStats: [],
+        rateLimits: [],
+        users: identity ? [{ _id: 'user-1', clerkId: identity.subject, name: 'Test User', isGuest: false }] : [],
     };
-    builderCb(fakeBuilder);
+    let nextId = 1;
 
-    const matches = [...tableMap(table).values()].filter((d) =>
-      conditions.every((c) => d[c.field] === c.value),
-    );
+    const db = {
+        query(table: string) {
+            const rows = tables[table];
+            if (!rows) throw new Error(`Unexpected table ${table}`);
+            return {
+                withIndex(_name: string, predicate?: (q: unknown) => unknown) {
+                    const filters: { field: string; value: unknown }[] = [];
+                    predicate?.({
+                        eq: (field: string, value: unknown) => {
+                            filters.push({ field, value });
+                        },
+                    });
+                    const matches = () =>
+                        rows.filter((row) =>
+                            filters.every((filter) => row[filter.field] === filter.value),
+                        );
+                    return {
+                        first: async () => matches()[0] ?? null,
+                        unique: async () => {
+                            const found = matches();
+                            if (found.length > 1) throw new Error("Duplicate unique row");
+                            return found[0] ?? null;
+                        },
+                    };
+                },
+            };
+        },
+        async insert(table: string, doc: Record<string, unknown>) {
+            if (!tables[table]) throw new Error(`Unexpected table ${table}`);
+            const row: Row = { _id: `id${nextId++}`, ...doc };
+            tables[table].push(row);
+            return row._id;
+        },
+        async patch(id: string, patch: Record<string, unknown>) {
+            for (const rows of Object.values(tables)) {
+                const row = rows.find((r) => r._id === id);
+                if (row) Object.assign(row, patch);
+            }
+        },
+    };
 
     return {
-      first() {
-        return matches[0] ?? null;
-      },
-      collect() {
-        return matches;
-      },
-    };
-  }
-
-  return {
-    query(table: string) {
-      return {
-        withIndex(
-          _name: string,
-          builderCb: (b: { eq: (f: string, v: unknown) => void }) => void,
-        ) {
-          return runQuery(table, builderCb);
+        db,
+        auth: {
+            getUserIdentity: async () => identity,
         },
-      };
-    },
-    insert(table: string, doc: Record<string, unknown>) {
-      const id = `doc_${seq++}`;
-      tableMap(table).set(id, { ...doc, _id: id });
-      return id;
-    },
-    patch(id: string, patch: Record<string, unknown>) {
-      for (const m of tables.values()) {
-        const existing = m.get(id);
-        if (existing) {
-          Object.assign(existing, patch);
-          return 1;
-        }
-      }
-      return 0;
-    },
-    delete(id: string) {
-      for (const m of tables.values()) {
-        if (m.has(id)) {
-          m.delete(id);
-          return 1;
-        }
-      }
-      return 0;
-    },
-    // Expose for assertions.
-    _tables: tables,
-  };
+    } as never;
 }
 
-function makeCtx(
-  seed: Array<{ table: string; doc: Record<string, unknown> }> = [],
-) {
-  const db = makeDb(seed);
-  return {
-    db,
-    runMutation: async () => undefined,
-  } as unknown as MutationCtx;
-}
-
-describe('waitlist subscribe', () => {
-  it('inserts a new subscriber on first submission', async () => {
-    const ctx = makeCtx();
-    const res = await subscribeHandler(ctx, {
-      email: 'a@example.com',
-      name: 'Ada',
-      source: 'landing',
+describe("joinWaitlist", () => {
+    it("lets a signed-in member join and initializes the counter", async () => {
+        const ctx = createMockCtx({ subject: "user_abc" });
+        const result = await joinWaitlist(ctx, { visitorId: "visitor-abc" });
+        expect(result).toEqual({ alreadyJoined: false, position: 1 });
+        expect(await getWaitlistCount(ctx)).toBe(1);
     });
-    expect(res.ok).toBe(true);
-    expect(res.alreadySubscribed).toBe(false);
-    // The mock db stored the row — read it back through the same store.
-    const db = ctx.db as unknown as { _tables: Map<string, Map<string, Record<string, unknown>>> };
-    const stored = [...db._tables.get('waitlist')!.values()].find(
-      (d) => d.email === 'a@example.com',
-    );
-    expect(stored).toBeTruthy();
-    expect(stored?.isNotified).toBe(false);
-  });
 
-  it('is idempotent for duplicate emails', async () => {
-    const ctx = makeCtx([{ table: 'waitlist', doc: { email: 'a@example.com' } }]);
-    const res = await subscribeHandler(ctx, { email: 'a@example.com' });
-    expect(res.ok).toBe(true);
-    expect(res.alreadySubscribed).toBe(true);
-  });
+    it("is idempotent for the same Clerk subject", async () => {
+        const ctx = createMockCtx({ subject: "user_abc" });
+        await joinWaitlist(ctx, { visitorId: "visitor-abc" });
+        const second = await joinWaitlist(ctx, { visitorId: "visitor-abc" });
+        expect(second).toEqual({ alreadyJoined: true, position: 1 });
+        expect(await getWaitlistCount(ctx)).toBe(1);
+    });
 
-  it('normalises email case before dedup', async () => {
-    const ctx = makeCtx([{ table: 'waitlist', doc: { email: 'a@example.com' } }]);
-    const res = await subscribeHandler(ctx, { email: 'A@Example.com' });
-    expect(res.alreadySubscribed).toBe(true);
-  });
+    it("keys signed-in joins by Clerk subject and ignores the visitor id", async () => {
+        const ctx = createMockCtx({ subject: "user_abc" });
+        const first = await joinWaitlist(ctx, { visitorId: "visitor-xyz" });
+        expect(first).toEqual({ alreadyJoined: false, position: 1 });
 
-  it('throws when rate limit exceeded', async () => {
-    // Pre-seed the rateLimits table with 5 counters for this email key,
-    // all within the sliding window — checkRateLimit will see count=5
-    // against maxRequests=5 and reject.
-    const seed = Array.from({ length: 5 }, () => ({
-      table: 'rateLimits',
-      doc: {
-        key: 'waitlist:a@example.com',
-        windowStart: Date.now(),
-        count: 1,
-        updatedAt: Date.now(),
-      },
-    }));
-    const ctx = makeCtx(seed);
-    await expect(subscribeHandler(ctx, { email: 'a@example.com' })).rejects.toThrow(
-      /Too many submissions/,
-    );
-  });
+        const second = await joinWaitlist(ctx, {});
+        expect(second).toEqual({ alreadyJoined: true, position: 1 });
+        expect(await getWaitlistCount(ctx)).toBe(1);
+    });
+
+    it("rejects unauthenticated users", async () => {
+        const ctx = createMockCtx(null);
+        await expect(joinWaitlist(ctx, { visitorId: "visitor-abc" })).rejects.toThrow(/sign in/i);
+    });
+
+    it("increments position across different members", async () => {
+        const ctx = createMockCtx({ subject: "user-one" });
+        const first = await joinWaitlist(ctx, { visitorId: "visitor-one" });
+        expect(first).toEqual({ alreadyJoined: false, position: 1 });
+        // Same member joining again is idempotent
+        const again = await joinWaitlist(ctx, { visitorId: "visitor-one" });
+        expect(again).toEqual({ alreadyJoined: true, position: 1 });
+        expect(await getWaitlistCount(ctx)).toBe(1);
+    });
 });

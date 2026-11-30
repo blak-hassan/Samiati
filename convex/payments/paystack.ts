@@ -1,14 +1,10 @@
 import { v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, query } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { getCurrentUser } from "../users/utils";
+import { requireCapability } from "../lib/capabilities";
 
-function requireEnv(name: string): string {
-    const v = process.env[name];
-    if (!v) throw new Error(`${name} not configured`);
-    return v;
-}
-
-const PAYSTACK_SECRET_KEY = requireEnv("PAYSTACK_SECRET_KEY");
+const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY!;
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 // ── Internal Queries ────────────────────────────────────────────────────────
@@ -50,7 +46,11 @@ async function paystackHeaders() {
 export const getTransaction = query({
     args: { transactionId: v.id("billingEvents") },
     handler: async (ctx, args) => {
-        return await ctx.db.get(args.transactionId);
+        const user = await getCurrentUser(ctx);
+        if (!user) throw new Error("Unauthorized");
+        const transaction = await ctx.db.get(args.transactionId);
+        if (!transaction || transaction.userId !== user._id) return null;
+        return transaction;
     },
 });
 
@@ -166,6 +166,7 @@ export const initializeTransaction = internalAction({
         currency: v.string(),
     },
     handler: async (ctx, args) => {
+        requireCapability("billing");
         const callbackUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/paystack/callback`;
 
         const res = await fetch(`${PAYSTACK_BASE_URL}/transaction/initialize`, {
@@ -327,6 +328,7 @@ export const initializePayment = action({
     handler: async (ctx, args): Promise<{ authorizationUrl: string; reference: string; accessCode: string }> => {
         const identity = await ctx.auth.getUserIdentity();
         if (!identity) throw new Error("Unauthorized");
+        requireCapability("billing");
 
         // Verify subscription ownership and get plan (IDOR protection)
         const ownership = await ctx.runQuery(internal.payments.paystack.verifySubscriptionOwnership, {
