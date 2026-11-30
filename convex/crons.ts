@@ -1,5 +1,6 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { isCapabilityEnabled } from "./lib/capabilities";
 
 const crons = cronJobs();
 
@@ -18,53 +19,59 @@ crons.interval(
 );
 
 // Changa processing worker
-crons.interval(
-    "changa-processing-worker",
-    { minutes: 5 },
-    internal.changa.worker.processQueuedRuns,
-    {}
-);
+if (isCapabilityEnabled("changaWorker")) {
+    crons.interval(
+        "changa-processing-worker",
+        { minutes: 5 },
+        internal.changa.worker.processQueuedRuns,
+        {}
+    );
+}
 
 // Daily subscription renewal processor (runs at 6:00 AM UTC)
-crons.daily(
-    "process-subscription-renewals",
-    { hourUTC: 6, minuteUTC: 0 },
-    internal.payments.billing.processRenewals,
-    {}
-);
+if (isCapabilityEnabled("billing")) {
+    crons.daily(
+        "process-subscription-renewals",
+        { hourUTC: 6, minuteUTC: 0 },
+        internal.payments.billing.processRenewals,
+        {}
+    );
+}
 
 // ── Discover Cron Jobs ────────────────────────────────────────────────────────
 
 // Fetch RSS/GDELT and process raw items (every 15 minutes)
-crons.interval(
-    "discover-fetch-and-process",
-    { minutes: 15 },
-    internal.discover.cron.fetchAndProcess,
-    {}
-);
+if (isCapabilityEnabled("discoverWorkers")) {
+    crons.interval(
+        "discover-fetch-and-process",
+        { minutes: 15 },
+        internal.discover.cron.fetchAndProcess,
+        {}
+    );
 
 // Cluster items and enrich with AI summaries (every 30 minutes)
-crons.interval(
-    "discover-cluster-and-enrich",
-    { minutes: 30 },
-    internal.discover.cron.clusterAndEnrich,
-    {}
-);
+    crons.interval(
+        "discover-cluster-and-enrich",
+        { minutes: 30 },
+        internal.discover.cron.clusterAndEnrich,
+        {}
+    );
 
 // Compute trend scores (every hour)
-crons.interval(
-    "discover-compute-trend-scores",
-    { minutes: 60 },
-    internal.discover.cron.computeTrendScores,
-    {}
-);
+    crons.interval(
+        "discover-compute-trend-scores",
+        { minutes: 60 },
+        internal.discover.cron.computeTrendScores,
+        {}
+    );
 
 // Daily cleanup of old content (runs at 3:00 AM UTC)
-crons.daily(
-    "discover-cleanup",
-    { hourUTC: 3, minuteUTC: 0 },
-    internal.discover.cron.cleanup,
-    {}
-);
+    crons.daily(
+        "discover-cleanup",
+        { hourUTC: 3, minuteUTC: 0 },
+        internal.discover.cron.cleanup,
+        {}
+    );
+}
 
 export default crons;

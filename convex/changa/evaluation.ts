@@ -1,8 +1,10 @@
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser, isModerator } from "../users/utils";
+import { requireCapability } from "../lib/capabilities";
 import { changaSplitRecommendationValidator } from "./validators";
 import type { Id } from "../_generated/dataModel";
+import { assertNoTrainingMembership, getCurrentSourceRights, transitionReleaseMembership, validatedLimit } from "./rights";
 
 // Create an evaluation set. Evaluation items are authored/selected under a
 // different workflow and held separately from the normal task/review feed.
@@ -18,6 +20,7 @@ export const createEvaluationSet = mutation({
         ),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators can create evaluation sets");
@@ -44,6 +47,7 @@ export const addEvaluationItem = mutation({
         split: changaSplitRecommendationValidator,
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators can add evaluation items");
@@ -57,22 +61,20 @@ export const addEvaluationItem = mutation({
 
         const example = await ctx.db.get(args.exampleId);
         if (!example) throw new Error("Curated example not found");
-
-        // Contamination guard: an example already in a training release
-        // (split "train") must not be added to an evaluation set.
-        const inTrainingRelease = await ctx.db.query("changaReleaseMembers")
-            .withIndex("by_example", (q) => q.eq("exampleId", args.exampleId))
-            .filter((q) => q.eq(q.field("split"), "train"))
-            .first();
-        if (inTrainingRelease) {
-            throw new Error("This example is already in a training release and cannot be used for evaluation");
+        if (example.releaseStatus === "retired") throw new Error("Retired examples cannot be used for evaluation");
+        const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
+        if (!rights || rights.source.status !== "curated") {
+            throw new Error("Current collection and training consent is required for evaluation examples");
         }
 
+        await assertNoTrainingMembership(ctx.db, args.exampleId);
+
         // Prevent duplicate membership.
-        const existing = await ctx.db.query("changaEvaluationItems")
-            .withIndex("by_evaluationSet", (q) => q.eq("evaluationSetId", args.evaluationSetId))
-            .filter((q) => q.eq(q.field("exampleId"), args.exampleId))
-            .first();
+        const previousItems = await ctx.db.query("changaEvaluationItems")
+            .withIndex("by_example", (q) => q.eq("exampleId", args.exampleId))
+            .take(51);
+        if (previousItems.length > 50) throw new Error("Evaluation membership history exceeds the synchronous safety bound");
+        const existing = previousItems.find(item => item.evaluationSetId === args.evaluationSetId);
         if (existing) return existing._id;
 
         return ctx.db.insert("changaEvaluationItems", {
@@ -92,6 +94,7 @@ export const freezeEvaluationSet = mutation({
         evaluationSetId: v.id("changaEvaluationSets"),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators can freeze evaluation sets");
@@ -114,6 +117,7 @@ export const addReleaseMember = mutation({
         split: changaSplitRecommendationValidator,
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators can add release members");
@@ -127,39 +131,19 @@ export const addReleaseMember = mutation({
         if (example.releaseStatus !== "approved" && example.releaseStatus !== "exported") {
             throw new Error("Example must be approved before it can be added to a release");
         }
-
-        // Contamination guard: an example already in an evaluation set must
-        // not be assigned to a training split.
-        if (args.split === "train") {
-            const inEvaluation = await ctx.db.query("changaEvaluationItems")
-                .withIndex("by_example", (q) => q.eq("exampleId", args.exampleId))
-                .first();
-            if (inEvaluation) {
-                throw new Error("This example is in an evaluation set and cannot be used for training");
-            }
+        const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
+        if (!rights || rights.source.status !== "curated") {
+            throw new Error("Current collection and training consent is required for release membership");
         }
-
-        // Prevent duplicate membership.
-        const existing = await ctx.db.query("changaReleaseMembers")
-            .withIndex("by_release", (q) => q.eq("releaseId", args.releaseId))
-            .filter((q) => q.eq(q.field("exampleId"), args.exampleId))
+        if (!rights.grant.scopes.includes("public_release") || !rights.grant.scopes.includes("commercial_use")) {
+            throw new Error("Explicit public release and commercial use consent is required for release membership");
+        }
+        await transitionReleaseMembership(ctx.db, example, "exported", args.releaseId, args.split);
+        const member = await ctx.db.query("changaReleaseMembers")
+            .withIndex("by_example", (q) => q.eq("exampleId", args.exampleId))
             .first();
-        if (existing) return existing._id;
-
-        const memberId = await ctx.db.insert("changaReleaseMembers", {
-            releaseId: args.releaseId,
-            exampleId: args.exampleId,
-            split: args.split,
-            addedAt: Date.now(),
-        });
-
-        // Update the release's example count.
-        const members = await ctx.db.query("changaReleaseMembers")
-            .withIndex("by_release", (q) => q.eq("releaseId", args.releaseId))
-            .collect();
-        await ctx.db.patch(args.releaseId, { exampleCount: members.length });
-
-        return memberId;
+        if (!member || member.releaseId !== args.releaseId) throw new Error("Release membership transition failed");
+        return member._id;
     },
 });
 
@@ -190,16 +174,27 @@ export const listReleaseMembers = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        requireCapability("datasetRelease");
         const user = await getCurrentUser(ctx);
         if (!user || !isModerator(user)) {
             throw new Error("Unauthorized: Only moderators can view release members");
         }
+        if (!await ctx.db.get(args.releaseId)) throw new Error("Dataset release not found");
 
+        const limit = validatedLimit(args.limit);
         const members = await ctx.db.query("changaReleaseMembers")
             .withIndex("by_release", (q) => q.eq("releaseId", args.releaseId))
-            .collect();
-
-        return members.slice(0, args.limit ?? 100);
+            .take(limit);
+        const eligible = [];
+        for (const member of members) {
+            const example = await ctx.db.get(member.exampleId);
+            if (!example || (example.releaseStatus !== "approved" && example.releaseStatus !== "exported")) continue;
+            const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
+            if (!rights || rights.source.status !== "curated" ||
+                !rights.grant.scopes.includes("public_release") || !rights.grant.scopes.includes("commercial_use")) continue;
+            eligible.push(member);
+        }
+        return eligible;
     },
 });
 

@@ -1,304 +1,527 @@
-import { mutation, query } from "../_generated/server";
-import { v } from "convex/values";
-import { getCurrentUser, isModerator } from "../users/utils";
+import { mutation, query } from '../_generated/server';
+import { v } from 'convex/values';
+import { requireCapability, isCapabilityEnabled } from '../lib/capabilities';
 import {
-    changaConsentScopeValidator,
-    changaInputFieldValidator,
-    changaPriorityValidator,
-    changaRewardProfileValidator,
-    changaSchemaFieldValidator,
-    changaSourceModeValidator,
-    changaTaskClaimStatusValidator,
-    changaTaskStatusValidator,
-    changaTaskTypeValidator,
-} from "./validators";
+  requireChangaPilotAccount,
+  isChangaPilotTextTaskType,
+  requireChangaPilotLanguage,
+  requireChangaPilotManager,
+  requireChangaPilotReviewer,
+  requireChangaPilotTask,
+} from '../lib/changaPilot';
+import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
+import {
+  changaConsentScopeValidator,
+  changaInputFieldValidator,
+  changaPriorityValidator,
+  changaRewardProfileValidator,
+  changaSchemaFieldValidator,
+  changaSourceModeValidator,
+  changaTaskClaimStatusValidator,
+  changaTaskStatusValidator,
+  changaTaskTypeValidator,
+} from './validators';
+import {
+  assertSafeCapacity,
+  assertCanReacquireClaim,
+  MAX_CONCURRENT_CLAIMS,
+  isTextOnlyTaskTemplate,
+  requireEligibleTask,
+  requireTaskCapacity,
+  TASK_CLAIM_DURATION_MS,
+} from './taskLifecycle';
+import { requireCampaignClaimCapacity } from './campaignAccounting';
 
-const TASK_CLAIM_DURATION_MS = 20 * 60 * 1000;
-const MAX_CONCURRENT_CLAIMS = 10;
+const priorityWeight: Record<string, number> = { critical: 4, high: 3, normal: 2, low: 1 };
+const MAX_LIST_LIMIT = 100;
 
-const priorityWeight: Record<string, number> = {
-    critical: 4,
-    high: 3,
-    normal: 2,
-    low: 1,
-};
-
-export const listTaskTemplates = query({
-    args: {
-        activeOnly: v.optional(v.boolean()),
-    },
-    handler: async (ctx, args) => {
-        const templates = await ctx.db.query("changaTaskTemplates").collect();
-
-        if (args.activeOnly === false) {
-            return templates;
-        }
-
-        return templates.filter((template) => template.isActive !== false);
-    },
+export const getPilotAccess = query({
+  args: { expectedClerkId: v.string() },
+  handler: async (ctx, args) => {
+    try {
+      const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+      return {
+        status: 'ready' as const,
+        languages: [...access.policy.languages],
+        taskTypes: ['lexicon_entry', 'phrase_translation', 'sentence_translation'] as const,
+        canWrite: isCapabilityEnabled('changaIntake'),
+        canManage: access.account.role === 'admin' || access.account.role === 'moderator',
+      };
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        /Changa pilot (unavailable|access denied)/.test(error.message)
+      ) {
+        return { status: 'unavailable' as const };
+      }
+      throw error;
+    }
+  },
 });
 
-// Create a versioned task template. The version is explicit so tasks and
-// submissions can be traced to the contract that produced them; changing the
-// contract means creating a new template version, never mutating history.
-export const createTaskTemplate = mutation({
-    args: {
-        name: v.string(),
-        taskType: changaTaskTypeValidator,
-        instructions: v.string(),
-        sourceMode: changaSourceModeValidator,
-        inputSchema: v.array(changaSchemaFieldValidator),
-        outputSchema: v.array(changaSchemaFieldValidator),
-        requiresAudio: v.boolean(),
-        requiresTranslation: v.boolean(),
-        requiresValidationCount: v.number(),
-        templateVersion: v.optional(v.number()),
-        rubricVersion: v.optional(v.string()),
-        riskTier: v.optional(v.union(
-            v.literal("low"),
-            v.literal("medium"),
-            v.literal("high"),
-        )),
-        destinationDataProduct: v.optional(v.string()),
-        requiredConsentScopes: v.optional(v.array(changaConsentScopeValidator)),
-        isActive: v.optional(v.boolean()),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user || !isModerator(user)) {
-            throw new Error("Unauthorized");
-        }
+function boundedLimit(limit: number | undefined, fallback: number): number {
+  const result = limit ?? fallback;
+  if (!Number.isSafeInteger(result) || result < 1 || result > MAX_LIST_LIMIT) {
+    throw new Error('Limit must be an integer from 1 to 100');
+  }
+  return result;
+}
 
-        return ctx.db.insert("changaTaskTemplates", {
-            ...args,
-            templateVersion: args.templateVersion ?? 1,
-            isActive: args.isActive ?? true,
-            createdBy: user._id,
-            createdAt: Date.now(),
-        });
-    },
+export const listTaskTemplates = query({
+  args: { activeOnly: v.optional(v.boolean()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx);
+    requireChangaPilotManager(access);
+    const limit = boundedLimit(args.limit, 50);
+    const templates = await (
+      args.activeOnly === false
+        ? ctx.db.query('changaTaskTemplates')
+        : ctx.db
+            .query('changaTaskTemplates')
+            .withIndex('by_isActive', (q) => q.eq('isActive', true))
+    ).take(limit + 1);
+    if (templates.length > limit)
+      throw new Error('Task template history exceeds the supported limit');
+    return templates.filter(
+      (template) => isChangaPilotTextTaskType(template.taskType) && isTextOnlyTaskTemplate(template)
+    );
+  },
+});
+
+export const createTaskTemplate = mutation({
+  args: {
+    name: v.string(),
+    taskType: changaTaskTypeValidator,
+    instructions: v.string(),
+    sourceMode: changaSourceModeValidator,
+    inputSchema: v.array(changaSchemaFieldValidator),
+    outputSchema: v.array(changaSchemaFieldValidator),
+    requiresAudio: v.boolean(),
+    requiresTranslation: v.boolean(),
+    requiresValidationCount: v.number(),
+    templateVersion: v.optional(v.number()),
+    rubricVersion: v.optional(v.string()),
+    riskTier: v.optional(v.union(v.literal('low'), v.literal('medium'), v.literal('high'))),
+    destinationDataProduct: v.optional(v.string()),
+    requiredConsentScopes: v.optional(v.array(changaConsentScopeValidator)),
+    isActive: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx);
+    requireChangaPilotManager(access);
+    if (
+      ![...access.policy.languages].some((language) => {
+        try {
+          requireChangaPilotTask(access, language, args.taskType);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+    )
+      throw new Error('Changa task type unavailable');
+    const version = args.templateVersion ?? 1;
+    if (!Number.isSafeInteger(version) || version < 1)
+      throw new Error('Template version must be a positive integer');
+    if (
+      args.requiresAudio ||
+      [...args.inputSchema, ...args.outputSchema].some((field) => field.inputType === 'audio') ||
+      (args.requiredConsentScopes ?? []).some(
+        (scope) => !['collection_storage', 'training', 'research'].includes(scope)
+      )
+    )
+      throw new Error('Changa pilot templates must stay within the text consent scope');
+    return ctx.db.insert('changaTaskTemplates', {
+      ...args,
+      templateVersion: version,
+      isActive: args.isActive ?? true,
+      createdBy: access.account._id,
+      createdAt: Date.now(),
+    });
+  },
 });
 
 export const listAvailableTasks = query({
-    args: {
-        languageCode: v.optional(v.string()),
-        campaignId: v.optional(v.id("changaCampaigns")),
-        taskType: v.optional(changaTaskTypeValidator),
-        limit: v.optional(v.number()),
-    },
-    handler: async (ctx, args) => {
-        const now = Date.now();
-
-        // Use the status-only index when no language is given, otherwise the
-        // language+status composite.
-        const tasks = await ctx.db.query("changaTasks")
-            .withIndex(args.languageCode ? "by_language_status" : "by_status", (q) =>
-                args.languageCode
-                    ? q.eq("languageCode", args.languageCode).eq("status", "open")
-                    : q.eq("status", "open")
-            )
-            .collect();
-
-        return tasks
-            .filter((task) => !args.campaignId || task.campaignId === args.campaignId)
-            .filter((task) => !args.taskType || task.taskType === args.taskType)
-            .filter((task) => !task.expiresAt || task.expiresAt > now)
-            .sort((left, right) => {
-                const priorityDelta =
-                    (priorityWeight[right.priority] || 0) -
-                    (priorityWeight[left.priority] || 0);
-
-                if (priorityDelta !== 0) {
-                    return priorityDelta;
-                }
-
-                return right.createdAt - left.createdAt;
-            })
-            .slice(0, args.limit ?? 25);
-    },
+  args: {
+    languageCode: v.optional(v.string()),
+    dialectCode: v.optional(v.string()),
+    campaignId: v.optional(v.id('changaCampaigns')),
+    taskType: v.optional(changaTaskTypeValidator),
+    limit: v.optional(v.number()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const limit = boundedLimit(args.limit, 25);
+    if (
+      args.taskType &&
+      ![...access.policy.languages].some((language) => {
+        try {
+          requireChangaPilotTask(access, language, args.taskType);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+    )
+      return [];
+    const languages = args.languageCode
+      ? [requireChangaPilotLanguage(access, args.languageCode)]
+      : [...access.policy.languages];
+    const now = Date.now();
+    const batches = await Promise.all(
+      languages.map(async (language) =>
+        ctx.db
+          .query('changaTasks')
+          .withIndex('by_language_status', (q) =>
+            q.eq('languageCode', language).eq('status', 'open')
+          )
+          .take(101)
+      )
+    );
+    if (batches.some((rows) => rows.length > 100))
+      throw new Error('Task queue exceeds the supported allocation bound');
+    const candidates = batches.flat();
+    const eligible = [];
+    for (const task of candidates) {
+      if (args.campaignId && task.campaignId !== args.campaignId) continue;
+      if (args.taskType && task.taskType !== args.taskType) continue;
+      if (task.domain === AI_CORRECTION_DOMAIN) continue;
+      if (
+        args.dialectCode &&
+        task.dialectCode !== undefined &&
+        task.dialectCode !== args.dialectCode
+      )
+        continue;
+      if (task.expiresAt !== undefined && task.expiresAt <= now) continue;
+      try {
+        requireChangaPilotTask(access, task.languageCode, task.taskType);
+      } catch {
+        continue;
+      }
+      if (task.templateId) {
+        const template = await ctx.db.get(task.templateId);
+        if (
+          !template?.isActive ||
+          template.taskType !== task.taskType ||
+          !isTextOnlyTaskTemplate(template) ||
+          (task.templateVersion !== undefined && task.templateVersion !== template.templateVersion)
+        )
+          continue;
+      }
+      if (task.campaignId) {
+        const campaign = await ctx.db.get(task.campaignId);
+        if (
+          !campaign ||
+          campaign.status !== 'active' ||
+          campaign.startAt > now ||
+          (campaign.endAt !== undefined && campaign.endAt <= now) ||
+          (campaign.languageCode !== undefined && campaign.languageCode !== task.languageCode) ||
+          !campaign.taskTypes.includes(task.taskType) ||
+          !Number.isSafeInteger(campaign.goalCount) ||
+          !Number.isSafeInteger(campaign.currentCount) ||
+          campaign.currentCount < 0 ||
+          campaign.currentCount >= campaign.goalCount
+        )
+          continue;
+      }
+      eligible.push(task);
+    }
+    return eligible
+      .sort(
+        (left, right) =>
+          (priorityWeight[right.priority] ?? 0) - (priorityWeight[left.priority] ?? 0) ||
+          right.createdAt - left.createdAt
+      )
+      .slice(0, limit);
+  },
 });
 
 export const getTask = query({
-    args: {
-        taskId: v.id("changaTasks"),
-    },
-    handler: async (ctx, args) => {
-        return ctx.db.get(args.taskId);
-    },
+  args: { taskId: v.id('changaTasks'), expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const task = await ctx.db.get(args.taskId);
+    if (!task) return null;
+    requireChangaPilotTask(access, task.languageCode, task.taskType);
+    if (task.domain === AI_CORRECTION_DOMAIN) {
+      const statuses = [
+        'draft',
+        'submitted',
+        'needs_fix',
+        'in_validation',
+        'validated',
+        'curated',
+      ] as const;
+      const batches = await Promise.all(
+        statuses.map((status) =>
+          ctx.db
+            .query('changaSubmissions')
+            .withIndex('by_user_task_status', (q) =>
+              q.eq('userId', access.account._id).eq('taskId', task._id).eq('status', status)
+            )
+            .take(101)
+        )
+      );
+      if (batches.some((rows) => rows.length > 100))
+        throw new Error('Task submission history exceeds the supported limit');
+      const owner = batches.some((rows) => rows.length > 0);
+      if (!owner) await requireChangaPilotReviewer(ctx, access, task.languageCode);
+    }
+    return task;
+  },
 });
 
 export const getActiveTaskClaim = query({
-    args: {
-        taskId: v.id("changaTasks"),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) return null;
-
-        const claims = await ctx.db.query("changaTaskClaims")
-            .withIndex("by_user_task", (q) =>
-                q.eq("userId", user._id).eq("taskId", args.taskId),
-            )
-            .collect();
-        const now = Date.now();
-
-        return claims.find(
-            (claim) => claim.status === "active" && claim.expiresAt > now,
-        ) ?? null;
-    },
+  args: { taskId: v.id('changaTasks'), expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const task = await ctx.db.get(args.taskId);
+    if (!task) return null;
+    requireChangaPilotTask(access, task.languageCode, task.taskType);
+    const claims = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_task', (q) =>
+        q.eq('userId', access.account._id).eq('taskId', args.taskId)
+      )
+      .take(101);
+    if (claims.length > 100) throw new Error('Task claim history exceeds the supported limit');
+    const now = Date.now();
+    const active = claims.filter((claim) => claim.status === 'active');
+    if (active.length > 1) throw new Error('Task claim history is ambiguous');
+    return active.find((claim) => claim.expiresAt > now) ?? null;
+  },
 });
 
 export const claimTask = mutation({
-    args: {
-        taskId: v.id("changaTasks"),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
+  args: { taskId: v.id('changaTasks'), expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const now = Date.now();
+    const task = await requireEligibleTask(ctx, access, await ctx.db.get(args.taskId), now, false);
+    if (task.domain === AI_CORRECTION_DOMAIN)
+      throw new Error('Feedback review tasks are not available for contributor claims');
+    const existingClaims = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_task', (q) =>
+        q.eq('userId', access.account._id).eq('taskId', args.taskId)
+      )
+      .take(101);
+    if (existingClaims.length > 100)
+      throw new Error('Task claim history exceeds the supported limit');
+    if (existingClaims.filter((claim) => claim.status === 'active').length > 1)
+      throw new Error('Task claim history is ambiguous');
+    const linkedDrafts = [];
+    for (const claim of existingClaims.filter((row) => row.submissionId)) {
+      const linked = await ctx.db.get(claim.submissionId!);
+      if (linked?.userId !== access.account._id || linked.taskId !== args.taskId) {
+        throw new Error('Task claim history is ambiguous');
+      }
+      if (linked.status === 'draft' && linked.withdrawnAt === undefined) {
+        if (claim.status === 'released') throw new Error('Released claims cannot be reopened');
+        linkedDrafts.push(claim);
+      }
+    }
+    if (linkedDrafts.length > 1) throw new Error('Task draft history is ambiguous');
+    if (linkedDrafts.length === 1) {
+      const linkedClaim = linkedDrafts[0];
+      await assertCanReacquireClaim(ctx, access.account._id, linkedClaim, now);
+      await requireTaskCapacity(
+        ctx,
+        task,
+        now,
+        linkedClaim.status !== 'active' || linkedClaim.expiresAt <= now
+      );
+      const expiresAt =
+        linkedClaim.status === 'active' && linkedClaim.expiresAt > now
+          ? linkedClaim.expiresAt
+          : now + TASK_CLAIM_DURATION_MS;
+      if (expiresAt !== linkedClaim.expiresAt || linkedClaim.status !== 'active') {
+        await ctx.db.patch(linkedClaim._id, { status: 'active', expiresAt });
+      }
+      return { claimId: linkedClaim._id, expiresAt };
+    }
+    const active = existingClaims.find(
+      (claim) => claim.status === 'active' && claim.expiresAt > now
+    );
+    if (active) {
+      await requireTaskCapacity(ctx, task, now, false);
+      return { claimId: active._id, expiresAt: active.expiresAt };
+    }
+    if (existingClaims.some((claim) => claim.status === 'submitted'))
+      throw new Error('You have already submitted this task');
 
-        const task = await ctx.db.get(args.taskId);
-        const now = Date.now();
-        if (!task || task.status !== "open" || (task.expiresAt && task.expiresAt <= now)) {
-            throw new Error("This task is no longer available");
-        }
-
-        const existingClaims = await ctx.db.query("changaTaskClaims")
-            .withIndex("by_user_task", (q) =>
-                q.eq("userId", user._id).eq("taskId", args.taskId),
-            )
-            .collect();
-
-        const activeClaim = existingClaims.find(
-            (claim) => claim.status === "active" && claim.expiresAt > now,
-        );
-        if (activeClaim) {
-            return { claimId: activeClaim._id, expiresAt: activeClaim.expiresAt };
-        }
-
-        if (existingClaims.some((claim) => claim.status === "submitted")) {
-            throw new Error("You have already submitted this task");
-        }
-
-        // A single account cannot hoard claims across tasks: bound concurrent
-        // active claims so a scanner cannot lock the whole open queue.
-        const concurrentClaims = await ctx.db.query("changaTaskClaims")
-            .withIndex("by_user_status", (q) => q.eq("userId", user._id))
-            .collect();
-        const activeCount = concurrentClaims.filter((claim) =>
-            claim.status === "active" && claim.expiresAt > now,
-        ).length;
-        if (activeCount >= MAX_CONCURRENT_CLAIMS) {
-            throw new Error("You have too many active task claims. Finish or release one first.");
-        }
-
-        await Promise.all(existingClaims
-            .filter((claim) => claim.status === "active")
-            .map((claim) => ctx.db.patch(claim._id, { status: "expired" })));
-
-        const claimId = await ctx.db.insert("changaTaskClaims", {
-            taskId: args.taskId,
-            userId: user._id,
-            status: "active",
-            claimedAt: now,
-            expiresAt: now + TASK_CLAIM_DURATION_MS,
-        });
-
-        return { claimId, expiresAt: now + TASK_CLAIM_DURATION_MS };
-    },
+    const concurrent = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_status', (q) => q.eq('userId', access.account._id).eq('status', 'active'))
+      .take(101);
+    if (concurrent.length > 100)
+      throw new Error('Active claim history exceeds the supported limit');
+    const activeCount = concurrent.filter((claim) => claim.expiresAt > now).length;
+    if (activeCount >= MAX_CONCURRENT_CLAIMS)
+      throw new Error('You have too many active task claims. Finish or release one first.');
+    await requireCampaignClaimCapacity(ctx, access, task, now);
+    await requireEligibleTask(ctx, access, task, now, true);
+    const expiresAt = now + TASK_CLAIM_DURATION_MS;
+    const claimId = await ctx.db.insert('changaTaskClaims', {
+      taskId: task._id,
+      userId: access.account._id,
+      status: 'active',
+      claimedAt: now,
+      expiresAt,
+    });
+    return { claimId, expiresAt };
+  },
 });
 
 export const releaseTaskClaim = mutation({
-    args: {
-        claimId: v.id("changaTaskClaims"),
-        status: v.optional(changaTaskClaimStatusValidator),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
-
-        const claim = await ctx.db.get(args.claimId);
-        if (!claim || claim.userId !== user._id) {
-            throw new Error("Task claim not found");
-        }
-        if (claim.status !== "active") return args.claimId;
-
-        await ctx.db.patch(args.claimId, { status: args.status ?? "released" });
-        return args.claimId;
-    },
+  args: {
+    claimId: v.id('changaTaskClaims'),
+    status: v.optional(changaTaskClaimStatusValidator),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (
+      !identity ||
+      (args.expectedClerkId !== undefined && args.expectedClerkId !== identity.subject)
+    )
+      throw new Error('Unauthorized');
+    const claim = await ctx.db.get(args.claimId);
+    if (
+      !claim ||
+      claim.userId !==
+        (
+          await ctx.db
+            .query('users')
+            .withIndex('by_clerkId', (q) => q.eq('clerkId', identity.subject))
+            .unique()
+        )?._id
+    ) {
+      throw new Error('Task claim not found');
+    }
+    if (args.status !== undefined && args.status !== 'released')
+      throw new Error('Only the released status is allowed');
+    if (claim.status !== 'active') return args.claimId;
+    await ctx.db.patch(args.claimId, { status: 'released' });
+    return args.claimId;
+  },
 });
 
-// Skip a claimed task. The claim is released so the task becomes available to
-// other contributors, and the skip reason is kept for allocation analytics.
 export const skipTask = mutation({
-    args: {
-        claimId: v.id("changaTaskClaims"),
-        reason: v.optional(v.string()),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
-
-        const claim = await ctx.db.get(args.claimId);
-        if (!claim || claim.userId !== user._id) {
-            throw new Error("Task claim not found");
-        }
-        if (claim.status !== "active") return args.claimId;
-
-        await ctx.db.patch(args.claimId, {
-            status: "released",
-            skipReason: args.reason?.slice(0, 300) ?? "user_skipped",
-        });
-        return args.claimId;
-    },
+  args: {
+    claimId: v.id('changaTaskClaims'),
+    reason: v.optional(v.string()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (
+      !identity ||
+      (args.expectedClerkId !== undefined && args.expectedClerkId !== identity.subject)
+    )
+      throw new Error('Unauthorized');
+    const account = await ctx.db
+      .query('users')
+      .withIndex('by_clerkId', (q) => q.eq('clerkId', identity.subject))
+      .unique();
+    const claim = await ctx.db.get(args.claimId);
+    if (!claim || claim.userId !== account?._id) throw new Error('Task claim not found');
+    if (claim.status !== 'active') return args.claimId;
+    await ctx.db.patch(args.claimId, {
+      status: 'released',
+      skipReason: args.reason?.slice(0, 300) ?? 'user_skipped',
+    });
+    return args.claimId;
+  },
 });
 
 export const createTask = mutation({
-    args: {
-        templateId: v.optional(v.id("changaTaskTemplates")),
-        campaignId: v.optional(v.id("changaCampaigns")),
-        challengeId: v.optional(v.id("challenges")),
-        taskType: changaTaskTypeValidator,
-        languageCode: v.string(),
-        dialectCode: v.optional(v.string()),
-        regionCode: v.optional(v.string()),
-        domain: v.optional(v.string()),
-        difficulty: v.optional(v.union(
-            v.literal("beginner"),
-            v.literal("intermediate"),
-            v.literal("advanced"),
-        )),
-        promptSourceText: v.optional(v.string()),
-        promptTargetText: v.optional(v.string()),
-        promptAudioAssetId: v.optional(v.id("_storage")),
-        promptFields: v.optional(v.array(changaInputFieldValidator)),
-        priority: v.optional(changaPriorityValidator),
-        rewardProfile: v.optional(changaRewardProfileValidator),
-        status: v.optional(changaTaskStatusValidator),
-        targetSubmissionCount: v.number(),
-        targetValidationCount: v.number(),
-        expiresAt: v.optional(v.number()),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user || !isModerator(user)) {
-            throw new Error("Unauthorized");
-        }
-
-        // Snapshot the template version onto the task so submissions are
-        // traceable to the contract even if a newer template is published.
-        let templateVersion: number | undefined;
-        if (args.templateId) {
-            const template = await ctx.db.get(args.templateId);
-            templateVersion = template?.templateVersion;
-        }
-
-        return ctx.db.insert("changaTasks", {
-            ...args,
-            templateVersion,
-            priority: args.priority ?? "normal",
-            status: args.status ?? "open",
-            createdBy: user._id,
-            createdAt: Date.now(),
-        });
-    },
+  args: {
+    expectedClerkId: v.optional(v.string()),
+    templateId: v.optional(v.id('changaTaskTemplates')),
+    campaignId: v.optional(v.id('changaCampaigns')),
+    challengeId: v.optional(v.id('challenges')),
+    taskType: changaTaskTypeValidator,
+    languageCode: v.string(),
+    dialectCode: v.optional(v.string()),
+    regionCode: v.optional(v.string()),
+    domain: v.optional(v.string()),
+    difficulty: v.optional(
+      v.union(v.literal('beginner'), v.literal('intermediate'), v.literal('advanced'))
+    ),
+    promptSourceText: v.optional(v.string()),
+    promptTargetText: v.optional(v.string()),
+    promptAudioAssetId: v.optional(v.id('_storage')),
+    promptFields: v.optional(v.array(changaInputFieldValidator)),
+    priority: v.optional(changaPriorityValidator),
+    rewardProfile: v.optional(changaRewardProfileValidator),
+    status: v.optional(changaTaskStatusValidator),
+    targetSubmissionCount: v.number(),
+    targetValidationCount: v.number(),
+    expiresAt: v.optional(v.number()),
+  },
+  handler: async (ctx, { expectedClerkId, ...args }) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx, expectedClerkId);
+    requireChangaPilotManager(access);
+    const languageCode = requireChangaPilotTask(access, args.languageCode, args.taskType);
+    if (args.status !== undefined && args.status !== 'open')
+      throw new Error('New pilot tasks must be open');
+    assertSafeCapacity(args.targetSubmissionCount);
+    if (
+      !Number.isSafeInteger(args.targetValidationCount) ||
+      args.targetValidationCount < 0 ||
+      args.targetValidationCount > 100
+    ) {
+      throw new Error('Validation target must be an integer from 0 to 100');
+    }
+    if (args.promptAudioAssetId || args.promptFields?.some((field) => field.inputType === 'audio'))
+      throw new Error('Changa pilot tasks cannot require audio');
+    let templateVersion: number | undefined;
+    if (args.templateId) {
+      const template = await ctx.db.get(args.templateId);
+      if (
+        !template?.isActive ||
+        template.taskType !== args.taskType ||
+        !isTextOnlyTaskTemplate(template)
+      )
+        throw new Error('Task template is unavailable');
+      templateVersion = template.templateVersion;
+    }
+    if (args.campaignId) {
+      const campaign = await ctx.db.get(args.campaignId);
+      if (
+        !campaign ||
+        campaign.status !== 'active' ||
+        !Number.isFinite(campaign.startAt) ||
+        campaign.startAt > Date.now() ||
+        (campaign.endAt !== undefined &&
+          (!Number.isFinite(campaign.endAt) || campaign.endAt <= Date.now())) ||
+        !campaign.taskTypes.includes(args.taskType) ||
+        (campaign.languageCode !== undefined && campaign.languageCode !== languageCode) ||
+        !Number.isSafeInteger(campaign.goalCount) ||
+        campaign.goalCount < 1 ||
+        !Number.isSafeInteger(campaign.currentCount) ||
+        campaign.currentCount < 0 ||
+        campaign.currentCount >= campaign.goalCount
+      ) {
+        throw new Error('Task campaign does not match the configured task scope');
+      }
+    }
+    const now = Date.now();
+    if (args.expiresAt !== undefined && (!Number.isFinite(args.expiresAt) || args.expiresAt <= now))
+      throw new Error('Task expiry must be in the future');
+    return ctx.db.insert('changaTasks', {
+      ...args,
+      languageCode,
+      templateVersion,
+      priority: args.priority ?? 'normal',
+      status: 'open',
+      createdBy: access.account._id,
+      createdAt: Date.now(),
+    });
+  },
 });

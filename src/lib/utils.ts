@@ -1,8 +1,8 @@
-import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return twMerge(clsx(inputs));
 }
 
 /**
@@ -15,23 +15,23 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text);
       return true;
     } catch (err) {
-      console.error("Clipboard API failed:", err);
+      console.error('Clipboard API failed:', err);
     }
   }
 
   // Fallback to older execCommand('copy') - improved for mobile/Safari
   try {
-    const textArea = document.createElement("textarea");
+    const textArea = document.createElement('textarea');
     textArea.value = text;
 
     // Ensure the textarea is part of the DOM and editable for certain mobile browsers
-    textArea.contentEditable = "true";
+    textArea.contentEditable = 'true';
     textArea.readOnly = false;
 
     // Position it off-screen
-    textArea.style.position = "fixed";
-    textArea.style.left = "-9999px";
-    textArea.style.top = "0";
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-9999px';
+    textArea.style.top = '0';
     document.body.appendChild(textArea);
 
     // Select the text
@@ -54,7 +54,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     document.body.removeChild(textArea);
     return successful;
   } catch (err) {
-    console.error("Fallback copy failed:", err);
+    console.error('Fallback copy failed:', err);
     return false;
   }
 }

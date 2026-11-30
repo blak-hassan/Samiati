@@ -1,38 +1,120 @@
-"use client";
+'use client';
 
-import React, { useEffect, useState } from "react";
-import SavedConversationsScreen from "@/components/screens/SavedConversationsScreen";
-import { useNavigation } from "@/hooks/useNavigation";
-import { localConversationService } from "@/services/localConversationService";
-import { Conversation, Screen } from "@/types";
+import React, { Component, type ReactNode } from 'react';
+import { useUser } from '@clerk/nextjs';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import SavedConversationsScreen from '../../../components/screens/SavedConversationsScreen';
+import { useConversationActions, useConversationList } from '../../../hooks/useConversationHistory';
+import type { ConversationId } from '../../../lib/conversationRecords';
+import { isDemoMode } from '../../../lib/appMode';
+
+class SavedHistoryErrorBoundary extends Component<
+  { children: ReactNode },
+  { unavailable: boolean }
+> {
+  state = { unavailable: false };
+
+  static getDerivedStateFromError() {
+    return { unavailable: true };
+  }
+
+  render() {
+    if (this.state.unavailable) return <UnavailableState />;
+    return this.props.children;
+  }
+}
+
+function UnavailableState({ signIn = false }: { signIn?: boolean }) {
+  return (
+    <main className="mx-auto max-w-2xl px-6 py-16 text-center">
+      <h1 className="text-2xl font-bold">Saved sessions</h1>
+      <p className="mt-3 text-muted-foreground">
+        {signIn
+          ? 'Sign in to view saved sessions for your account.'
+          : 'Saved sessions are unavailable because the account history service is not connected.'}
+      </p>
+      {signIn && (
+        <Link
+          className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-primary-foreground"
+          href="/sign-in"
+        >
+          Sign in
+        </Link>
+      )}
+    </main>
+  );
+}
+
+function SavedHistoryAuthBoundary() {
+  // Demo mode can render without Clerk or Convex providers. Do not mount their hooks there.
+  if (isDemoMode) {
+    return <UnavailableState />;
+  }
+  return (
+    <SavedHistoryErrorBoundary>
+      <ClerkSavedHistory />
+    </SavedHistoryErrorBoundary>
+  );
+}
+
+function ClerkSavedHistory() {
+  const { isLoaded, isSignedIn, user } = useUser();
+
+  if (!isLoaded) {
+    return (
+      <p role="status" className="p-8 text-center text-muted-foreground">
+        Loading account…
+      </p>
+    );
+  }
+  if (!isSignedIn || !user?.id) return <UnavailableState signIn />;
+
+  return (
+    <SavedHistoryErrorBoundary key={user.id}>
+      <ConnectedSavedHistory accountId={user.id} />
+    </SavedHistoryErrorBoundary>
+  );
+}
+
+function ConnectedSavedHistory({ accountId }: { accountId: string }) {
+  const router = useRouter();
+  const list = useConversationList(accountId);
+  const actions = useConversationActions(accountId);
+  if (!list.authenticated) {
+    return (
+      <p role="status" className="p-8 text-center text-muted-foreground">
+        Connecting account history…
+      </p>
+    );
+  }
+  const conversations = list.conversations.map((conversation) => ({
+    ...conversation,
+    // The list endpoint intentionally returns metadata, not message bodies.
+    messages: [],
+  }));
+
+  return (
+    <SavedConversationsScreen
+      navigate={() => router.push('/dashboard')}
+      goBack={() => router.push('/dashboard')}
+      conversations={conversations}
+      setConversations={() => undefined}
+      onChatSelect={(id) => router.push(`/dashboard?chatId=${encodeURIComponent(id)}`)}
+      onStartChat={() => router.push('/dashboard')}
+      onRename={(id, title) => actions.rename(id as ConversationId, title)}
+      onTogglePin={(id, isPinned) => actions.pin(id as ConversationId, isPinned)}
+      onDelete={(id) => actions.delete(id as ConversationId)}
+      metadataOnly
+      loadedCount={conversations.length}
+      loading={list.loading}
+      hasMore={list.status === 'CanLoadMore'}
+      loadingMore={list.status === 'LoadingMore'}
+      onLoadMore={() => list.loadMore(100)}
+    />
+  );
+}
 
 export default function SavedConversationsPage() {
-    const { navigate } = useNavigation();
-    const [conversations, setConversations] = useState<Conversation[]>(() => localConversationService.getConversations());
-
-    // Persist deletes/pins whenever the list changes
-    useEffect(() => {
-        localConversationService.saveAll(conversations);
-    }, [conversations]);
-
-    const handleRenameConversation = (id: string, newTitle: string) => {
-        const conversation = localConversationService.getConversation(id);
-        if (conversation) {
-            const updated = { ...conversation, title: newTitle };
-            localConversationService.saveConversation(updated);
-            // Refresh local state
-            setConversations(localConversationService.getConversations());
-        }
-    };
-
-    return (
-        <SavedConversationsScreen
-            navigate={navigate}
-            goBack={() => navigate(Screen.HOME_CHAT)}
-            conversations={conversations}
-            setConversations={setConversations}
-            onChatSelect={(id: string) => navigate(Screen.HOME_CHAT, { chatId: id })}
-            onRename={handleRenameConversation}
-        />
-    );
+  return <SavedHistoryAuthBoundary />;
 }

@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import React, { useState } from 'react';
 import { Screen, ChatPreview, NavigateFn } from '@/types';
@@ -12,14 +12,14 @@ import {
   Check,
   CheckCheck,
   MessageSquarePlus,
-  Loader2
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+  Loader2,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 interface Props {
   navigate: NavigateFn;
@@ -46,17 +46,21 @@ const DMListScreen: React.FC<Props> = ({ navigate, goBack, chats = [], isLoading
         id: chat.recipientId || chat.id,
         name: chat.name,
         avatar: chat.avatar,
-        isOnline: chat.isOnline
-      }
+        isOnline: chat.isOnline,
+      },
     });
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'read': return <CheckCheck className="w-3.5 h-3.5 text-rasta-green" />;
-      case 'delivered': return <CheckCheck className="w-3.5 h-3.5 text-muted-foreground" />;
-      case 'sent': return <Check className="w-3.5 h-3.5 text-muted-foreground" />;
-      default: return null;
+      case 'read':
+        return <CheckCheck className="w-3.5 h-3.5 text-rasta-green" />;
+      case 'delivered':
+        return <CheckCheck className="w-3.5 h-3.5 text-muted-foreground" />;
+      case 'sent':
+        return <Check className="w-3.5 h-3.5 text-muted-foreground" />;
+      default:
+        return null;
     }
   };
 
@@ -94,7 +98,11 @@ const DMListScreen: React.FC<Props> = ({ navigate, goBack, chats = [], isLoading
         {isLoading ? (
           <div className="p-4 space-y-4 animate-in fade-in duration-300">
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="flex items-center gap-4 p-4" style={{ animationDelay: `${i * 80}ms` }}>
+              <div
+                key={i}
+                className="flex items-center gap-4 p-4"
+                style={{ animationDelay: `${i * 80}ms` }}
+              >
                 <Skeleton className="w-14 h-14 rounded-full shrink-0" />
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-4 w-1/3" />
@@ -134,26 +142,38 @@ const DMListScreen: React.FC<Props> = ({ navigate, goBack, chats = [], isLoading
 
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-baseline mb-1">
-                  <h3 className="font-bold text-foreground truncate group-hover:text-primary transition-colors">{chat.name}</h3>
-                  <span className={cn(
-                    "text-[10px] font-bold uppercase tracking-wider",
-                    chat.unreadCount > 0 ? 'text-primary' : 'text-muted-foreground'
-                  )}>
+                  <h3 className="font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                    {chat.name}
+                  </h3>
+                  <span
+                    className={cn(
+                      'text-[10px] font-bold uppercase tracking-wider',
+                      chat.unreadCount > 0 ? 'text-primary' : 'text-muted-foreground'
+                    )}
+                  >
                     {chat.time}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-1.5 text-sm text-muted-foreground truncate pr-2 font-medium">
-                    {chat.status && !chat.isGroup && !chat.isCommunity && getStatusIcon(chat.status)}
-                    <span className={cn(
-                      "truncate",
-                      chat.unreadCount > 0 && "text-foreground font-semibold"
-                    )}>
+                    {chat.status &&
+                      !chat.isGroup &&
+                      !chat.isCommunity &&
+                      getStatusIcon(chat.status)}
+                    <span
+                      className={cn(
+                        'truncate',
+                        chat.unreadCount > 0 && 'text-foreground font-semibold'
+                      )}
+                    >
                       {chat.lastMessage}
                     </span>
                   </div>
                   {chat.unreadCount > 0 && (
-                    <Badge variant="default" className="rounded-full h-5 min-w-[20px] px-1 justify-center bg-primary hover:bg-primary shadow-lg shadow-primary/20">
+                    <Badge
+                      variant="default"
+                      className="rounded-full h-5 min-w-[20px] px-1 justify-center bg-primary hover:bg-primary shadow-lg shadow-primary/20"
+                    >
                       {chat.unreadCount}
                     </Badge>
                   )}

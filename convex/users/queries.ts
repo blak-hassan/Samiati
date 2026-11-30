@@ -1,14 +1,19 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "./utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
-// Fields to strip from public profiles
-const SENSITIVE_FIELDS = ['email', 'clerkId', 'moderatorStatus', 'lastSeen', 'isOnline'] as const;
+// Public profile identity matches the dashboard projection; account controls stay private.
+const PUBLIC_PROFILE_FIELDS = [
+    '_id', '_creationTime', 'name', 'handle', 'avatar', 'bio', 'culturalBackground',
+    'location', 'xp', 'level', 'badges', 'followerCount', 'followingCount', 'languages',
+    'role', 'isGuest', 'joinedAt',
+] as const;
 
 function sanitizeUser(user: Record<string, unknown>) {
-    const sanitized = { ...user };
-    for (const field of SENSITIVE_FIELDS) {
-        sanitized[field] = undefined;
+    const sanitized: Record<string, unknown> = {};
+    for (const field of PUBLIC_PROFILE_FIELDS) {
+        if (user[field] !== undefined) sanitized[field] = user[field];
     }
     return sanitized;
 }
@@ -19,6 +24,37 @@ function isProfileVisible(user: Record<string, unknown>, viewerId?: string): boo
     // If the profile is set to hidden, only the owner (handled above) can see it
     return user.profileVisible !== false;
 }
+
+/**
+ * Read the signed-in user's account-scoped settings.
+ *
+ * The settings screens need the saved notification preferences and privacy
+ * flags so they render the real state instead of local component state.
+ * Guests have no persisted preferences, so the defaults are returned.
+ */
+export const getAccountSettings = query({
+    args: {},
+    handler: async (ctx) => {
+        const user = await getCurrentUser(ctx);
+        if (!user) return null;
+
+        return {
+            notificationPreferences: {
+                pauseAll: user.notificationPreferences?.pauseAll ?? false,
+                changa: user.notificationPreferences?.changa ?? true,
+                moderation: user.notificationPreferences?.moderation ?? true,
+                sessions: user.notificationPreferences?.sessions ?? true,
+                emailDigest: user.notificationPreferences?.emailDigest ?? false,
+            },
+            privacy: {
+                profileVisible: user.profileVisible ?? true,
+                showChanga: user.showChanga ?? true,
+                voiceDataAllowed: user.voiceDataAllowed ?? true,
+                culturalDataAllowed: user.culturalDataAllowed ?? true,
+            },
+        };
+    },
+});
 
 export const getProfile = query({
     args: {
@@ -71,6 +107,7 @@ export const getFollowers = query({
         userId: v.id("users"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const currentUser = await getCurrentUser(ctx);
         const isSelf = currentUser?._id === args.userId;
 
@@ -95,6 +132,7 @@ export const getFollowing = query({
         userId: v.id("users"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const currentUser = await getCurrentUser(ctx);
         const isSelf = currentUser?._id === args.userId;
 

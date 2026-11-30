@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import React, { createContext, useContext, ReactNode, useMemo, useState } from "react";
+import React, { createContext, useContext, ReactNode, useMemo, useState } from 'react';
 import {
   ContributionItem,
   LanguageSkill,
@@ -8,13 +8,20 @@ import {
   NotificationItem,
   ValidationItem,
   Challenge,
-} from "@/types";
+} from '@/types';
 import {
   buildValidationItemFromContribution,
   getContributionStatusMeta,
   mapModerationStatusToContributionStatus,
   normalizeContributionItem,
-} from "@/lib/changaModeration";
+} from '@/lib/changaModeration';
+import {
+  MOCK_MY_CONTRIBUTIONS,
+  MOCK_BASE_MODERATION_ITEMS,
+  MOCK_USER_LANGUAGES,
+  MOCK_NOTIFICATIONS,
+  MOCK_CHALLENGES,
+} from '@/data/mockChangaData';
 
 interface MockUser {
   id: string;
@@ -37,8 +44,12 @@ interface UserContextType {
   setMyContributions: React.Dispatch<React.SetStateAction<ContributionItem[]>>;
   saveContribution: (item: ContributionItem) => ContributionItem;
   moderationItems: ValidationItem[];
-  reviewContribution: (id: string, action: "approved" | "critiqued" | "rejected", comment?: string) => void;
-  voteOnModerationItem: (id: string, direction: "up" | "down" | null) => void;
+  reviewContribution: (
+    id: string,
+    action: 'approved' | 'critiqued' | 'rejected',
+    comment?: string
+  ) => void;
+  voteOnModerationItem: (id: string, direction: 'up' | 'down' | null) => void;
   notifications: NotificationItem[];
   setNotifications: React.Dispatch<React.SetStateAction<NotificationItem[]>>;
   unreadCount: number;
@@ -51,14 +62,14 @@ interface UserContextType {
 const MockUserContext = createContext<UserContextType | null>(null);
 
 const STORAGE_KEYS = {
-  contributions: "samiati_my_contributions",
-  moderationItems: "samiati_moderation_items",
-  notifications: "samiati_notifications",
-  challenges: "samiati_challenges",
+  contributions: 'samiati_my_contributions',
+  moderationItems: 'samiati_moderation_items',
+  notifications: 'samiati_notifications',
+  challenges: 'samiati_challenges',
 } as const;
 
 const loadStoredState = <T,>(key: string, fallback: T): T => {
-  if (typeof window === "undefined") return fallback;
+  if (typeof window === 'undefined') return fallback;
 
   try {
     const raw = localStorage.getItem(key);
@@ -70,7 +81,7 @@ const loadStoredState = <T,>(key: string, fallback: T): T => {
 };
 
 const persistStoredState = <T,>(key: string, value: T) => {
-  if (typeof window === "undefined") return;
+  if (typeof window === 'undefined') return;
 
   try {
     console.log(`Persisting ${key}:`, value);
@@ -92,33 +103,52 @@ function initializeGlobalState() {
   if (globalInitialized) return;
   globalInitialized = true;
 
-  globalLanguages = [];
-  globalMyContributions = loadStoredState<ContributionItem[]>(STORAGE_KEYS.contributions, []);
-  globalModerationItems = loadStoredState<ValidationItem[]>(STORAGE_KEYS.moderationItems, []);
-  globalNotifications = loadStoredState(STORAGE_KEYS.notifications, []);
-  globalChallenges = loadStoredState(STORAGE_KEYS.challenges, []);
+  globalLanguages = MOCK_USER_LANGUAGES;
+  const storedContributions = loadStoredState<ContributionItem[]>(STORAGE_KEYS.contributions, []);
+  globalMyContributions =
+    storedContributions.length > 0 ? storedContributions : MOCK_MY_CONTRIBUTIONS;
+
+  const storedModeration = loadStoredState<ValidationItem[]>(STORAGE_KEYS.moderationItems, []);
+  globalModerationItems =
+    storedModeration.length > 0 ? storedModeration : MOCK_BASE_MODERATION_ITEMS;
+
+  const storedNotifications = loadStoredState<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+  globalNotifications = storedNotifications.length > 0 ? storedNotifications : MOCK_NOTIFICATIONS;
+
+  const storedChallenges = loadStoredState<Challenge[]>(STORAGE_KEYS.challenges, []);
+  globalChallenges = storedChallenges.length > 0 ? storedChallenges : MOCK_CHALLENGES;
 }
 
 export const ClerkProvider = ({ children }: { children: ReactNode }) => {
-  const mockUser = useMemo(() => ({
-    id: "u_current",
-    fullName: "Mock User",
-    username: "you",
-    imageUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo",
-    primaryEmailAddress: { emailAddress: "mock@example.com" },
-  }), []);
+  const mockUser = useMemo(
+    () => ({
+      id: 'u_current',
+      fullName: 'Mock User',
+      username: 'you',
+      imageUrl:
+        'https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo',
+      primaryEmailAddress: { emailAddress: 'mock@example.com' },
+    }),
+    []
+  );
 
   // Lazy state initialization — restores persisted user data from localStorage
   const [languages, setLanguages] = useState<LanguageSkill[]>(() => {
     initializeGlobalState();
     return globalLanguages;
   });
-  const [myContributions, setMyContributionsInternal] = useState<ContributionItem[]>(() => globalMyContributions);
-  const [baseModerationItems, setBaseModerationItemsInternal] = useState<ValidationItem[]>(() => globalModerationItems);
-  const [notifications, setNotificationsInternal] = useState<NotificationItem[]>(() => globalNotifications);
+  const [myContributions, setMyContributionsInternal] = useState<ContributionItem[]>(
+    () => globalMyContributions
+  );
+  const [baseModerationItems, setBaseModerationItemsInternal] = useState<ValidationItem[]>(
+    () => globalModerationItems
+  );
+  const [notifications, setNotificationsInternal] = useState<NotificationItem[]>(
+    () => globalNotifications
+  );
   const [challenges, setChallengesInternal] = useState<Challenge[]>(() => globalChallenges);
 
-  const unreadCount = useMemo(() => notifications.filter(n => !n.isRead).length, [notifications]);
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.isRead).length, [notifications]);
 
   const moderationItems = useMemo(() => {
     const derivedItems = myContributions.map(buildValidationItemFromContribution);
@@ -137,7 +167,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
           name: mockUser.fullName,
           handle: mockUser.username,
           avatar: mockUser.imageUrl,
-        }),
+        })
       );
     } else {
       globalMyContributions = val.map((item) =>
@@ -146,7 +176,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
           name: mockUser.fullName,
           handle: mockUser.username,
           avatar: mockUser.imageUrl,
-        }),
+        })
       );
     }
     persistStoredState(STORAGE_KEYS.contributions, globalMyContributions);
@@ -154,7 +184,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const setBaseModerationItems = (val: React.SetStateAction<ValidationItem[]>) => {
-    if (typeof val === "function") {
+    if (typeof val === 'function') {
       globalModerationItems = val(globalModerationItems);
     } else {
       globalModerationItems = val;
@@ -174,11 +204,11 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
   };
 
   const markAsRead = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
   };
 
   const saveContribution = (item: ContributionItem) => {
@@ -201,15 +231,15 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
 
       return normalized;
     } catch (error) {
-      console.error("Error saving contribution:", error);
+      console.error('Error saving contribution:', error);
       return item;
     }
   };
 
   const reviewContribution = (
     id: string,
-    action: "approved" | "critiqued" | "rejected",
-    comment?: string,
+    action: 'approved' | 'critiqued' | 'rejected',
+    comment?: string
   ) => {
     const review: ModerationReview = {
       moderator: {
@@ -224,7 +254,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const nextModerationStatus =
-      action === "approved" ? "approved" : action === "critiqued" ? "needs_revision" : "rejected";
+      action === 'approved' ? 'approved' : action === 'critiqued' ? 'needs_revision' : 'rejected';
     const mappedStatus = mapModerationStatusToContributionStatus(nextModerationStatus);
     const meta = getContributionStatusMeta(mappedStatus);
 
@@ -235,17 +265,17 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
         prev.map((item) =>
           item.id === id
             ? {
-              ...item,
-              moderationStatus: nextModerationStatus,
-              status: mappedStatus,
-              statusColor: meta.statusColor,
-              dotColor: meta.dotColor,
-              reviewHistory: [...(item.reviewHistory || []), review],
-              moderatorNotes: comment || item.moderatorNotes,
-              reviewedAt: review.timestamp,
-            }
-            : item,
-        ),
+                ...item,
+                moderationStatus: nextModerationStatus,
+                status: mappedStatus,
+                statusColor: meta.statusColor,
+                dotColor: meta.dotColor,
+                reviewHistory: [...(item.reviewHistory || []), review],
+                moderatorNotes: comment || item.moderatorNotes,
+                reviewedAt: review.timestamp,
+              }
+            : item
+        )
       );
       return;
     }
@@ -254,22 +284,22 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
       prev.map((item) =>
         item.id === id
           ? {
-            ...item,
-            status: nextModerationStatus,
-            reviews: [...item.reviews, review],
-          }
-          : item,
-      ),
+              ...item,
+              status: nextModerationStatus,
+              reviews: [...item.reviews, review],
+            }
+          : item
+      )
     );
   };
 
-  const voteOnModerationItem = (id: string, direction: "up" | "down" | null) => {
+  const voteOnModerationItem = (id: string, direction: 'up' | 'down' | null) => {
     const contributionExists = globalMyContributions.some((item) => item.id === id);
 
     const getVoteState = (
-      currentVote: "up" | "down" | null | undefined,
+      currentVote: 'up' | 'down' | null | undefined,
       likes: number,
-      dislikes: number,
+      dislikes: number
     ) => {
       let nextLikes = likes;
       let nextDislikes = dislikes;
@@ -277,13 +307,13 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
 
       if (currentVote === direction) {
         nextVote = null;
-        if (direction === "up") nextLikes -= 1;
-        if (direction === "down") nextDislikes -= 1;
+        if (direction === 'up') nextLikes -= 1;
+        if (direction === 'down') nextDislikes -= 1;
       } else {
-        if (currentVote === "up") nextLikes -= 1;
-        if (currentVote === "down") nextDislikes -= 1;
-        if (direction === "up") nextLikes += 1;
-        if (direction === "down") nextDislikes += 1;
+        if (currentVote === 'up') nextLikes -= 1;
+        if (currentVote === 'down') nextDislikes -= 1;
+        if (direction === 'up') nextLikes += 1;
+        if (direction === 'down') nextDislikes += 1;
         nextVote = direction;
       }
 
@@ -294,9 +324,13 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
       setMyContributions((prev) =>
         prev.map((item) => {
           if (item.id !== id) return item;
-          const { nextLikes, nextDislikes, nextVote } = getVoteState(item.userVote, item.likes, item.dislikes);
+          const { nextLikes, nextDislikes, nextVote } = getVoteState(
+            item.userVote,
+            item.likes,
+            item.dislikes
+          );
           return { ...item, likes: nextLikes, dislikes: nextDislikes, userVote: nextVote };
-        }),
+        })
       );
       return;
     }
@@ -307,7 +341,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
         const { nextLikes, nextDislikes, nextVote } = getVoteState(
           item.sentiment.userVote,
           item.sentiment.upvotes,
-          item.sentiment.downvotes,
+          item.sentiment.downvotes
         );
         return {
           ...item,
@@ -318,7 +352,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
             userVote: nextVote,
           },
         };
-      }),
+      })
     );
   };
 
@@ -329,26 +363,28 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <MockUserContext.Provider value={{
-      user: mockUser,
-      isLoaded: true,
-      isSignedIn: true,
-      languages,
-      setLanguages,
-      myContributions,
-      setMyContributions,
-      saveContribution,
-      moderationItems,
-      reviewContribution,
-      voteOnModerationItem,
-      notifications,
-      setNotifications,
-      unreadCount,
-      markAllAsRead,
-      markAsRead,
-      challenges,
-      addChallenge
-    }}>
+    <MockUserContext.Provider
+      value={{
+        user: mockUser,
+        isLoaded: true,
+        isSignedIn: true,
+        languages,
+        setLanguages,
+        myContributions,
+        setMyContributions,
+        saveContribution,
+        moderationItems,
+        reviewContribution,
+        voteOnModerationItem,
+        notifications,
+        setNotifications,
+        unreadCount,
+        markAllAsRead,
+        markAsRead,
+        challenges,
+        addChallenge,
+      }}
+    >
       {children}
     </MockUserContext.Provider>
   );
@@ -356,32 +392,34 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
 
 export const useUser = () => {
   const context = useContext(MockUserContext);
-  return context || {
-    user: null,
-    isLoaded: true,
-    isSignedIn: false,
-    languages: [],
-    setLanguages: () => { },
-    myContributions: [],
-    setMyContributions: () => { },
-    saveContribution: (item: ContributionItem) => item,
-    moderationItems: [],
-    reviewContribution: () => { },
-    voteOnModerationItem: () => { },
-    notifications: [],
-    setNotifications: () => { },
-    unreadCount: 0,
-    markAllAsRead: () => { },
-    markAsRead: () => { },
-    challenges: [],
-    addChallenge: () => { }
-  };
+  return (
+    context || {
+      user: null,
+      isLoaded: true,
+      isSignedIn: false,
+      languages: [],
+      setLanguages: () => {},
+      myContributions: [],
+      setMyContributions: () => {},
+      saveContribution: (item: ContributionItem) => item,
+      moderationItems: [],
+      reviewContribution: () => {},
+      voteOnModerationItem: () => {},
+      notifications: [],
+      setNotifications: () => {},
+      unreadCount: 0,
+      markAllAsRead: () => {},
+      markAsRead: () => {},
+      challenges: [],
+      addChallenge: () => {},
+    }
+  );
 };
 
 export const useAuth = () => ({
-  userId: "u_current",
-  sessionId: "sess_mock",
-  getToken: async () => "mock_token",
+  userId: 'u_current',
+  sessionId: 'sess_mock',
+  getToken: async () => 'mock_token',
   isLoaded: true,
   isSignedIn: true,
 });
@@ -409,9 +447,5 @@ export const useMutation = (_name: string) => {
 };
 
 export const MockProviders = ({ children }: { children: ReactNode }) => {
-  return (
-    <ClerkProvider>
-      {children}
-    </ClerkProvider>
-  );
+  return <ClerkProvider>{children}</ClerkProvider>;
 };

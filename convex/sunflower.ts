@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { requireAuthenticatedAction, enforceAiQuotaAction } from "./lib/aiSecurity";
+import { inferText, type TextInferenceMessage } from "./lib/textInference";
+import { requireLegacyAi } from "./lib/capabilities";
 
 // =============================================================================
 // AI SERVICE — Sunflower-Gemma4-E2B via HuggingFace Inference API
@@ -10,46 +12,23 @@ import { requireAuthenticatedAction, enforceAiQuotaAction } from "./lib/aiSecuri
 // Model: BlakHasan/Sunflower-Gemma4-E2B (69 African languages)
 // =============================================================================
 
-const SUNFLOWER_URL = "https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B";
 const MAX_MESSAGE_LENGTH = 10000;
 const MAX_HISTORY_LENGTH = 20;
 
 async function callSunflower(
-    messages: { role: string; content: string }[],
+    messages: TextInferenceMessage[],
     maxTokens = 1024,
     temperature = 0.7,
 ): Promise<string> {
-    const apiKey = process.env.HUGGINGFACE_API_KEY;
-    if (!apiKey) {
-        throw new Error("HUGGINGFACE_API_KEY not configured in Convex Dashboard.");
+    requireLegacyAi();
+    let result: Awaited<ReturnType<typeof inferText>>;
+    try {
+        result = await inferText(messages, { maxTokens, temperature });
+    } catch {
+        throw new Error("Text inference failed. Please try again.");
     }
-
-    const response = await fetch(SUNFLOWER_URL, {
-        method: "POST",
-        headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-            model: "BlakHasan/Sunflower-Gemma4-E2B",
-            messages,
-            max_tokens: maxTokens,
-            temperature,
-        }),
-    });
-
-    if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`[Sunflower] API Error (${response.status}):`, errorText);
-        if (response.status === 503) throw new Error("Model is loading, please try again in a moment.");
-        if (response.status === 429) throw new Error("Rate limit exceeded. Please wait and try again.");
-        throw new Error(`API error: ${response.status}`);
-    }
-
-    const result = await response.json();
-    const content = result?.choices?.[0]?.message?.content;
-    if (!content) throw new Error("Unexpected response format from Sunflower API.");
-    return content.trim();
+    if (!result.ok) throw new Error(result.safeMessage);
+    return result.content;
 }
 
 export const sendMessage = action({
@@ -62,6 +41,7 @@ export const sendMessage = action({
     },
     handler: async (ctx, args) => {
         await requireAuthenticatedAction(ctx);
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "chat");
 
         if (args.userMessage.length > MAX_MESSAGE_LENGTH) {
@@ -76,7 +56,7 @@ export const sendMessage = action({
 
         const limitedHistory = args.conversationHistory.slice(-MAX_HISTORY_LENGTH);
 
-        const messages = [
+        const messages: TextInferenceMessage[] = [
             {
                 role: "system",
                 content: "You are Samiati, a friendly AI assistant focused on African languages and culture. Reply naturally and helpfully.",
@@ -91,8 +71,7 @@ export const sendMessage = action({
         try {
             return await callSunflower(messages, 1024, 0.9);
         } catch (error) {
-            console.error("[Sunflower] sendMessage failed:", error);
-            return `ERROR: ${error instanceof Error ? error.message : "Failed to get response."}`;
+            return `ERROR: ${error instanceof Error ? error.message : "Text inference failed. Please try again."}`;
         }
     },
 });
@@ -116,6 +95,7 @@ interface SearchResult {
 // Shared search core. Kept free of auth/quota so internal callers (SMS
 // pipeline) can reuse it; every public entry point must gate it.
 export async function runSearchCore(args: SearchArgs): Promise<SearchResult> {
+    requireLegacyAi();
     if (args.query.length > MAX_QUERY_LENGTH) {
         return { answer: "ERROR: Query too long. Please keep queries under 5,000 characters.", sources: [], followUps: [] };
     }
@@ -135,7 +115,7 @@ export async function runSearchCore(args: SearchArgs): Promise<SearchResult> {
         ? `\n\nThe user attached a document. Use it as the primary context when answering:\n---\n${doc}\n---`
         : "";
 
-    const messages = [
+    const messages: TextInferenceMessage[] = [
         {
             role: "system",
             content: `You are Samiati, an AI assistant focused on African languages and culture. ${langInstruction}`,
@@ -186,8 +166,8 @@ Question: ${args.query}`,
 
         return { answer, sources, followUps };
     } catch (error) {
-        console.error("[Sunflower] search failed:", error);
-        return { answer: `ERROR: ${error instanceof Error ? error.message : "Search failed."}`, sources: [], followUps: [] };
+        const safeMessage = error instanceof Error ? error.message : "Text inference failed. Please try again.";
+        return { answer: `ERROR: ${safeMessage}`, sources: [], followUps: [] };
     }
 }
 
@@ -204,6 +184,7 @@ export const search = action({
     },
     handler: async (ctx, args) => {
         await requireAuthenticatedAction(ctx);
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "search");
         if (args.language.length > 100) {
             return { answer: "ERROR: Invalid language.", sources: [], followUps: [] };

@@ -1,14 +1,10 @@
-"use client";
+'use client';
 
-import PrivacyPolicyScreen from "@/components/screens/PrivacyPolicyScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import PrivacyPolicyScreen from '@/components/screens/PrivacyPolicyScreen';
+import { useNavigation } from '@/hooks/useNavigation';
 
 export default function PrivacyPolicyPage() {
-    const { goBack } = useNavigation();
+  const { goBack } = useNavigation();
 
-    return (
-        <PrivacyPolicyScreen
-            goBack={goBack}
-        />
-    );
+  return <PrivacyPolicyScreen goBack={goBack} />;
 }

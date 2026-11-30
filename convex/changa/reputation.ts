@@ -1,26 +1,37 @@
-import { mutation, query, type MutationCtx } from "../_generated/server";
-import { v } from "convex/values";
-import { getCurrentUser, isModerator } from "../users/utils";
-import type { Doc, Id } from "../_generated/dataModel";
+import { mutation, query } from '../_generated/server';
+import { v } from 'convex/values';
+import type { Doc, Id } from '../_generated/dataModel';
+import type { MutationCtx } from '../_generated/server';
+import {
+  requireChangaPilotAccount,
+  requireChangaPilotLanguage,
+  requireChangaPilotManager,
+} from '../lib/changaPilot';
+import { requireCapability } from '../lib/capabilities';
 
 // Get the highest active, unexpired role grant for a user in a language.
 export const getMyChangaRole = query({
     args: {
         languageCode: v.optional(v.string()),
+        expectedClerkId: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) return null;
+        const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+        if (args.languageCode === undefined) return null;
+        const language = requireChangaPilotLanguage(access, args.languageCode);
+        const user = access.account;
+        if (user.role === "admin" || user.role === "moderator") return "language_moderator" as const;
 
         const grants = await ctx.db.query("changaRoleGrants")
             .withIndex("by_user_language", (q) =>
-                q.eq("userId", user._id).eq("languageCode", args.languageCode ?? ""),
+                q.eq("userId", user._id).eq("languageCode", language),
             )
-            .collect();
+            .take(51);
+        if (grants.length > 50) throw new Error("Changa role history exceeds the supported limit");
 
         const now = Date.now();
         const active = grants
-            .filter((grant) => grant.status === "active" && (!grant.expiresAt || grant.expiresAt > now))
+            .filter((grant) => grant.status === "active" && (grant.expiresAt === undefined || (Number.isFinite(grant.expiresAt) && grant.expiresAt > now)))
             .sort((a, b) => roleRank(b.role) - roleRank(a.role));
 
         return active[0]?.role ?? null;
@@ -32,6 +43,7 @@ export const grantChangaRole = mutation({
     args: {
         userId: v.id("users"),
         languageCode: v.optional(v.string()),
+        expectedClerkId: v.optional(v.string()),
         role: v.union(
             v.literal("new_contributor"),
             v.literal("contributor"),
@@ -42,17 +54,34 @@ export const grantChangaRole = mutation({
         ),
     },
     handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user || !isModerator(user)) {
-            throw new Error("Unauthorized: Only moderators can grant Changa roles");
-        }
+        requireCapability("changaIntake");
+        const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+        requireChangaPilotManager(access);
+        if (args.languageCode === undefined) throw new Error("Select a permitted role language");
+        const languageCode = requireChangaPilotLanguage(access, args.languageCode);
+        const target = await ctx.db.get(args.userId);
+        if (!target || target.isGuest || !target.clerkId || !access.policy.subjects.has(target.clerkId))
+            throw new Error("Role target must be an existing pilot cohort member");
 
         // Revoke any existing active grant for this scope so the new one supersedes it.
         const existing = await ctx.db.query("changaRoleGrants")
             .withIndex("by_user_language", (q) =>
-                q.eq("userId", args.userId).eq("languageCode", args.languageCode ?? ""),
+                q.eq("userId", args.userId).eq("languageCode", languageCode),
             )
-            .collect();
+            .take(51);
+        if (existing.length > 50) throw new Error("Changa role history exceeds the supported limit");
+
+        const active = existing.find((grant) => grant.status === "active" && grant.role === args.role &&
+            (grant.expiresAt === undefined || (Number.isFinite(grant.expiresAt) && grant.expiresAt > Date.now())));
+        if (active) {
+            // Reusing the desired row must still supersede any conflicting
+            // active grant; otherwise an explicit downgrade leaves authority.
+            await Promise.all(existing
+                .filter((grant) => grant._id !== active._id && grant.status === "active")
+                .map((grant) => ctx.db.patch(grant._id, { status: "revoked" })));
+            return active._id;
+        }
+        if (existing.length >= 50) throw new Error("Changa role history exceeds the supported limit");
 
         await Promise.all(existing
             .filter((grant) => grant.status === "active")
@@ -60,132 +89,66 @@ export const grantChangaRole = mutation({
 
         return ctx.db.insert("changaRoleGrants", {
             userId: args.userId,
-            languageCode: args.languageCode,
+            languageCode,
             role: args.role,
-            grantedBy: user._id,
+            grantedBy: access.account._id,
             status: "active",
             grantedAt: Date.now(),
         });
     },
 });
 
-// Compute a reviewer's accuracy against gold tasks. Called when a vote on a
-// known gold submission is submitted, or periodically.
+// Revision-bound audited gold evidence is not currently available. Do not
+// infer calibration from a free-text review summary or scan vote history.
 export const getReviewerCalibration = query({
-    args: {
-        userId: v.optional(v.id("users")),
-        languageCode: v.optional(v.string()),
-    },
-    handler: async (ctx, args) => {
-        const currentUser = await getCurrentUser(ctx);
-        if (!currentUser) return null;
-
-        const targetUser = args.userId ?? currentUser._id;
-        if (args.userId && args.userId !== currentUser._id && !isModerator(currentUser)) {
-            throw new Error("Unauthorized");
-        }
-
-        // Find all votes cast by this reviewer.
-        const votes = await ctx.db.query("changaValidationVotes")
-            .withIndex("by_validator", (q) => q.eq("validatorId", targetUser))
-            .collect();
-
-        // Fetch the corresponding submissions to find gold items.
-        const goldResults: Array<{ correct: boolean; vote: string }> = [];
-        for (const vote of votes) {
-            const submission = await ctx.db.get(vote.submissionId);
-            if (!submission) continue;
-            if (args.languageCode && submission.languageCode !== args.languageCode) continue;
-            // A gold submission has a curated example of type validation_gold.
-            const goldExample = await ctx.db.query("changaCuratedExamples")
-                .withIndex("by_sourceSubmission", (q) => q.eq("sourceSubmissionId", vote.submissionId))
-                .first();
-            if (!goldExample || goldExample.exampleType !== "validation_gold") continue;
-
-            const expectedVote = goldExample.reviewSummary === "accept" ? "accept" : "reject";
-            goldResults.push({ correct: vote.vote === expectedVote, vote: vote.vote });
-        }
-
-        if (goldResults.length === 0) {
-            return { sampleSize: 0, goldAccuracy: null };
-        }
-
-        const correctCount = goldResults.filter((r) => r.correct).length;
-        return {
-            sampleSize: goldResults.length,
-            goldAccuracy: correctCount / goldResults.length,
-        };
-    },
+  args: {
+    userId: v.optional(v.id('users')),
+    languageCode: v.optional(v.string()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    if (args.userId !== undefined && args.userId !== access.account._id)
+      throw new Error('Changa calibration only exposes the authenticated owner');
+    if (args.languageCode !== undefined) requireChangaPilotLanguage(access, args.languageCode);
+    return {
+      sampleSize: 0,
+      goldAccuracy: null,
+      available: false as const,
+      reason: 'no_revision_bound_gold_evidence' as const,
+    };
+  },
 });
 
-// Rolling reviewer statistics. `voteAccepted` tracks acceptance behaviour;
-// `agreesWithOutcome` tracks agreement with the final decision that this
-// vote's submission reached (the reviewer-quality signal). The two metrics
-// must never be conflated.
+// Retired compatibility symbol. Boolean caller claims are not authoritative
+// evidence and this function intentionally performs no database reads/writes.
 export async function recordValidationStats(
-    ctx: { db: MutationCtx["db"] },
-    userId: Id<"users">,
-    params: { voteAccepted: boolean; agreesWithOutcome: boolean },
-): Promise<Id<"changaUserStats"> | null> {
-    const db = ctx.db;
-    const stats = await db.query("changaUserStats")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .first();
-
-    const validationCount = (stats?.validationCount ?? 0) + 1;
-    const acceptRate = params.voteAccepted
-        ? Math.round(((stats?.acceptRate ?? 0) * (validationCount - 1) + 1) / validationCount * 100) / 100
-        : stats?.acceptRate ?? 0;
-    const reviewAgreementRate = params.agreesWithOutcome
-        ? Math.round(((stats?.reviewAgreementRate ?? 0) * (validationCount - 1) + 1) / validationCount * 100) / 100
-        : stats?.reviewAgreementRate ?? 0;
-    const trustScore = Math.min(1, Math.max(0, (stats?.trustScore ?? 0.5) + (params.agreesWithOutcome ? 0.02 : -0.01)));
-
-    if (stats) {
-        await db.patch(stats._id, {
-            validationCount,
-            acceptRate,
-            reviewAgreementRate,
-            trustScore,
-            lastActiveDate: new Date().toISOString().slice(0, 10),
-        });
-        return stats._id;
-    }
-
-    return db.insert("changaUserStats", {
-        userId,
-        contributionCount: 0,
-        validationCount,
-        acceptRate,
-        reviewAgreementRate,
-        trustScore,
-        streakDays: 1,
-        lastActiveDate: new Date().toISOString().slice(0, 10),
-    });
+  _ctx: { db: MutationCtx['db'] },
+  _userId: Id<'users'>,
+  _params: { voteAccepted: boolean; agreesWithOutcome: boolean }
+): Promise<never> {
+  void _ctx;
+  void _userId;
+  void _params;
+  throw new Error('Incremental Changa statistics writer is retired; use bounded recomputation');
 }
 
-// Manual recompute entry point (moderator only). The submission pipeline
-// records statistics via recordValidationStats inside the vote mutation.
+// Retained registered API and validators for compatibility; execution is
+// retired because caller-supplied booleans cannot establish review outcomes.
 export const updateUserStatsAfterVote = mutation({
-    args: {
-        userId: v.id("users"),
-        voteAccepted: v.boolean(),
-        agreesWithOutcome: v.boolean(),
-    },
-    handler: async (ctx, args) => {
-        const user = await getCurrentUser(ctx);
-        if (!user || !isModerator(user)) {
-            throw new Error("Unauthorized");
-        }
-
-        return recordValidationStats(ctx, args.userId, {
-            voteAccepted: args.voteAccepted,
-            agreesWithOutcome: args.agreesWithOutcome,
-        });
-    },
+  args: {
+    userId: v.id('users'),
+    voteAccepted: v.boolean(),
+    agreesWithOutcome: v.boolean(),
+  },
+  handler: async (_ctx, _args) => {
+    void _ctx;
+    void _args;
+    throw new Error('Caller-supplied Changa statistics updates are retired');
+  },
 });
 
-export type UserStatsDoc = Doc<"changaUserStats">;
+export type UserStatsDoc = Doc<'changaUserStats'>;
 
 function roleRank(role: string | undefined): number {
     const ranks: Record<string, number> = {
@@ -193,8 +156,8 @@ function roleRank(role: string | undefined): number {
         contributor: 2,
         trusted_contributor: 3,
         community_reviewer: 4,
-        language_moderator: 5,
-        verified_expert: 6,
+        language_moderator: 6,
+        verified_expert: 5,
     };
     return ranks[role || ""] ?? 0;
 }

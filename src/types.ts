@@ -1,4 +1,3 @@
-
 export enum Screen {
   WELCOME = 'WELCOME',
   SIGN_IN = 'SIGN_IN',
@@ -22,6 +21,7 @@ export enum Screen {
   CHANGA = 'CHANGA',
   CHANGA_ACTIVITY = 'CHANGA_ACTIVITY',
   CHANGA_CAMPAIGNS = 'CHANGA_CAMPAIGNS',
+  CHANGA_VALIDATE = 'CHANGA_VALIDATE',
   ADD_CONTRIBUTION = 'ADD_CONTRIBUTION',
   PEOPLE_TO_FOLLOW = 'PEOPLE_TO_FOLLOW',
   PROVERB_DETAIL = 'PROVERB_DETAIL',
@@ -31,6 +31,7 @@ export enum Screen {
   NOTIFICATIONS = 'NOTIFICATIONS',
   SETTINGS = 'SETTINGS',
   SETTINGS_ACCOUNT = 'SETTINGS_ACCOUNT',
+  SETTINGS_APPEARANCE = 'SETTINGS_APPEARANCE',
   SETTINGS_NOTIFICATIONS = 'SETTINGS_NOTIFICATIONS',
   SETTINGS_PRIVACY = 'SETTINGS_PRIVACY',
   SETTINGS_HELP = 'SETTINGS_HELP',
@@ -64,8 +65,7 @@ export enum Screen {
   PRIVACY_POLICY = 'PRIVACY_POLICY',
   COMMUNITIES = 'COMMUNITIES',
   GROUP_VIEW = 'GROUP_VIEW',
-  DARASA = 'DARASA',
-  DISCOVER = 'DISCOVER'
+  DISCOVER = 'DISCOVER',
 }
 
 export type NavigationParams = Record<string, unknown>;
@@ -88,12 +88,12 @@ export interface User {
   followingCount?: number;
   languages?: LanguageSkill[];
   // XP & Gamification fields
-  streakDays?: number;           // Current contribution streak
+  streakDays?: number; // Current contribution streak
   lastContributionDate?: string; // ISO date string for streak tracking
   contributionStats?: {
     totalApproved: number;
     totalPending: number;
-    byType: Record<string, number>;     // e.g., { 'Word': 45, 'Story': 12 }
+    byType: Record<string, number>; // e.g., { 'Word': 45, 'Story': 12 }
     byLanguage: Record<string, number>; // e.g., { 'Swahili': 30, 'Kikuyu': 27 }
   };
 }
@@ -180,7 +180,17 @@ export interface Post {
 
 export interface NotificationItem {
   id: string;
-  type: 'challenge' | 'contribution' | 'achievement' | 'comment' | 'system' | 'message' | 'moderation' | 'follow' | 'like' | 'repost';
+  type:
+    | 'challenge'
+    | 'contribution'
+    | 'achievement'
+    | 'comment'
+    | 'system'
+    | 'message'
+    | 'moderation'
+    | 'follow'
+    | 'like'
+    | 'repost';
   title: string;
   message: string;
   time: string;
@@ -201,7 +211,6 @@ export interface Conversation {
   category?: 'proverb' | 'story' | 'song' | 'history' | 'word' | 'general'; // Cultural category
   viewCount?: number; // How many people viewed this contribution
 }
-
 
 export interface LanguageSkill {
   id: string;
@@ -462,7 +471,7 @@ export enum ReportReason {
   INAPPROPRIATE = 'Inappropriate',
   MALICIOUS_LINK = 'Malicious Link',
   HARASSMENT = 'Harassment',
-  OTHER = 'Other'
+  OTHER = 'Other',
 }
 
 export type UserRole = 'admin' | 'moderator' | 'member' | 'guest';
@@ -477,8 +486,8 @@ export interface ChallengeInputField {
   options?: string[]; // For SELECT type
 }
 
-
-export type ChallengeType = 'ACCENT' | 'DIALECT' | 'ALPHABET' | 'TOTEM' | 'TRANSLATION' | 'STANDARD' | 'CUSTOM';
+export type ChallengeType =
+  'ACCENT' | 'DIALECT' | 'ALPHABET' | 'TOTEM' | 'TRANSLATION' | 'STANDARD' | 'CUSTOM';
 
 export interface ChallengeRole {
   userId: string;

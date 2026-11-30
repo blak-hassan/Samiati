@@ -1,19 +1,92 @@
-import type { Metadata, Viewport } from "next";
-import "./globals.css";
-import { Analytics } from "@vercel/analytics/react";
+import type { Metadata, Viewport } from 'next';
+import { Be_Vietnam_Pro, Instrument_Serif, Lexend, Outfit } from 'next/font/google';
+import localFont from 'next/font/local';
+import './globals.css';
+import { Analytics } from '@vercel/analytics/react';
+import SettingsApplier from '@/components/settings/SettingsApplier';
+
+const outfit = Outfit({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-samiati-outfit',
+});
+const bodyFont = Be_Vietnam_Pro({
+  weight: ['400', '500', '600', '700'],
+  subsets: ['latin'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-samiati-body',
+});
+const accentFont = Lexend({
+  subsets: ['latin'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-samiati-accent',
+});
+const editorialFont = Instrument_Serif({
+  weight: '400',
+  subsets: ['latin'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-samiati-editorial',
+});
+const materialSymbols = localFont({
+  src: './fonts/material-symbols-outlined.woff2',
+  display: 'block',
+  preload: false,
+  adjustFontFallback: false,
+  variable: '--font-samiati-symbols',
+});
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://samiati.ai';
 
 export const metadata: Metadata = {
-  title: "Samiati",
-  description: "Preserving African languages and digital storytelling",
+  title: {
+    template: '%s | Samiati',
+    default: 'Samiati',
+  },
+  description:
+    'Ask, explore, and create with AI in the language you call home. Samiati is an intelligent gateway to African knowledge, culture, journalism, and independent thinking.',
+  icons: { icon: '/samiati-logo.svg' },
+  openGraph: {
+    title: 'Samiati — African knowledge, in your language',
+    description:
+      'Discover African stories, journalism, and culture. Understand them in your own language with Samiati.',
+    url: siteUrl,
+    siteName: 'Samiati',
+    type: 'website',
+    locale: 'en',
+    images: [
+      {
+        url: `${siteUrl}/opengraph-image.svg`,
+        width: 1200,
+        height: 630,
+        alt: 'Samiati — Discover African stories, journalism, and culture',
+        type: 'image/svg+xml',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Samiati — African knowledge, in your language',
+    description:
+      'Discover African stories, journalism, and culture. Understand them in your own language with Samiati.',
+    images: [`${siteUrl}/opengraph-image.png`],
+  },
+  alternates: {
+    canonical: siteUrl,
+  },
 };
 
 // Resize the layout viewport when the on-screen keyboard opens so the
 // bottom-pinned chat input stays visible above it on mobile.
 export const viewport: Viewport = {
-  interactiveWidget: "resizes-content",
+  interactiveWidget: 'resizes-content',
+  viewportFit: 'cover',
 };
 
-import ConvexClientProvider from "./ConvexClientProvider";
+import ClerkClientProvider from './ClerkClientProvider';
+import ConvexClientProvider from './ConvexClientProvider';
 
 export default function RootLayout({
   children,
@@ -21,28 +94,30 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" style={{ viewTransitionName: 'root' }}>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Single combined stylesheet — loads all 3 families in one request */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&display=swap"
-        />
-        {/* Material Symbols: non-render-blocking (swap-in after load) */}
-        <link
-          rel="preload"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
-          as="style"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
-        />
-      </head>
-      <body className="antialiased font-body bg-background-light dark:bg-background-dark text-stone-900 dark:text-text-main transition-colors duration-300">
-        <ConvexClientProvider>{children}</ConvexClientProvider>
+    <html
+      lang="en"
+      className={`dark ${outfit.variable} ${bodyFont.variable} ${accentFont.variable} ${editorialFont.variable} ${materialSymbols.variable}`}
+      suppressHydrationWarning
+      style={{ viewTransitionName: 'root' }}
+    >
+      <body className="antialiased font-body bg-background text-foreground">
+        <SettingsApplier />
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
+        {/*
+          Clerk is mounted once, at the root, so every route — including the
+          sign-in, sign-up and forgot-password pages that render Clerk
+          components — has auth context available. Convex lives here too, so
+          routes outside /dashboard (checkout, settings/billing, the waitlist)
+          can query the backend. The dashboard's auth guard waits for Clerk
+          to resolve while sharing this single Convex connection.
+        */}
+        <ClerkClientProvider>
+          <ConvexClientProvider waitForAuth={false} withClerkProvider={false}>
+            {children}
+          </ConvexClientProvider>
+        </ClerkClientProvider>
         <Analytics />
       </body>
     </html>

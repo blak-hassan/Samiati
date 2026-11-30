@@ -1,5 +1,6 @@
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";import { internal } from "../_generated/api";
 import { v } from "convex/values";
+import { isCapabilityEnabled } from "../lib/capabilities";
 import {
     HARD_QUALITY_FLAGS,
     calculateTextSimilarity,
@@ -43,6 +44,7 @@ export const processQueuedRuns = internalAction({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args): Promise<number> => {
+        if (!isCapabilityEnabled("changaWorker")) return 0;
         const batch = await ctx.runQuery(internal.changa.worker.listQueuedRuns, {
             limit: args.limit ?? WORKER_BATCH_SIZE,
         });

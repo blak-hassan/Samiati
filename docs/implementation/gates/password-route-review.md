@@ -1,0 +1,10 @@
+# Gates: truthful password route integration
+
+- [x] G1: All existing password change/recovery routes and legacy screen callers stop collecting unused credentials or claiming unverified delivery/change success. Live recovery uses the existing identity-provider flow; demo remains provider-free.
+      CHECK: npx --no-install vitest run tests/password-recovery-boundary.test.tsx tests/password-route-review.test.tsx
+      EXPECT: Exit 0; no password/email inputs or fabricated success on direct legacy routes; no SDK/network calls in demo.
+      EVIDENCE: Exit 0; 2 test files / 10 tests passed. Static markup checks cover all four legacy auth screens, change-password, and the direct dashboard success URL. Clerk hooks throw if mounted. See `docs/implementation/PASSWORD_ROUTE_REVIEW_REPORT.md`.
+- [x] G2: Deep links remain compatible and unsupported auth slugs still return not found. The account settings identity-management control remains available without implementing custom password mutations.
+      EVIDENCE: Root actual DOM tests cover all four route slugs and notFound for unsupported, constructor, toString and __proto__. Root reproduced and fixed a Proxy sign-in requirement on legacy recovery URLs; exact public exceptions now pass while nested/unknown auth and unrelated protected paths still require sign-in. Account settings keeps its existing provider panel. The map is no longer exported from the Next page.
+- [x] G3: Focused tests, types, lint and formatting pass; independent Sol review records local acceptance separately from real Clerk staging verification.
+      EVIDENCE: Root accepts the corrections after four recovery/proxy/preflight suites passed 42 tests. The full subsequent source check passed 869 tests / 61 files, frontend types, source format and lint (zero errors, 193 warnings). A repeated explicit demo production build compiled/typechecked/generated 77 pages with telemetry/publication disabled. Real Clerk staging remains a separate unresolved release requirement; no identity-provider flow was opened or verified.

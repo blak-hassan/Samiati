@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { useNavigation } from "@/hooks/useNavigation";
-import { Button } from "@/components/ui/button";
-import { ArrowLeft } from "lucide-react";
+import { useNavigation } from '@/hooks/useNavigation';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
 
 export default function FeedPage() {
   const { goBack } = useNavigation();
@@ -23,9 +23,7 @@ export default function FeedPage() {
           Muchenee
         </h1>
 
-        <p className="text-lg font-medium text-stone-700 dark:text-stone-300">
-          Coming Soon
-        </p>
+        <p className="text-lg font-medium text-stone-700 dark:text-stone-300">Coming Soon</p>
       </div>
     </main>
   );

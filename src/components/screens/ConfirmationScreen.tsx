@@ -8,10 +8,19 @@ interface Props {
   icon?: string;
 }
 
-const ConfirmationScreen: React.FC<Props> = ({ title, message, onPrimary, onSecondary, icon = 'celebration' }) => {
+const ConfirmationScreen: React.FC<Props> = ({
+  title,
+  message,
+  onPrimary,
+  onSecondary,
+  icon = 'celebration',
+}) => {
   return (
     <div className="flex flex-col h-screen bg-background-light dark:bg-background-dark relative">
-      <button onClick={onSecondary || onPrimary} className="absolute top-4 right-4 p-2 text-stone-900 dark:text-white">
+      <button
+        onClick={onSecondary || onPrimary}
+        className="absolute top-4 right-4 p-2 text-stone-900 dark:text-white"
+      >
         <span className="material-symbols-outlined text-3xl">close</span>
       </button>
 
@@ -24,11 +33,17 @@ const ConfirmationScreen: React.FC<Props> = ({ title, message, onPrimary, onSeco
       </div>
 
       <div className="p-6 space-y-3 pb-8">
-        <button onClick={onPrimary} className="w-full py-3.5 bg-primary text-white font-bold rounded-xl hover:bg-primary-hover transition-colors">
+        <button
+          onClick={onPrimary}
+          className="w-full py-3.5 bg-primary text-white font-bold rounded-xl hover:bg-primary-hover transition-colors"
+        >
           View Details
         </button>
         {onSecondary && (
-          <button onClick={onSecondary} className="w-full py-3.5 bg-transparent text-text-muted hover:text-stone-900 dark:hover:text-white font-bold rounded-xl transition-colors">
+          <button
+            onClick={onSecondary}
+            className="w-full py-3.5 bg-transparent text-text-muted hover:text-stone-900 dark:hover:text-white font-bold rounded-xl transition-colors"
+          >
             Go Back
           </button>
         )}

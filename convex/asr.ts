@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { requireAuthenticatedAction, enforceAiQuotaAction } from "./lib/aiSecurity";
+import { requireCapability, requireLegacyAi } from "./lib/capabilities";
 
 // =============================================================================
 // PAZA WHISPER ASR SERVICE (HuggingFace Inference API)
@@ -22,6 +23,7 @@ interface TranscribeResult {
 }
 
 async function transcribeCore(audioBase64: string): Promise<TranscribeResult> {
+    requireLegacyAi();
     const apiKey = process.env.HUGGINGFACE_API_KEY;
 
     if (!apiKey) {
@@ -104,6 +106,8 @@ export const transcribeAudio = action({
     },
     handler: async (ctx, args) => {
         await requireAuthenticatedAction(ctx);
+        requireCapability("voice");
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "asr");
         return await transcribeCore(args.audioBase64);
     },
@@ -116,6 +120,8 @@ export const transcribeAudioInternal = internalAction({
         audioBase64: v.string(),
     },
     handler: async (ctx, args) => {
+        requireCapability("voice");
+        requireLegacyAi();
         return await transcribeCore(args.audioBase64);
     },
 });

@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState, RefObject } from "react";
+import { useEffect, useRef, useState, RefObject } from 'react';
 
 interface UseInViewOptions {
   threshold?: number;
@@ -15,7 +15,7 @@ interface UseInViewResult {
 
 export function useInView({
   threshold = 0.1,
-  rootMargin = "0px 0px -50px 0px",
+  rootMargin = '0px 0px -50px 0px',
   triggerOnce = true,
 }: UseInViewOptions = {}): UseInViewResult {
   const ref = useRef<HTMLDivElement | null>(null);

@@ -2,6 +2,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
 import { Id } from "../_generated/dataModel";
+import { requireBetaSurface } from "../lib/capabilities";
 
 const MAX_COMMENT_LENGTH = 2000;
 
@@ -14,6 +15,7 @@ export const add = mutation({
         parentId: v.optional(v.id("comments")),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -90,6 +92,7 @@ export const vote = mutation({
         voteType: v.union(v.literal('up'), v.literal('down')),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 

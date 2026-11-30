@@ -14,6 +14,21 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated build and coverage artifacts.
+    ".vercel/**",
+    ".turbo/**",
+    "coverage/**",
+    "dist/**",
+    // Agent worktrees and bundled coding-agent tools are not application code.
+    "**/.worktrees/**",
+    "**/worktrees/**",
+    "**/.agent/**",
+    "**/.agents/**",
+    "**/.codex/**",
+    "**/.kilo/**",
+    "**/.killo/**",
+    "**/.opencode/**",
+    ".github/skills/**",
   ]),
 ]);
 

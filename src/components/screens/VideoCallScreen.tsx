@@ -1,4 +1,4 @@
-﻿"use client";
+﻿'use client';
 import React, { useState, useEffect } from 'react';
 import { Screen } from '@/types';
 import {
@@ -10,11 +10,11 @@ import {
   Mic,
   MicOff,
   PhoneOff,
-  User as UserIcon
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+  User as UserIcon,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { cn } from '@/lib/utils';
 
 interface Props {
   goBack: () => void;
@@ -39,7 +39,7 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
     // Timer
     const durationTimer = setInterval(() => {
       if (callStatus === 'Connected') {
-        setDuration(prev => prev + 1);
+        setDuration((prev) => prev + 1);
       }
     }, 1000);
 
@@ -63,7 +63,9 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
           src={chatUser.avatar}
           alt="Video Feed"
           className="w-full h-full object-cover opacity-60 blur-sm scale-110"
-         loading="lazy" decoding="async" />
+          loading="lazy"
+          decoding="async"
+        />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80"></div>
       </div>
 
@@ -71,11 +73,17 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
       <div className="relative z-10 flex flex-col items-center pt-16 animate-in fade-in slide-in-from-top-4 duration-700">
         <div className="flex items-center gap-2 mb-4 px-3 py-1 bg-black/20 backdrop-blur-md rounded-full border border-white/10">
           <Lock className="text-white/70 w-3 h-3" />
-          <span className="text-white/70 text-[10px] uppercase font-bold tracking-[0.1em]">End-to-end encrypted</span>
+          <span className="text-white/70 text-[10px] uppercase font-bold tracking-[0.1em]">
+            End-to-end encrypted
+          </span>
         </div>
-        <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-2xl tracking-tight">{chatUser.name}</h1>
+        <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-2xl tracking-tight">
+          {chatUser.name}
+        </h1>
         <div className="flex items-center gap-2 text-white/90 font-bold bg-black/10 px-4 py-1 rounded-full backdrop-blur-sm border border-white/5">
-          {callStatus === 'Connected' && <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />}
+          {callStatus === 'Connected' && (
+            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+          )}
           <span className="tracking-widest">
             {callStatus === 'Connected' ? formatTime(duration) : callStatus.toUpperCase()}
           </span>
@@ -87,14 +95,20 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
         <div className="w-full h-full flex items-center justify-center relative">
           <UserIcon className="text-white/20 w-12 h-12" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
-          <span className="absolute bottom-2 left-2 text-[10px] font-bold text-white/80 uppercase tracking-tighter">You</span>
+          <span className="absolute bottom-2 left-2 text-[10px] font-bold text-white/80 uppercase tracking-tighter">
+            You
+          </span>
         </div>
       </div>
 
       {/* Controls */}
       <div className="relative z-30 mt-auto pb-12 px-6">
         <div className="flex flex-col items-center gap-6 max-w-lg mx-auto">
-          <Button variant="ghost" size="icon" className="text-white/40 hover:text-white mb-2 animate-pulse rounded-full">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-white/40 hover:text-white mb-2 animate-pulse rounded-full"
+          >
             <ChevronUp className="w-6 h-6" />
           </Button>
 
@@ -114,8 +128,8 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
               size="icon"
               onClick={() => setIsVideoOff(!isVideoOff)}
               className={cn(
-                "h-14 w-14 rounded-full transition-all active:scale-95",
-                isVideoOff ? "bg-white text-stone-950" : "bg-white/5 hover:bg-white/10 text-white"
+                'h-14 w-14 rounded-full transition-all active:scale-95',
+                isVideoOff ? 'bg-white text-stone-950' : 'bg-white/5 hover:bg-white/10 text-white'
               )}
             >
               {isVideoOff ? <VideoOff className="w-6 h-6" /> : <Video className="w-6 h-6" />}
@@ -126,8 +140,8 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
               size="icon"
               onClick={() => setIsMuted(!isMuted)}
               className={cn(
-                "h-14 w-14 rounded-full transition-all active:scale-95",
-                isMuted ? "bg-white text-stone-950" : "bg-white/5 hover:bg-white/10 text-white"
+                'h-14 w-14 rounded-full transition-all active:scale-95',
+                isMuted ? 'bg-white text-stone-950' : 'bg-white/5 hover:bg-white/10 text-white'
               )}
             >
               {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
@@ -149,4 +163,3 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
 };
 
 export default VideoCallScreen;
-

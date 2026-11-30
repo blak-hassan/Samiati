@@ -1,16 +1,11 @@
+'use client';
 
-"use client";
-
-import React from "react";
-import IdeaSubmittedScreen from "@/components/screens/IdeaSubmittedScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import React from 'react';
+import IdeaSubmittedScreen from '@/components/screens/IdeaSubmittedScreen';
+import { useNavigation } from '@/hooks/useNavigation';
 
 export default function IdeaSubmittedPage() {
-    const { navigate } = useNavigation();
+  const { navigate } = useNavigation();
 
-    return (
-        <IdeaSubmittedScreen
-            navigate={navigate}
-        />
-    );
+  return <IdeaSubmittedScreen navigate={navigate} />;
 }

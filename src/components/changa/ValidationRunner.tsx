@@ -1,284 +1,527 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { CheckCircle2, Flag, Languages, Loader2, ShieldAlert, Wrench, XCircle } from "lucide-react";
-
-const REJECT_CODES: Array<{ code: "duplicate" | "unsafe" | "unclear_audio" | "wrong_language"; label: string }> = [
-    { code: "duplicate", label: "Duplicate" },
-    { code: "unsafe", label: "Unsafe content" },
-    { code: "unclear_audio", label: "Audio unclear" },
-    { code: "wrong_language", label: "Wrong language" },
-];
-
-const SUBMISSION_TYPE_LABELS: Record<string, string> = {
-    lexicon_entry: "Word",
-    phrase_translation: "Phrase",
-    sentence_translation: "Sentence",
-    transcription: "Transcription",
-    audio_reading: "Recording",
-};
+import { Component, type ReactNode } from 'react';
+import { useUser } from '@clerk/nextjs';
+import { CheckCircle2, Flag, Languages, Loader2, ShieldAlert } from 'lucide-react';
+import { Button } from '../ui/button';
+import { Card } from '../ui/card';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
+import { changaTaskShortLabel } from '../../lib/changa';
+import { isDemoMode } from '../../lib/appMode';
+import { useChangaReview, type ChangaReviewMode } from '../../hooks/useChangaReview';
+import { api } from '../../../convex/_generated/api';
+import type { FunctionReturnType } from 'convex/server';
 
 interface ValidationRunnerProps {
-    languageCode?: string;
-    goBack: () => void;
+  languageCode?: string;
+  goBack: () => void;
+  mode?: ChangaReviewMode;
 }
 
-export default function ValidationRunner({ languageCode, goBack }: ValidationRunnerProps) {
-    const queue = useQuery(api.changa.validation.listValidationQueue, {
-        languageCode,
-        limit: 20,
-    });
-
-    const submitValidationVote = useMutation(api.changa.validation.submitValidationVote);
-    const escalateSubmission = useMutation(api.changa.validation.escalateSubmission);
-
-    const [index, setIndex] = useState(0);
-    const [isVoting, setIsVoting] = useState(false);
-    const [showRejectCodes, setShowRejectCodes] = useState(false);
-    const [selectedCode, setSelectedCode] = useState<typeof REJECT_CODES[number]["code"] | null>(null);
-    const [comment, setComment] = useState("");
-    const [error, setError] = useState<string | null>(null);
-    const [done, setDone] = useState(false);
-
-    const current = queue?.[index];
-
-    // Blind review: the bundle hides earlier votes unless the reviewer is a
-    // moderator. Assets and transcript are shown so the verdict is informed.
-    const bundle = useQuery(
-        api.changa.validation.getValidationBundle,
-        current ? { submissionId: current._id } : "skip",
-    );
-    const audioAsset = bundle?.assets.find((asset) => asset.assetType === "audio");
-    const audioUrl = useQuery(
-        api.changa.validation.getSubmissionAssetUrl,
-        audioAsset ? { assetId: audioAsset._id } : "skip",
-    );
-
-    const advance = () => {
-        setSelectedCode(null);
-        setShowRejectCodes(false);
-        setComment("");
-        setError(null);
-        if (queue && index + 1 >= queue.length) {
-            setDone(true);
-        } else {
-            setIndex((value) => value + 1);
-        }
-    };
-
-    const handleVote = async (vote: "accept" | "minor_fix" | "reject") => {
-        if (!current || isVoting) return;
-        if (vote === "reject" && !selectedCode) {
-            setShowRejectCodes(true);
-            return;
-        }
-        setIsVoting(true);
-        try {
-            await submitValidationVote({
-                submissionId: current._id,
-                // Reject codes are first-class vote values: the chosen reason
-                // is recorded as the verdict, not a free-text side note.
-                vote: vote === "reject" ? selectedCode ?? "reject" : vote,
-                issueCodes: vote === "reject" ? [selectedCode ?? "reject"] : undefined,
-                comment: comment.trim() || undefined,
-            });
-            advance();
-        } catch (voteError) {
-            setError(voteError instanceof Error ? voteError.message : "We could not record your review. Please try again.");
-        } finally {
-            setIsVoting(false);
-        }
-    };
-
-    const handleEscalate = async () => {
-        if (!current || isVoting) return;
-        setIsVoting(true);
-        try {
-            await escalateSubmission({
-                submissionId: current._id,
-                reason: comment.trim() || undefined,
-            });
-            advance();
-        } catch (escalateError) {
-            setError(escalateError instanceof Error ? escalateError.message : "We could not escalate this item. Please try again.");
-        } finally {
-            setIsVoting(false);
-        }
-    };
-
-    if (done) {
-        return (
-            <main className="min-h-screen bg-stone-50 px-4 py-12 dark:bg-stone-950">
-                <Card className="mx-auto max-w-lg space-y-4 p-8 text-center">
-                    <CheckCircle2 className="mx-auto size-12 text-emerald-600" />
-                    <h1 className="text-2xl font-bold">Queue cleared</h1>
-                    <p className="text-sm text-muted-foreground">Thanks for reviewing. New submissions appear here as they pass quality checks.</p>
-                    <div className="flex gap-3">
-                        <Button variant="outline" className="flex-1" onClick={goBack}>Back</Button>
-                        <Button className="flex-1" onClick={() => { setDone(false); setIndex(0); }}>Keep reviewing</Button>
-                    </div>
-                </Card>
-            </main>
-        );
-    }
-
+export default function ValidationRunner({
+  languageCode,
+  goBack,
+  mode = 'review',
+}: ValidationRunnerProps) {
+  if (isDemoMode || !process.env.NEXT_PUBLIC_CONVEX_URL) {
     return (
-        <main className="min-h-screen bg-stone-50 px-4 py-6 dark:bg-stone-950 sm:py-10">
-            <div className="mx-auto max-w-xl space-y-5">
-                <div className="flex items-center justify-between">
-                    <h1 className="text-2xl font-bold tracking-tight">Community review</h1>
-                    <button onClick={goBack} className="text-sm text-muted-foreground hover:text-foreground">Back</button>
-                </div>
-
-                {queue === undefined || (queue.length === 0 && !current) ? (
-                    <Card className="space-y-3 p-8 text-center">
-                        {queue === undefined ? <Loader2 className="mx-auto size-6 animate-spin" /> : <ShieldAlert className="mx-auto size-8 text-muted-foreground" />}
-                        <h2 className="text-lg font-semibold">{queue === undefined ? "Loading the queue…" : "Nothing to review right now"}</h2>
-                        <p className="text-sm text-muted-foreground">
-                            {queue === undefined
-                                ? "Fetching submissions awaiting review."
-                                : "Submissions land here once they pass their quality checks. Check back soon."}
-                        </p>
-                    </Card>
-                ) : current && bundle === undefined ? (
-                    <Card className="p-8 text-center text-sm text-muted-foreground">
-                        <Loader2 className="mx-auto mb-3 size-6 animate-spin" />
-                        Loading the submission…
-                    </Card>
-                ) : current && bundle ? (
-                    <div className="space-y-5">
-                        <Card className="space-y-4 p-5 sm:p-6">
-                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-                                    <Languages className="size-3" />
-                                    {bundle.languageCode}
-                                    {bundle.dialectCode ? ` · ${bundle.dialectCode}` : ""}
-                                </span>
-                                <span className="rounded-full bg-muted px-2.5 py-1">
-                                    {SUBMISSION_TYPE_LABELS[bundle.submissionType] ?? bundle.submissionType}
-                                </span>
-                                {current.requiresModerator && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                                        <Flag className="size-3" /> Needs moderator attention
-                                    </span>
-                                )}
-                                {current.voteCount > 0 && (
-                                    <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
-                                        {current.voteCount} review{current.voteCount === 1 ? "" : "s"} so far
-                                    </span>
-                                )}
-                            </div>
-
-                            {bundle.sourceText && (
-                                <section className="rounded-xl border bg-muted/40 p-4">
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Prompt</p>
-                                    <p className="text-base leading-relaxed">{bundle.sourceText}</p>
-                                </section>
-                            )}
-
-                            {(bundle.targetText || bundle.transcriptText) && (
-                                <section className="rounded-xl border p-4">
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Submitted answer</p>
-                                    <p className="text-base leading-relaxed">{bundle.targetText || bundle.transcriptText}</p>
-                                </section>
-                            )}
-
-                            {bundle.contextNote && (
-                                <p className="text-xs text-muted-foreground">Context: {bundle.contextNote}</p>
-                            )}
-
-                            {audioAsset && (
-                                <div className="space-y-1">
-                                    <Label>Recording</Label>
-                                    {audioUrl === undefined ? (
-                                        <p className="text-sm text-muted-foreground">Loading audio…</p>
-                                    ) : audioUrl ? (
-                                        <audio controls preload="metadata" src={audioUrl} className="w-full" />
-                                    ) : (
-                                        <p className="text-sm text-muted-foreground">Audio is temporarily unavailable.</p>
-                                    )}
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <Label htmlFor="review-note">Note to the contributor (optional)</Label>
-                                <Textarea
-                                    id="review-note"
-                                    value={comment}
-                                    onChange={(event) => setComment(event.target.value)}
-                                    placeholder="One clear sentence — what should change, if anything?"
-                                    className="min-h-20 text-sm"
-                                    maxLength={2000}
-                                />
-                            </div>
-
-                            {showRejectCodes && (
-                                <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-                                    <p className="text-sm font-medium">Why should this be rejected?</p>
-                                    <div className="flex flex-wrap gap-2">
-                                        {REJECT_CODES.map((option) => (
-                                            <button
-                                                key={option.code}
-                                                onClick={() => setSelectedCode(option.code)}
-                                                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                                                    selectedCode === option.code
-                                                        ? "bg-destructive text-destructive-foreground"
-                                                        : "bg-muted hover:bg-accent"
-                                                }`}
-                                            >
-                                                {option.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-                        </Card>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <Button
-                                variant="outline"
-                                disabled={isVoting}
-                                onClick={() => handleVote("accept")}
-                                className="border-emerald-300 text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-200 dark:hover:bg-emerald-900/30"
-                            >
-                                <CheckCircle2 className="mr-2 size-4" /> Accept
-                            </Button>
-                            <Button
-                                variant="outline"
-                                disabled={isVoting}
-                                onClick={() => handleVote("minor_fix")}
-                                className="border-sky-300 text-sky-800 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-200 dark:hover:bg-sky-900/30"
-                            >
-                                <Wrench className="mr-2 size-4" /> Needs a small fix
-                            </Button>
-                            <Button
-                                variant="outline"
-                                disabled={isVoting}
-                                onClick={() => handleVote("reject")}
-                                className="border-destructive/40 text-destructive hover:bg-destructive/5"
-                            >
-                                <XCircle className="mr-2 size-4" /> Reject
-                            </Button>
-                            <Button variant="ghost" disabled={isVoting} onClick={handleEscalate}>
-                                <Flag className="mr-2 size-4" /> Escalate
-                            </Button>
-                        </div>
-
-                        {isVoting && <p className="text-center text-xs text-muted-foreground">Recording your review…</p>}
-                    </div>
-                ) : null}
-            </div>
-        </main>
+      <main className="min-h-screen bg-background px-4 py-12">
+        <Card className="mx-auto max-w-lg p-8 text-center">
+          <h1 className="text-xl font-semibold">Review is unavailable in demo mode</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sign in to the connected Changa workspace to review submissions.
+          </p>
+          <button className="mt-5 text-sm underline" onClick={goBack}>
+            Back
+          </button>
+        </Card>
+      </main>
     );
+  }
+  return <ConnectedReviewRunner mode={mode} languageCode={languageCode} goBack={goBack} />;
 }
 
-export type ValidationSubmissionId = Id<"changaSubmissions">;
+function ConnectedReviewRunner(props: ValidationRunnerProps) {
+  const { user } = useUser();
+  return (
+    <ReviewQueryBoundary
+      key={`${user?.id ?? 'guest'}|${props.languageCode ?? ''}|${props.mode ?? 'review'}`}
+    >
+      <AccountReviewWorkspace {...props} />
+    </ReviewQueryBoundary>
+  );
+}
+
+class ReviewQueryBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="min-h-screen bg-background px-4 py-12">
+        <Card className="mx-auto max-w-lg space-y-3 p-8 text-center">
+          <h1 className="text-xl font-semibold">Review information is unavailable</h1>
+          <p className="text-sm text-muted-foreground">
+            We could not load this account’s review information. Retry the current screen or reload
+            to discard it.
+          </p>
+          <Button variant="outline" onClick={() => this.setState({ failed: false })}>
+            Retry loading
+          </Button>
+          <Button variant="ghost" onClick={() => window.location.reload()}>
+            Reload this screen
+          </Button>
+        </Card>
+      </main>
+    );
+  }
+}
+
+function AccountReviewWorkspace({ mode, languageCode, goBack }: ValidationRunnerProps) {
+  const r = useChangaReview(mode!, languageCode);
+  const picker = (
+    <>
+      <LanguageSelect languages={r.languages} value={r.language} onChange={r.chooseLanguage} />
+      {(r.pending || r.uncertain) && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Changing language discards these notes and retry state. An action already sent may still
+          complete.
+        </p>
+      )}
+    </>
+  );
+  if (r.authLoading || !r.isLoaded)
+    return (
+      <Shell title="Community review">
+        <Loading text="Checking your signed-in account…" />
+      </Shell>
+    );
+  if (!r.actor || !r.isAuthenticated)
+    return (
+      <Shell title="Community review">
+        <Message
+          title="Sign in required"
+          text="Sign in with your account to access Changa review."
+        />
+      </Shell>
+    );
+  if (r.access === undefined)
+    return (
+      <Shell title="Community review">
+        <Loading text="Checking Changa access…" />
+      </Shell>
+    );
+  if (r.access.status !== 'ready')
+    return (
+      <Shell title="Community review">
+        <Message
+          title="Changa access unavailable"
+          text="Your account does not have access to this Changa workspace."
+        />
+      </Shell>
+    );
+  if (!r.languages.length)
+    return (
+      <Shell title="Community review">
+        <Message
+          title="No review languages available"
+          text="There are no permitted languages for this account."
+        />
+      </Shell>
+    );
+  if (!r.language) return <Shell title="Community review">{picker}</Shell>;
+  if (r.role === undefined)
+    return (
+      <Shell title="Community review">
+        {picker}
+        <Loading text="Checking your review role…" />
+      </Shell>
+    );
+  if (!r.qualified)
+    return (
+      <Shell title="Community review">
+        <Message
+          title="Review role required"
+          text={
+            mode === 'moderation'
+              ? 'This workspace is available to language moderators only.'
+              : 'An active reviewer or expert role is required for this language.'
+          }
+        />
+        {picker}
+        <Button variant="ghost" onClick={goBack}>
+          Back
+        </Button>
+      </Shell>
+    );
+  if (r.queue === undefined)
+    return (
+      <Shell title={mode === 'moderation' ? 'Moderation review' : 'Community review'}>
+        {picker}
+        <Loading text="Loading eligible work…" />
+      </Shell>
+    );
+  if ((r.queue.length === 0 || !r.selected) && !r.pending && !r.uncertain)
+    return (
+      <Shell title={mode === 'moderation' ? 'Moderation review' : 'Community review'}>
+        {picker}
+        <Message
+          title={r.notice ?? 'No eligible work in this queue window'}
+          text={
+            r.notice
+              ? 'The server acknowledged the action. This selected queue window has no eligible items right now.'
+              : 'This selected queue window has no eligible items right now.'
+          }
+        />
+        <Button variant="ghost" onClick={goBack}>
+          Back
+        </Button>
+      </Shell>
+    );
+  if (!r.selected)
+    return (
+      <Shell title={mode === 'moderation' ? 'Moderation review' : 'Community review'}>
+        {picker}
+        <Loading text="Restoring the captured review item…" />
+      </Shell>
+    );
+  const item = r.selected;
+  return (
+    <Shell title={mode === 'moderation' ? 'Moderation review' : 'Community review'}>
+      {picker}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full bg-muted px-2.5 py-1">
+          <Languages className="mr-1 inline size-3" />
+          {item.languageCode}
+          {item.dialectCode ? ` · ${item.dialectCode}` : ''}
+        </span>
+        <span className="rounded-full bg-muted px-2.5 py-1">
+          {changaTaskShortLabel(item.submissionType)}
+        </span>
+        {item.requiresModerator && (
+          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">
+            Needs moderator attention
+          </span>
+        )}
+      </div>
+      <div className="mt-4">
+        {r.bundle === undefined ? (
+          <Loading text="Loading the submission…" />
+        ) : r.bundle === null ? (
+          <>
+            <Message
+              title="Submission unavailable"
+              text="This item is no longer available. Reload the queue to continue."
+            />
+            <Button variant="outline" onClick={r.reload}>
+              Reload queue (discards notes)
+            </Button>
+          </>
+        ) : (
+          <>
+            {r.bundle.viewerRole === 'moderator' && item.requiresModerator && (
+              <ModeratorContext bundle={r.bundle} />
+            )}
+            {r.bundle.sourceText && <TextBlock label="Prompt" text={r.bundle.sourceText} />}
+            {r.bundle.targetText && (
+              <TextBlock label="Submitted answer" text={r.bundle.targetText} />
+            )}
+            {r.bundle.contextNote && (
+              <p className="mt-3 text-sm text-muted-foreground">Context: {r.bundle.contextNote}</p>
+            )}
+            <p className="mt-4 rounded border bg-muted/30 p-3 text-xs text-muted-foreground">
+              Text review only. A recorded decision does not establish quality clearance, curation,
+              training permission, or export rights.
+            </p>
+          </>
+        )}
+        {r.bundle && (
+          <div className="mt-5 space-y-3">
+            {!r.canWrite && (
+              <p className="rounded border bg-muted/40 p-3 text-sm">
+                Changa intake is closed. This item is read only and no review action can be
+                recorded.
+              </p>
+            )}
+            {mode === 'moderation' || item.requiresModerator ? (
+              <>
+                {r.bundle.canResolve ? (
+                  <>
+                    <Label htmlFor="moderation-reason">
+                      Required moderation reason (1–1000 characters)
+                    </Label>
+                    <Textarea
+                      id="moderation-reason"
+                      disabled={r.pending || r.uncertain || !r.canWrite}
+                      value={r.reason}
+                      aria-describedby="moderation-reason-limit"
+                      onChange={(e) => r.setReason(e.target.value)}
+                    />
+                    <NoteLimit id="moderation-reason-limit" length={r.reason.length} />
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ['accepted', 'Accept'],
+                          ['rejected', 'Reject'],
+                          ['needs_fix', 'Needs fix'],
+                          ['resume_peer_review', 'Resume peer review'],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <Button
+                          key={v}
+                          disabled={
+                            r.pending ||
+                            r.uncertain ||
+                            !r.canWrite ||
+                            !r.reason.trim() ||
+                            r.reason.length > 1000
+                          }
+                          onClick={() => r.resolve(v)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <Message
+                    title="Moderator assignment unavailable"
+                    text="This item cannot be resolved by this moderator account."
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <Label htmlFor="review-comment">
+                  Review comment (optional, max 1000 characters)
+                </Label>
+                <Textarea
+                  id="review-comment"
+                  disabled={r.pending || r.uncertain || !r.canWrite}
+                  value={r.comment}
+                  aria-describedby="review-comment-limit"
+                  onChange={(e) => r.setComment(e.target.value)}
+                />
+                <NoteLimit id="review-comment-limit" length={r.comment.length} />
+                {['wrong_language', 'duplicate', 'unsafe'].includes(r.vote) && (
+                  <p className="text-sm">Issue code: {r.vote}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ['accept', 'Accept'],
+                      ['minor_fix', 'Needs a small fix'],
+                      ['wrong_language', 'Wrong language'],
+                      ['duplicate', 'Duplicate'],
+                      ['unsafe', 'Unsafe content'],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <Button
+                      variant={r.vote === v ? 'default' : 'outline'}
+                      aria-pressed={r.vote === v}
+                      key={v}
+                      disabled={r.pending || r.uncertain || !r.canWrite}
+                      onClick={() => r.setVote(v)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                <Button
+                  disabled={r.pending || r.uncertain || !r.canWrite || r.comment.length > 1000}
+                  onClick={() => r.submitVote(r.vote)}
+                >
+                  <CheckCircle2 className="mr-2 size-4" />
+                  Submit review
+                </Button>
+                <Label htmlFor="escalation-reason">Escalation reason (1–1000 characters)</Label>
+                <Textarea
+                  id="escalation-reason"
+                  disabled={r.pending || r.uncertain || !r.canWrite}
+                  value={r.reason}
+                  aria-describedby="escalation-reason-limit"
+                  onChange={(e) => r.setReason(e.target.value)}
+                />
+                <NoteLimit id="escalation-reason-limit" length={r.reason.length} />
+                <Button
+                  variant="outline"
+                  disabled={
+                    r.pending ||
+                    r.uncertain ||
+                    !r.canWrite ||
+                    !r.reason.trim() ||
+                    r.reason.length > 1000
+                  }
+                  onClick={r.escalate}
+                >
+                  <Flag className="mr-2 size-4" />
+                  Escalate to moderator
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {r.pending && (
+          <p className="mt-3 text-sm" role="status">
+            <Loader2 className="mr-2 inline size-4 animate-spin" />
+            Sending this exact review snapshot…
+          </p>
+        )}
+        {r.error && (
+          <div className="mt-3 space-y-2">
+            <p role="alert" className="rounded bg-destructive/10 p-3 text-sm text-destructive">
+              {r.error}
+            </p>
+            {r.uncertain && (
+              <Button variant="outline" disabled={r.pending || !r.canWrite} onClick={r.retry}>
+                Retry exact same action
+              </Button>
+            )}
+            <Button variant="ghost" onClick={r.reload}>
+              Reload and discard this screen state
+            </Button>
+          </div>
+        )}
+        {r.notice && (
+          <p role="status" className="mt-3 text-sm text-emerald-700">
+            {r.notice}
+          </p>
+        )}
+      </div>
+      <footer className="mt-5 flex justify-start">
+        <Button variant="ghost" onClick={goBack}>
+          Back
+        </Button>
+      </footer>
+    </Shell>
+  );
+}
+
+function NoteLimit({ id, length }: { id: string; length: number }) {
+  return (
+    <p id={id} className="text-xs text-muted-foreground" role={length > 1000 ? 'alert' : undefined}>
+      {length > 1000
+        ? 'Use 1000 characters or fewer. Your full notes remain here.'
+        : `${length}/1000 characters`}
+    </p>
+  );
+}
+
+function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
+      <div className="mx-auto max-w-xl space-y-4">
+        <header className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        </header>
+        <Card className="space-y-4 p-5 sm:p-6">{children}</Card>
+      </div>
+    </main>
+  );
+}
+function Loading({ text }: { text: string }) {
+  return (
+    <p className="py-5 text-center text-sm text-muted-foreground">
+      <Loader2 className="mr-2 inline size-5 animate-spin" />
+      {text}
+    </p>
+  );
+}
+function Message({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="py-5 text-center">
+      <ShieldAlert className="mx-auto size-7 text-muted-foreground" />
+      <h2 className="mt-2 font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+    </div>
+  );
+}
+function LanguageSelect({
+  languages,
+  value,
+  onChange,
+}: {
+  languages: readonly string[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <Label htmlFor="review-language">Choose a permitted language</Label>
+      <select
+        id="review-language"
+        className="mt-2 w-full rounded-md border bg-background p-2"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">Select language</option>
+        {languages.map((language) => (
+          <option key={language} value={language}>
+            {language}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+function TextBlock({ label, text }: { label: string; text: string }) {
+  return (
+    <section className="mt-4 rounded-xl border bg-muted/30 p-4">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p className="text-base leading-relaxed">{text}</p>
+    </section>
+  );
+}
+function ModeratorContext({
+  bundle,
+}: {
+  bundle: NonNullable<FunctionReturnType<typeof api.changa.validation.getValidationBundle>>;
+}) {
+  const context = bundle.moderationContext;
+  return (
+    <section className="mb-4 rounded border border-amber-400/50 bg-amber-50/40 p-3">
+      <h2 className="font-semibold">Moderator review context</h2>
+      <p className="mt-1 text-xs">
+        Stored processing status evidence; completion does not mean a check passed.
+      </p>
+      {context?.qualityFlags?.length ? (
+        <ul className="mt-2 list-disc pl-5 text-sm">
+          {context.qualityFlags.map((flag) => (
+            <li key={flag}>{flag}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm">No quality flags were returned.</p>
+      )}
+      {context?.processingRuns?.map((run, i) => (
+        <p className="text-sm" key={`${run.processor}-${i}`}>
+          {run.processor}: {run.status}
+        </p>
+      ))}
+      {context?.escalationReasons?.map((reason, i) => (
+        <p className="mt-2 text-sm" key={i}>
+          Escalation reason: {reason}
+        </p>
+      ))}
+      {bundle.votes.map((entry, i) => (
+        <div className="mt-2 border-t pt-2 text-sm" key={i}>
+          <span>Vote: {entry.vote}</span>
+          {entry.issueCodes?.map((code) => (
+            <span className="ml-2" key={code}>
+              {code}
+            </span>
+          ))}
+          {entry.comment && <p>{entry.comment}</p>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export type ValidationSubmissionId =
+  import('../../../convex/_generated/dataModel').Id<'changaSubmissions'>;

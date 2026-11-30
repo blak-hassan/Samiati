@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { isCapabilityEnabled } from "../lib/capabilities";
 
 // =============================================================================
 // DISCOVER CRON — Scheduled jobs for content pipeline
@@ -10,6 +11,7 @@ import { internal } from "../_generated/api";
 export const fetchAndProcess = internalAction({
   args: {},
   handler: async (ctx): Promise<{ fetched: number; stored: number; processed: number }> => {
+    if (!isCapabilityEnabled("discoverWorkers")) return { fetched: 0, stored: 0, processed: 0 };
     console.log("[Discover Cron] Starting fetch and process...");
 
     // Step 1: Fetch from all sources
@@ -38,6 +40,7 @@ export const fetchAndProcess = internalAction({
 export const clusterAndEnrich = internalAction({
   args: {},
   handler: async (ctx): Promise<{ clustered: number; enriched: number }> => {
+    if (!isCapabilityEnabled("discoverWorkers")) return { clustered: 0, enriched: 0 };
     console.log("[Discover Cron] Starting cluster and enrich...");
 
     // Step 1: Cluster items
@@ -65,6 +68,7 @@ export const clusterAndEnrich = internalAction({
 export const computeTrendScores = internalAction({
   args: {},
   handler: async (ctx): Promise<{ scored: number }> => {
+    if (!isCapabilityEnabled("discoverWorkers")) return { scored: 0 };
     console.log("[Discover Cron] Computing trend scores...");
 
     const result: { scored: number } = await ctx.runAction(
@@ -81,6 +85,7 @@ export const computeTrendScores = internalAction({
 export const cleanup = internalAction({
   args: {},
   handler: async (ctx): Promise<{ archivedItems: number; archivedClusters: number }> => {
+    if (!isCapabilityEnabled("discoverWorkers")) return { archivedItems: 0, archivedClusters: 0 };
     console.log("[Discover Cron] Running daily cleanup...");
 
     const result: { archivedItems: number; archivedClusters: number } = await ctx.runAction(

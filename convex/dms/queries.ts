@@ -1,11 +1,13 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Get all conversations for current user
 export const listConversations = query({
     args: {},
     handler: async (ctx) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return [];
 
@@ -65,6 +67,7 @@ export const listMessages = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -91,6 +94,7 @@ export const getTypingStatus = query({
         conversationId: v.id("dmConversations"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return { isTyping: false };
 

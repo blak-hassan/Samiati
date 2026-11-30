@@ -1,6 +1,7 @@
 import { mutation } from "./_generated/server";
 import { getCurrentUser, isGuestUser } from "./users/utils";
 import { checkRateLimit } from "./lib/rateLimit";
+import { requireBetaSurface } from "./lib/capabilities";
 
 const MAX_UPLOAD_URLS_PER_HOUR = 30;
 
@@ -8,6 +9,7 @@ const MAX_UPLOAD_URLS_PER_HOUR = 30;
 export const generateUploadUrl = mutation({
     args: {},
     handler: async (ctx) => {
+        requireBetaSurface("changa");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
         if (isGuestUser(user)) {

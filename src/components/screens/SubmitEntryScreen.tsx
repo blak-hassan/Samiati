@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from 'react';
 import { Challenge, ContributionItem, NavigateFn, Screen } from '@/types';
 import { AccentRecorder } from '../changa/inputs/AccentRecorder';
@@ -21,7 +20,7 @@ const DEFAULT_CHALLENGE: Challenge = {
   goalMetric: 'Entries',
   roles: [],
   goalCount: 10,
-  currentCount: 0
+  currentCount: 0,
 };
 
 const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => {
@@ -31,10 +30,14 @@ const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => 
 
   const prompt = useMemo(() => {
     switch (activeChallenge.type) {
-      case 'ACCENT': return 'Record the phrase "Good Morning" in your accent.';
-      case 'DIALECT': return 'Pin the location where "Sheng" originated.';
-      case 'TOTEM': return 'Upload a photo of a cultural artifact.';
-      default: return activeChallenge.description;
+      case 'ACCENT':
+        return 'Record the phrase "Good Morning" in your accent.';
+      case 'DIALECT':
+        return 'Pin the location where "Sheng" originated.';
+      case 'TOTEM':
+        return 'Upload a photo of a cultural artifact.';
+      default:
+        return activeChallenge.description;
     }
   }, [activeChallenge.description, activeChallenge.type]);
 
@@ -50,9 +53,13 @@ const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => 
       statusColor: 'text-warning',
       dotColor: 'bg-warning',
       icon:
-        activeChallenge.type === 'ACCENT' ? 'mic' :
-          activeChallenge.type === 'DIALECT' ? 'location_on' :
-            activeChallenge.type === 'TOTEM' ? 'photo_camera' : 'history_edu',
+        activeChallenge.type === 'ACCENT'
+          ? 'mic'
+          : activeChallenge.type === 'DIALECT'
+            ? 'location_on'
+            : activeChallenge.type === 'TOTEM'
+              ? 'photo_camera'
+              : 'history_edu',
       likes: 0,
       dislikes: 0,
       commentsCount: 0,
@@ -103,17 +110,23 @@ const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => 
   return (
     <div className="flex flex-col min-h-screen bg-[#FAF9F6] dark:bg-[#2b1e19] transition-colors duration-300 font-display">
       <header className="flex items-center p-4 border-b border-stone-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-md sticky top-0 z-10">
-        <button onClick={goBack} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-stone-100 dark:hover:bg-white/10 transition-colors text-stone-900 dark:text-white">
+        <button
+          onClick={goBack}
+          className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-stone-100 dark:hover:bg-white/10 transition-colors text-stone-900 dark:text-white"
+        >
           <span className="material-symbols-outlined">arrow_back</span>
         </button>
         <div className="flex-1 text-center pr-10">
-          <p className="text-[#cf6317] text-xs font-bold uppercase tracking-widest">Contributing to</p>
-          <h2 className="text-lg font-bold text-stone-900 dark:text-white line-clamp-1">{activeChallenge.title}</h2>
+          <p className="text-[#cf6317] text-xs font-bold uppercase tracking-widest">
+            Contributing to
+          </p>
+          <h2 className="text-lg font-bold text-stone-900 dark:text-white line-clamp-1">
+            {activeChallenge.title}
+          </h2>
         </div>
       </header>
 
       <main className="flex-1 p-6 flex flex-col gap-8 max-w-3xl mx-auto w-full">
-
         {/* Prompt Card */}
         <div className="bg-white dark:bg-[#42342b] border border-stone-200 dark:border-white/10 rounded-2xl p-6 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4 opacity-5">
@@ -134,10 +147,7 @@ const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => 
         </div>
 
         {/* Dynamic Input Component */}
-        <div className="flex-1">
-          {renderInput()}
-        </div>
-
+        <div className="flex-1">{renderInput()}</div>
       </main>
 
       <div className="p-6 border-t border-stone-200 dark:border-white/5 bg-white dark:bg-[#2b1e19] sticky bottom-0 z-10">
@@ -159,4 +169,3 @@ const SubmitEntryScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => 
 };
 
 export default SubmitEntryScreen;
-

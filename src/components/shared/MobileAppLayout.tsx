@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import React, { useState } from "react";
-import { Screen } from "@/types";
-import { Menu } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { AppSidebar } from "./AppSidebar";
+import React, { useState } from 'react';
+import { Screen } from '@/types';
+import { Menu } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { AppSidebar } from './AppSidebar';
 
 interface MobileAppLayoutProps {
   children: React.ReactNode;
@@ -66,9 +66,7 @@ export const MobileAppLayout: React.FC<MobileAppLayoutProps> = ({
           </header>
         )}
 
-        <main className="flex-1 overflow-y-auto custom-scrollbar">
-          {children}
-        </main>
+        <main className="flex-1 overflow-y-auto custom-scrollbar">{children}</main>
       </div>
     </div>
   );

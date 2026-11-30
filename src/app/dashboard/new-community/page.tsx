@@ -1,15 +1,10 @@
-"use client";
+'use client';
 
-import NewCommunityScreen from "@/components/screens/NewCommunityScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import NewCommunityScreen from '@/components/screens/NewCommunityScreen';
+import { useNavigation } from '@/hooks/useNavigation';
 
 export default function NewCommunityPage() {
-    const { navigate, goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
 
-    return (
-        <NewCommunityScreen
-            navigate={navigate}
-            goBack={goBack}
-        />
-    );
+  return <NewCommunityScreen navigate={navigate} goBack={goBack} />;
 }

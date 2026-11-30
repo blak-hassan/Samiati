@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { requireCapability, requireLegacyAi } from "./lib/capabilities";
 
 const MAX_QUERY_LENGTH = 5000;
 const MAX_LANGUAGE_LENGTH = 50;
@@ -24,6 +25,7 @@ export const processSmsSearch = action({
         language: v.optional(v.string()),
     },
     handler: async (ctx, args): Promise<{ answer: string; followUps: string[] }> => {
+        requireCapability("sms");
         const configured = process.env.SMS_WEBHOOK_SECRET;
         if (!configured) {
             throw new Error("SMS webhook secret is not configured on the server.");
@@ -31,6 +33,7 @@ export const processSmsSearch = action({
         if (!args.secret || args.secret !== configured) {
             throw new Error("Unauthorized");
         }
+        requireLegacyAi();
 
         if (!args.query.trim() || args.query.length > MAX_QUERY_LENGTH) {
             return {

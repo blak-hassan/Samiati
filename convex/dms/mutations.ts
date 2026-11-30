@@ -2,6 +2,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
 import { checkRateLimit } from "../lib/rateLimit";
+import { requireBetaSurface } from "../lib/capabilities";
 
 const MAX_DM_LENGTH = 5000;
 
@@ -13,6 +14,7 @@ export const send = mutation({
         image: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 

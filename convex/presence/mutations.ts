@@ -1,11 +1,13 @@
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Update user's presence (call this periodically from frontend)
 export const heartbeat = mutation({
     args: {},
     handler: async (ctx) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) return null;
 
@@ -41,6 +43,7 @@ export const setTyping = mutation({
         isTyping: v.boolean(),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 

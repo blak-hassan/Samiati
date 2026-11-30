@@ -1,0 +1,6 @@
+# Gates: Connected contributor screens
+
+- [x] G1: Home and campaigns render pilot access, permitted text/language choices and authoritative bounded counts honestly.
+  CHECK: `npx vitest run tests/changa-pilot-consumer.test.tsx tests/changa-ui-contract.test.ts tests/beta-routes-dom.test.tsx`
+  EXPECT: Exit 0; canonical admitted language/text task types only, account-bound identity assertions, authoritative bounded progress (not cached counts), and a preview path that stays separate from the connected pilot.
+  EVIDENCE: 5 connected-screen DOM cases plus access/consent projection and route-policy regressions pass. `tests/changa-pilot-consumer.test.tsx` proves auth/access readiness gating, permitted language/task scoping, malformed or closed campaign links, allocation-based progress labels, and account-switch form clearing. `tests/changa-ui-contract.test.ts` proves the access projection is limited to status/languages/text task types/canWrite/canManage and denies stale identity assertions; `canManage` is a derived UI permission, not raw role data. `tests/beta-routes-dom.test.tsx` keeps sample-only preview screens separate from the connected pilot and closes every dashboard route. Local source evidence only; no hosted account or feature-flag change is claimed.

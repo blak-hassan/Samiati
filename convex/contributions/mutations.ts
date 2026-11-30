@@ -1,6 +1,7 @@
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 const MAX_TYPE_LENGTH = 50;
 const MAX_TITLE_LENGTH = 200;
@@ -26,6 +27,7 @@ export const submit = mutation({
         isDraft: v.optional(v.boolean()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
 
@@ -99,6 +101,7 @@ export const moderate = mutation({
         reason: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user || (user.role !== 'admin' && user.role !== 'moderator')) {
             throw new Error("Unauthorized");

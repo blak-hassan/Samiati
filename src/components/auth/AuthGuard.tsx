@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { useAuth } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
-import { useEffect, ReactNode } from "react";
-import { AuthProvider } from "@/hooks/useCurrentUser";
-import { isDemoMode } from "@/lib/appMode";
+import { useAuth } from '@clerk/nextjs';
+import { useRouter } from 'next/navigation';
+import { useEffect, ReactNode } from 'react';
+import { AuthProvider } from '@/hooks/useCurrentUser';
+import { isDemoMode } from '@/lib/appMode';
 
 interface AuthGuardProps {
   children: ReactNode;
@@ -45,7 +45,7 @@ function ClerkGuestGuard({ children }: GuestGuardProps) {
 
   useEffect(() => {
     if (isLoaded && userId) {
-      router.replace("/dashboard");
+      router.replace('/dashboard');
     }
   }, [isLoaded, userId, router]);
 

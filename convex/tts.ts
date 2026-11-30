@@ -2,6 +2,7 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { requireAuthenticatedAction, enforceAiQuotaAction } from "./lib/aiSecurity";
+import { requireCapability, requireLegacyAi } from "./lib/capabilities";
 
 // =============================================================================
 // ORPHEUS-3B TTS SERVICE (HuggingFace Inference API)
@@ -66,6 +67,8 @@ export const synthesizeSpeech = action({
     },
     handler: async (ctx, args) => {
         await requireAuthenticatedAction(ctx);
+        requireCapability("voice");
+        requireLegacyAi();
         await enforceAiQuotaAction(ctx, "tts");
 
         if (args.text.length > MAX_TTS_LENGTH) {

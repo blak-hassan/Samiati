@@ -1,14 +1,7 @@
-"use client";
+'use client';
 
-import SettingsMutedScreen from "@/components/screens/SettingsMutedScreen";
-import { useNavigation } from "@/hooks/useNavigation";
+import SettingsMutedScreen from '@/components/screens/SettingsMutedScreen';
 
 export default function SettingsMutedPage() {
-    const { navigate, goBack } = useNavigation();
-
-    return (
-        <SettingsMutedScreen
-            goBack={goBack}
-        />
-    );
+  return <SettingsMutedScreen />;
 }

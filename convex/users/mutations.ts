@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { getCurrentUser, isGuestUser } from "./utils";
 import { checkRateLimit } from "../lib/rateLimit";
 import { isValidHandle, isValidAvatarUrl, sanitizeText } from "../lib/validation";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Input validation constants
 const MAX_NAME_LENGTH = 100;
@@ -104,6 +105,7 @@ export const follow = mutation({
         targetUserId: v.id("users"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const user = await getCurrentUser(ctx);
         if (!user) throw new Error("Unauthorized");
         
@@ -226,6 +228,18 @@ export const store = mutation({
             .unique();
 
         if (user !== null) {
+            if (user.handle !== handle) {
+                // Keep the indexed read in this mutation so concurrent renames
+                // to the same handle conflict and are retried by Convex.
+                const existingHandle = await ctx.db
+                    .query("users")
+                    .withIndex("by_handle", (q) => q.eq("handle", handle))
+                    .unique();
+                if (existingHandle && existingHandle._id !== user._id) {
+                    throw new Error("Handle is already taken");
+                }
+            }
+
             if (user.name !== name || user.handle !== handle || user.avatar !== avatar || user.email !== email || user.emailVerified !== emailVerified) {
                 await ctx.db.patch(user._id, { name, handle, avatar, email, emailVerified });
             }
@@ -255,6 +269,11 @@ export const store = mutation({
             clerkId: identity.subject,
             role: 'member', // Default role
             isGuest: false,
+            // Preserve existing accounts above; only new profiles start private.
+            profileVisible: false,
+            showChanga: false,
+            voiceDataAllowed: false,
+            culturalDataAllowed: false,
             joinedAt: Date.now(),
             followerCount: 0,
             followingCount: 0,
@@ -332,6 +351,10 @@ export const storeGuestUser = mutation({
             clerkId: guestId,
             role: 'guest',
             isGuest: true,
+            profileVisible: false,
+            showChanga: false,
+            voiceDataAllowed: false,
+            culturalDataAllowed: false,
             joinedAt: Date.now(),
             followerCount: 0,
             followingCount: 0,
@@ -367,6 +390,16 @@ export const updatePrivacy = mutation({
 });
 
 // Update notification preferences
+// Per-user notification switches. Mirrors the `notificationPreferences` field
+// on the users table.
+type NotificationPreferences = {
+    pauseAll?: boolean;
+    changa?: boolean;
+    moderation?: boolean;
+    sessions?: boolean;
+    emailDigest?: boolean;
+};
+
 export const updateNotificationPreferences = mutation({
     args: {
         pauseAll: v.optional(v.boolean()),
@@ -380,7 +413,7 @@ export const updateNotificationPreferences = mutation({
         if (!user) throw new Error("Unauthorized");
         if (isGuestUser(user)) throw new Error("Guests cannot update notification settings");
 
-        const currentPrefs = user.notificationPreferences ?? {};
+        const currentPrefs: NotificationPreferences = user.notificationPreferences ?? {};
         const newPrefs = {
             pauseAll: args.pauseAll ?? currentPrefs.pauseAll ?? false,
             changa: args.changa ?? currentPrefs.changa ?? true,
@@ -460,102 +493,181 @@ export const backfillJoinedAt = mutation({
     },
 });
 
-// Export all user data (GDPR data portability)
+const ACCOUNT_EXPORT_ROW_LIMIT = 1000;
+
+async function readBoundedExportRows<T>(read: (limit: number) => Promise<T[]>) {
+  const rows = await read(ACCOUNT_EXPORT_ROW_LIMIT + 1);
+  const truncated = rows.length > ACCOUNT_EXPORT_ROW_LIMIT;
+  return {
+    rows: truncated ? rows.slice(0, ACCOUNT_EXPORT_ROW_LIMIT) : rows,
+    truncated,
+  };
+}
+
+// Export a bounded selection of account data. This is intentionally not a
+// complete account archive; coverage metadata describes what is omitted.
 export const exportUserData = query({
-    args: {},
-    handler: async (ctx) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
+  args: { expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx);
+    if (!user) throw new Error('Unauthorized');
+    if (isGuestUser(user)) throw new Error('Unauthorized');
+    if (args.expectedClerkId !== undefined && user.clerkId !== args.expectedClerkId) {
+      throw new Error('Unauthorized');
+    }
 
-        const [posts, comments, likes, followers, following, notifications, bookmarks] = await Promise.all([
-            ctx.db.query("posts").withIndex("by_author", (q) => q.eq("authorId", user._id)).collect(),
-            ctx.db.query("comments").withIndex("by_author", (q) => q.eq("authorId", user._id)).collect(),
-            ctx.db.query("likes").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-            ctx.db.query("followers").withIndex("by_follower", (q) => q.eq("followerId", user._id)).collect(),
-            ctx.db.query("followers").withIndex("by_following", (q) => q.eq("followingId", user._id)).collect(),
-            ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-            ctx.db.query("bookmarks").withIndex("by_user", (q) => q.eq("userId", user._id)).collect(),
-        ]);
+    const [posts, comments, likes, followers, following, notifications, bookmarks] =
+      await Promise.all([
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('posts')
+            .withIndex('by_author', (q) => q.eq('authorId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('comments')
+            .withIndex('by_author', (q) => q.eq('authorId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('likes')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('followers')
+            .withIndex('by_follower', (q) => q.eq('followerId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('followers')
+            .withIndex('by_following', (q) => q.eq('followingId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('notifications')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+        readBoundedExportRows((limit) =>
+          ctx.db
+            .query('bookmarks')
+            .withIndex('by_user', (q) => q.eq('userId', user._id))
+            .take(limit)
+        ),
+      ]);
 
-        return {
-            exportedAt: new Date().toISOString(),
-            user: { ...user, clerkId: undefined, email: user.email ?? undefined },
-            posts,
-            comments,
-            likes,
-            followers,
-            following,
-            notifications,
-            bookmarks,
-        };
-    },
+    return {
+      exportedAt: new Date().toISOString(),
+      complete: false,
+      coverage: {
+        posts: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: posts.rows.length,
+          truncated: posts.truncated,
+          redactedFields: ['fireplaceSpeakers'],
+        },
+        comments: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: comments.rows.length,
+          truncated: comments.truncated,
+        },
+        likes: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: likes.rows.length,
+          truncated: likes.truncated,
+        },
+        followers: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: followers.rows.length,
+          truncated: followers.truncated,
+        },
+        following: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: following.rows.length,
+          truncated: following.truncated,
+        },
+        notifications: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: notifications.rows.length,
+          truncated: notifications.truncated,
+          redactedFields: ['userId', 'metadata'],
+        },
+        bookmarks: {
+          included: true,
+          rowLimit: ACCOUNT_EXPORT_ROW_LIMIT,
+          rowsReturned: bookmarks.rows.length,
+          truncated: bookmarks.truncated,
+        },
+        conversations: { included: false },
+        messages: { included: false },
+        generationRequests: { included: false },
+        changa: { included: false },
+        billing: { included: false },
+      },
+      user: {
+        name: user.name,
+        handle: user.handle,
+        email: user.email,
+        avatar: user.avatar,
+        bio: user.bio,
+        culturalBackground: user.culturalBackground,
+        location: user.location,
+        isGuest: user.isGuest,
+        languages: user.languages,
+        joinedAt: user.joinedAt,
+        profileVisible: user.profileVisible,
+        showChanga: user.showChanga,
+        voiceDataAllowed: user.voiceDataAllowed,
+        culturalDataAllowed: user.culturalDataAllowed,
+        emailVerified: user.emailVerified,
+        onboardingCompleted: user.onboardingCompleted,
+        notificationPreferences: user.notificationPreferences,
+      },
+      posts: posts.rows.map((post) => {
+        const safePost = { ...post };
+        delete safePost.fireplaceSpeakers;
+        return safePost;
+      }),
+      comments: comments.rows,
+      likes: likes.rows,
+      followers: followers.rows,
+      following: following.rows,
+      notifications: notifications.rows.map((notification) => ({
+        _id: notification._id,
+        _creationTime: notification._creationTime,
+        type: notification.type,
+        title: notification.title,
+        message: notification.message,
+        time: notification.time,
+        isRead: notification.isRead,
+        targetScreen: notification.targetScreen,
+      })),
+      bookmarks: bookmarks.rows,
+    };
+  },
 });
 
-// Delete user account and all associated data (GDPR right to erasure)
+// A partial cleanup cannot safely implement account erasure. Keep this public
+// mutation reference stable while rejecting requests without any writes.
 export const deleteAccount = mutation({
-    args: {},
-    handler: async (ctx) => {
-        const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
-
-        const userId = user._id;
-
-        const posts = await ctx.db.query("posts").withIndex("by_author", (q) => q.eq("authorId", userId)).collect();
-        for (const post of posts) {
-            await ctx.db.delete(post._id);
-        }
-
-        const comments = await ctx.db.query("comments").withIndex("by_author", (q) => q.eq("authorId", userId)).collect();
-        for (const comment of comments) {
-            await ctx.db.delete(comment._id);
-        }
-
-        const likes = await ctx.db.query("likes").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
-        for (const like of likes) {
-            await ctx.db.delete(like._id);
-        }
-
-        const followers = await ctx.db.query("followers").withIndex("by_follower", (q) => q.eq("followerId", userId)).collect();
-        for (const f of followers) {
-            await ctx.db.delete(f._id);
-        }
-
-        const following = await ctx.db.query("followers").withIndex("by_following", (q) => q.eq("followingId", userId)).collect();
-        for (const f of following) {
-            await ctx.db.delete(f._id);
-        }
-
-        const notifications = await ctx.db.query("notifications").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
-        for (const notif of notifications) {
-            await ctx.db.delete(notif._id);
-        }
-
-        const bookmarks = await ctx.db.query("bookmarks").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
-        for (const bm of bookmarks) {
-            await ctx.db.delete(bm._id);
-        }
-
-        const conversations = await ctx.db.query("conversations").withIndex("by_user", (q) => q.eq("userId", String(userId))).collect();
-        for (const conv of conversations) {
-            const msgs = await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", conv._id)).collect();
-            for (const msg of msgs) {
-                await ctx.db.delete(msg._id);
-            }
-            await ctx.db.delete(conv._id);
-        }
-
-        const changaSubmissions = await ctx.db.query("changaSubmissions").withIndex("by_user_status", (q) => q.eq("userId", userId)).collect();
-        for (const sub of changaSubmissions) {
-            await ctx.db.delete(sub._id);
-        }
-
-        const changaClaims = await ctx.db.query("changaTaskClaims").withIndex("by_user_task", (q) => q.eq("userId", userId)).collect();
-        for (const claim of changaClaims) {
-            await ctx.db.delete(claim._id);
-        }
-
-        await ctx.db.delete(userId);
-
-        return { success: true, deletedRecords: posts.length + comments.length + likes.length + followers.length + following.length + notifications.length + bookmarks.length + conversations.length + changaSubmissions.length + changaClaims.length };
-    },
+  args: {},
+  handler: async (ctx) => {
+    const user = await getCurrentUser(ctx);
+    if (!user) throw new Error('Unauthorized');
+    throw new Error(
+      'Account deletion is unavailable. Contact support to request Samiati data deletion.'
+    );
+  },
 });

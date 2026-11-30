@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { Screen } from "@/types";
-import { Button } from "@/components/ui/button";
-import { X } from "lucide-react";
-import { useState } from "react";
+import { Screen } from '@/types';
+import { Button } from '@/components/ui/button';
+import { X } from 'lucide-react';
+import { useState } from 'react';
 
 interface GuestBannerProps {
   navigate: (screen: Screen) => void;
@@ -18,8 +18,8 @@ export default function GuestBanner({ navigate }: GuestBannerProps) {
     <div className="bg-primary/5 border-b border-primary/10">
       <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
         <p className="text-sm text-foreground">
-          <span className="font-bold">Sign in</span> to save conversations,
-          contribute content, and message others.
+          <span className="font-bold">Sign in</span> to save conversations, contribute content, and
+          message others.
         </p>
         <div className="flex items-center gap-2 shrink-0">
           <Button

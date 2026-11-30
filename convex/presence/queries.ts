@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getCurrentUser } from "../users/utils";
+import { requireBetaSurface } from "../lib/capabilities";
 
 // Presence is only meaningful between signed-in users; guests receive
 // closed values and never learn another user's activity times.
@@ -12,6 +13,7 @@ export const getOnlineStatus = query({
         userIds: v.array(v.id("users")),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const currentUser = await getCurrentUser(ctx);
         if (!currentUser) {
             return args.userIds.map((userId) => ({ userId, isOnline: false, lastSeen: null }));
@@ -48,6 +50,7 @@ export const getUserPresence = query({
         userId: v.id("users"),
     },
     handler: async (ctx, args) => {
+        requireBetaSurface("social");
         const currentUser = await getCurrentUser(ctx);
         if (!currentUser) {
             return { isOnline: false, lastSeen: null, lastSeenFormatted: "Never" };

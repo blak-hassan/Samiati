@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 export default function Error({
   error,
@@ -15,7 +15,7 @@ export default function Error({
         </h1>
         <p className="mb-6 text-sm text-stone-600 dark:text-stone-400">
           An unexpected error happened while loading this page
-          {error?.digest ? ` (${error.digest})` : ""}. Please try again.
+          {error?.digest ? ` (${error.digest})` : ''}. Please try again.
         </p>
         <button
           onClick={reset}

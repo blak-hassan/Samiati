@@ -4,6 +4,8 @@ import { v } from "convex/values";
 import { getCurrentUser, isGuestUser } from "../users/utils";
 import { checkRateLimit } from "./rateLimit";
 import { AI_SERVICE_LIMITS, type AiService, type PlanTier } from "./aiQuota";
+import { isCapabilityEnabled } from "./capabilities";
+import { admitAiAccount, requiresTextAiCapability } from "./betaAccess";
 
 export { AI_SERVICE_LIMITS, estimateRemaining } from "./aiQuota";
 export type { AiService, PlanTier } from "./aiQuota";
@@ -75,6 +77,16 @@ export const enforceAiQuota = internalMutation({
         ),
     },
     handler: async (ctx, args) => {
+        const user = await getCurrentUser(ctx);
+        const admission = admitAiAccount(user, args.subject, process.env.SAMIATI_AI_ALLOWED_CLERK_IDS);
+        if (!admission.allowed) {
+            return admission;
+        }
+        if (requiresTextAiCapability(args.service) &&
+            !isCapabilityEnabled("textAi") && !isCapabilityEnabled("legacyAi")) {
+            return { allowed: false, message: "Text AI features are currently unavailable." };
+        }
+
         const tierLimits = AI_SERVICE_LIMITS[args.tier];
         const limits = tierLimits[args.service as AiService];
         const now = Date.now();
