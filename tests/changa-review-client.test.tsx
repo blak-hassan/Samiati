@@ -17,7 +17,7 @@ vi.mock('../convex/_generated/api', () => ({
       tasks: { getPilotAccess: 'access' },
       reputation: { getMyChangaRole: 'role' },
       validation: {
-        listValidationQueue: 'queue',
+        listValidationQueuePage: 'queue',
         getValidationBundle: 'bundle',
         submitValidationVote: 'vote',
         escalateSubmission: 'escalate',
@@ -42,7 +42,7 @@ vi.mock('convex/react', () => ({
         taskTypes: ['phrase_translation'],
       };
     if (ref === 'role') return client.role;
-    if (ref === 'queue') return [];
+    if (ref === 'queue') return { page: [], isDone: true, continueCursor: '' };
     if (ref === 'bundle') return undefined;
     return undefined;
   },
@@ -132,7 +132,12 @@ describe('Changa review client authority and session boundaries', () => {
         ([ref, args]) =>
           ref === 'queue' &&
           JSON.stringify(args) ===
-            JSON.stringify({ expectedClerkId: 'clerk-user', languageCode: 'yo', limit: 20 })
+            JSON.stringify({
+              expectedClerkId: 'clerk-user',
+              languageCode: 'yo',
+              moderationOnly: false,
+              paginationOpts: { cursor: null, numItems: 20 },
+            })
       )
     ).toBe(true);
   });

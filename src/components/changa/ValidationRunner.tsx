@@ -85,6 +85,22 @@ function AccountReviewWorkspace({ mode, languageCode, goBack }: ValidationRunner
   const picker = (
     <>
       <LanguageSelect languages={r.languages} value={r.language} onChange={r.chooseLanguage} />
+      {r.canPrepareHeld && r.canWrite && (
+        <div className="my-3 space-y-2">
+          <Button
+            variant="outline"
+            disabled={r.pending || r.uncertain || r.preparingHeld || r.heldPreparationDone}
+            onClick={r.prepareOlderHeld}
+          >
+            {r.preparingHeld ? 'Preparing held work...' : 'Prepare older held work'}
+          </Button>
+          {r.heldPreparationMessage && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {r.heldPreparationMessage}
+            </p>
+          )}
+        </div>
+      )}
       {(r.pending || r.uncertain) && (
         <p className="mt-2 text-xs text-muted-foreground">
           Changing language discards these notes and retry state. An action already sent may still
@@ -176,6 +192,11 @@ function AccountReviewWorkspace({ mode, languageCode, goBack }: ValidationRunner
               : 'This selected queue window has no eligible items right now.'
           }
         />
+        {r.hasMore && (
+          <Button variant="outline" onClick={r.loadMore}>
+            Look for more work
+          </Button>
+        )}
         <Button variant="ghost" onClick={goBack}>
           Back
         </Button>
@@ -192,6 +213,16 @@ function AccountReviewWorkspace({ mode, languageCode, goBack }: ValidationRunner
   return (
     <Shell title={mode === 'moderation' ? 'Moderation review' : 'Community review'}>
       {picker}
+      {r.hasMore && (
+        <Button
+          className="mb-4"
+          variant="outline"
+          disabled={r.pending || r.uncertain}
+          onClick={r.loadMore}
+        >
+          Next queue page (discards notes)
+        </Button>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-muted px-2.5 py-1">
           <Languages className="mr-1 inline size-3" />

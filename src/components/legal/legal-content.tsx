@@ -238,6 +238,12 @@ export const privacyPolicy: LegalDocumentData = {
             submission.
           </p>
           <p>
+            During the Changa pilot, we keep daily activity counts, temporary session identifiers,
+            and review timings to understand where contributions get delayed and whether people
+            return. The pilot report is available to Changa managers in aggregate. It does not
+            contain submitted answers, and the underlying pilot activity records expire.
+          </p>
+          <p>
             To withdraw consent or ask about a contribution&apos;s use, email {support} with the
             task or submission identifier if available. General voice and cultural-data settings do
             not, by themselves, withdraw consent already recorded for a particular submission.

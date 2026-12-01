@@ -129,7 +129,11 @@ describe("cron registration guards", () => {
 
     it("omits deferred jobs while preserving safe presence and archive jobs", async () => {
         const names = await registeredCronNames({});
-        expect(names).toEqual(["cleanup-stale-presence", "archive-expired-challenges"]);
+        expect(names).toEqual([
+            "purge-expired-changa-pilot-telemetry",
+            "cleanup-stale-presence",
+            "archive-expired-challenges",
+        ]);
     });
 
     it("registers exactly the enabled deferred jobs independently", async () => {
@@ -139,6 +143,7 @@ describe("cron registration guards", () => {
             SAMIATI_ENABLE_DISCOVER_WORKERS: "true",
         });
         expect(names).toEqual([
+            "purge-expired-changa-pilot-telemetry",
             "cleanup-stale-presence",
             "archive-expired-challenges",
             "changa-processing-worker",
@@ -156,6 +161,10 @@ describe("cron registration guards", () => {
             SAMIATI_ENABLE_CHANGA_WORKER: "1",
             SAMIATI_ENABLE_DISCOVER_WORKERS: "true ",
         });
-        expect(names).toEqual(["cleanup-stale-presence", "archive-expired-challenges"]);
+        expect(names).toEqual([
+            "purge-expired-changa-pilot-telemetry",
+            "cleanup-stale-presence",
+            "archive-expired-challenges",
+        ]);
     });
 });

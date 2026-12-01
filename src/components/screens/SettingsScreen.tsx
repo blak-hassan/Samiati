@@ -1,22 +1,18 @@
 'use client';
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Screen, User as UserType } from '@/types';
 import {
-  Ban,
   Bell,
   ChevronRight,
   Database,
   HelpCircle,
-  Languages,
   LogOut,
   Palette,
   Scale,
   Shield,
-  Sparkles,
   User,
-  UserCog,
-  VolumeX,
   Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -64,11 +60,9 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
       }
     >
       <div className="space-y-6">
-        {/* Profile Card */}
-        <button
-          type="button"
-          className="w-full text-left flex items-center gap-4 bg-muted/20 p-5 rounded-2xl border border-border/50 cursor-pointer hover:bg-muted/30 transition-colors duration-200 group shadow-none"
-          onClick={() => navigate(Screen.PROFILE)}
+        <Link
+          href="/dashboard/profile"
+          className="group flex w-full items-center gap-4 rounded-2xl border border-border/50 bg-muted/20 p-5 transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Avatar className="w-14 h-14 rounded-full border-2 border-background shadow-lg">
             <AvatarImage src={user.avatar} alt="" className="object-cover" />
@@ -79,9 +73,13 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
               {user.name}
             </h2>
             <p className="text-xs text-muted-foreground font-medium truncate">{user.handle}</p>
+            <p className="mt-1 text-sm font-semibold text-primary">View profile</p>
           </div>
-          <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
-        </button>
+          <ChevronRight
+            aria-hidden="true"
+            className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0"
+          />
+        </Link>
 
         <Card className="space-y-3 rounded-2xl border border-primary/20 bg-primary/10 p-5">
           <div className="flex items-center gap-2 text-primary">
@@ -111,16 +109,6 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
 
         {/* Account */}
         <SettingsSection title="Account">
-          <SettingsRow
-            id="section.profile"
-            title="Profile"
-            description="Your name, bio, picture and languages"
-            icon={<UserCog className="w-5 h-5" />}
-            onClick={() => router.push('/dashboard/edit-profile')}
-            control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-            }
-          />
           <SettingsRow
             id="section.account"
             title="Account"
@@ -175,36 +163,6 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
               <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
             }
           />
-          <SettingsRow
-            id="section.languages"
-            title="Languages"
-            description="The languages you are learning and contributing in"
-            icon={<Languages className="w-5 h-5" />}
-            onClick={() => navigate(Screen.MANAGE_LANGUAGES)}
-            control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-            }
-          />
-          <SettingsRow
-            id="section.muted"
-            title="Muted words"
-            description="Hide posts that contain words you mute"
-            icon={<VolumeX className="w-5 h-5" />}
-            onClick={() => navigate(Screen.SETTINGS_MUTED)}
-            control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-            }
-          />
-          <SettingsRow
-            id="section.blocked"
-            title="Blocked accounts"
-            description="People who can no longer see or contact you"
-            icon={<Ban className="w-5 h-5" />}
-            onClick={() => navigate(Screen.SETTINGS_BLOCKED)}
-            control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-            }
-          />
         </SettingsSection>
 
         {/* Support & legal */}
@@ -225,16 +183,6 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             description="How your data is collected and used"
             icon={<Scale className="w-5 h-5" />}
             onClick={() => router.push('/dashboard/privacy-policy')}
-            control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-            }
-          />
-          <SettingsRow
-            id="section.terms"
-            title="Terms of Service"
-            description="The agreement that governs your use of Samiati"
-            icon={<Sparkles className="w-5 h-5" />}
-            onClick={() => router.push('/dashboard/terms-of-service')}
             control={
               <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
             }

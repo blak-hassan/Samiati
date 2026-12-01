@@ -526,8 +526,8 @@ function ChatSurface({
               size="icon"
               className="size-9 rounded-full"
               onClick={() => navigate(Screen.DISCOVER)}
-              aria-label="Rada!"
-              title="Rada!"
+              aria-label="Rada..."
+              title="Rada..."
             >
               <Compass className="size-4" />
             </Button>

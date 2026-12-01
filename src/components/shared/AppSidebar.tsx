@@ -120,7 +120,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
       <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
         <SidebarItem
           icon={<Compass className="w-5 h-5" />}
-          label="Rada!"
+          label="Rada..."
           onClick={() => onNavigate(Screen.DISCOVER)}
         />
         {isLocalChangaPreview && (

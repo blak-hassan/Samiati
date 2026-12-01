@@ -31,8 +31,12 @@ import {
   TASK_CLAIM_DURATION_MS,
 } from './taskLifecycle';
 import { requireCampaignClaimCapacity } from './campaignAccounting';
+import type { Doc, Id } from '../_generated/dataModel';
+import type { QueryCtx } from '../_generated/server';
+import { paginationOptsValidator } from 'convex/server';
+import { collectionCapacity } from './collectionCapacity';
+import { readQueueCursor, writeQueueCursor } from './queuePagination';
 
-const priorityWeight: Record<string, number> = { critical: 4, high: 3, normal: 2, low: 1 };
 const MAX_LIST_LIMIT = 100;
 
 export const getPilotAccess = query({
@@ -142,99 +146,225 @@ export const createTaskTemplate = mutation({
   },
 });
 
+const availableTaskArgs = {
+  languageCode: v.optional(v.string()),
+  dialectCode: v.optional(v.string()),
+  campaignId: v.optional(v.id('changaCampaigns')),
+  taskType: v.optional(changaTaskTypeValidator),
+  expectedClerkId: v.optional(v.string()),
+  excludeCompleted: v.optional(v.boolean()),
+  excludeTaskIds: v.optional(v.array(v.id('changaTasks'))),
+};
+type TaskSelection = {
+  languageCode?: string;
+  dialectCode?: string;
+  campaignId?: Id<'changaCampaigns'>;
+  taskType?: string;
+  excludeCompleted?: boolean;
+  excludeTaskIds?: Id<'changaTasks'>[];
+};
+type PilotAccess = Awaited<ReturnType<typeof requireChangaPilotAccount>>;
+const TASK_PRIORITIES = ['critical', 'high', 'normal', 'low'] as const;
+
+function taskSegments(access: PilotAccess, args: TaskSelection) {
+  if ((args.excludeTaskIds?.length ?? 0) > 100)
+    throw new Error('At most 100 task exclusions are supported');
+  const languages = args.languageCode
+    ? [requireChangaPilotLanguage(access, args.languageCode)]
+    : [...access.policy.languages].sort();
+  return TASK_PRIORITIES.flatMap((priority) =>
+    languages.map((language) => ({ priority, language }))
+  );
+}
+
+async function offeredTask(
+  ctx: QueryCtx,
+  access: PilotAccess,
+  task: Doc<'changaTasks'>,
+  args: TaskSelection,
+  now: number,
+  resuming = false
+): Promise<boolean> {
+  if (args.excludeTaskIds?.includes(task._id)) return false;
+  if (args.campaignId && task.campaignId !== args.campaignId) return false;
+  if (args.taskType && task.taskType !== args.taskType) return false;
+  if (
+    task.domain === AI_CORRECTION_DOMAIN ||
+    task.promptAudioAssetId ||
+    task.promptFields?.some((field) => field.inputType === 'audio')
+  )
+    return false;
+  if (args.dialectCode && task.dialectCode !== undefined && task.dialectCode !== args.dialectCode)
+    return false;
+  if (task.expiresAt !== undefined && task.expiresAt <= now) return false;
+  try {
+    requireChangaPilotTask(access, task.languageCode, task.taskType);
+  } catch {
+    return false;
+  }
+  if (task.templateId) {
+    const template = await ctx.db.get(task.templateId);
+    if (
+      !template?.isActive ||
+      template.taskType !== task.taskType ||
+      !isTextOnlyTaskTemplate(template) ||
+      (task.templateVersion !== undefined && task.templateVersion !== template.templateVersion)
+    )
+      return false;
+  }
+  if (task.campaignId) {
+    const campaign = await ctx.db.get(task.campaignId);
+    if (
+      !campaign ||
+      campaign.status !== 'active' ||
+      campaign.startAt > now ||
+      (campaign.endAt !== undefined && campaign.endAt <= now) ||
+      (campaign.languageCode !== undefined && campaign.languageCode !== task.languageCode) ||
+      !campaign.taskTypes.includes(task.taskType) ||
+      !Number.isSafeInteger(campaign.goalCount) ||
+      !Number.isSafeInteger(campaign.currentCount) ||
+      campaign.currentCount < 0 ||
+      (!resuming && campaign.currentCount >= campaign.goalCount)
+    )
+      return false;
+  }
+  if (args.excludeCompleted) {
+    const completed = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_task', (q) => q.eq('userId', access.account._id).eq('taskId', task._id))
+      .filter((q) => q.eq(q.field('status'), 'submitted'))
+      .first();
+    if (completed) return false;
+  }
+  return true;
+}
+
+// Compatibility callers retain an array. The paginated API below exposes all
+// remaining work instead of turning a large queue into an unavailable queue.
 export const listAvailableTasks = query({
+  args: { ...availableTaskArgs, limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const limit = boundedLimit(args.limit, 25);
+    const result: Doc<'changaTasks'>[] = [];
+    let remainingScan = 100;
+    for (const segment of taskSegments(access, args)) {
+      const rows = await ctx.db
+        .query('changaTasks')
+        .withIndex('by_language_status_priority_createdAt', (q) =>
+          q
+            .eq('languageCode', segment.language)
+            .eq('status', 'open')
+            .eq('priority', segment.priority)
+        )
+        .order('desc')
+        .take(remainingScan);
+      remainingScan -= rows.length;
+      for (const task of rows) {
+        if (await offeredTask(ctx, access, task, args, Date.now())) result.push(task);
+        if (result.length >= limit) return result;
+      }
+      if (remainingScan <= 0) break;
+    }
+    return result;
+  },
+});
+
+export const listAvailableTasksPage = query({
+  args: { ...availableTaskArgs, paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const size = boundedLimit(args.paginationOpts.numItems, 25);
+    const segments = taskSegments(access, args);
+    const scope = JSON.stringify([
+      access.account._id,
+      segments,
+      args.languageCode,
+      args.dialectCode,
+      args.campaignId,
+      args.taskType,
+      !!args.excludeCompleted,
+      [...(args.excludeTaskIds ?? [])].sort(),
+    ]);
+    let state = readQueueCursor(args.paginationOpts.cursor, scope, segments.length);
+    while (state.segment < segments.length) {
+      const segment = segments[state.segment];
+      const queue = () =>
+        ctx.db
+          .query('changaTasks')
+          .withIndex('by_language_status_priority_createdAt', (q) =>
+            q
+              .eq('languageCode', segment.language)
+              .eq('status', 'open')
+              .eq('priority', segment.priority)
+          )
+          .order('desc');
+      if (state.cursor === null && !(await queue().first())) {
+        state = { segment: state.segment + 1, cursor: null };
+        continue;
+      }
+      const batch = await queue().paginate({ numItems: size, cursor: state.cursor });
+      const page: Doc<'changaTasks'>[] = [];
+      for (const task of batch.page)
+        if (await offeredTask(ctx, access, task, args, Date.now())) page.push(task);
+      const next = batch.isDone ? state.segment + 1 : state.segment;
+      return {
+        page,
+        isDone: next >= segments.length,
+        continueCursor:
+          next >= segments.length
+            ? ''
+            : writeQueueCursor(scope, next, batch.isDone ? null : batch.continueCursor),
+      };
+    }
+    return { page: [] as Doc<'changaTasks'>[], isDone: true, continueCursor: '' };
+  },
+});
+
+export const getCollectionCapacity = query({
+  args: { languageCode: v.string(), expectedClerkId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    return collectionCapacity(ctx, requireChangaPilotLanguage(access, args.languageCode));
+  },
+});
+
+export const getMyUnfinishedTask = query({
   args: {
-    languageCode: v.optional(v.string()),
+    languageCode: v.string(),
     dialectCode: v.optional(v.string()),
     campaignId: v.optional(v.id('changaCampaigns')),
-    taskType: v.optional(changaTaskTypeValidator),
-    limit: v.optional(v.number()),
     expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    const limit = boundedLimit(args.limit, 25);
-    if (
-      args.taskType &&
-      ![...access.policy.languages].some((language) => {
-        try {
-          requireChangaPilotTask(access, language, args.taskType);
-          return true;
-        } catch {
-          return false;
-        }
-      })
-    )
-      return [];
-    const languages = args.languageCode
-      ? [requireChangaPilotLanguage(access, args.languageCode)]
-      : [...access.policy.languages];
-    const now = Date.now();
-    const batches = await Promise.all(
-      languages.map(async (language) =>
-        ctx.db
-          .query('changaTasks')
-          .withIndex('by_language_status', (q) =>
-            q.eq('languageCode', language).eq('status', 'open')
-          )
-          .take(101)
-      )
-    );
-    if (batches.some((rows) => rows.length > 100))
-      throw new Error('Task queue exceeds the supported allocation bound');
-    const candidates = batches.flat();
-    const eligible = [];
-    for (const task of candidates) {
-      if (args.campaignId && task.campaignId !== args.campaignId) continue;
-      if (args.taskType && task.taskType !== args.taskType) continue;
-      if (task.domain === AI_CORRECTION_DOMAIN) continue;
+    requireChangaPilotLanguage(access, args.languageCode);
+    const drafts = await ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_status', (q) => q.eq('userId', access.account._id).eq('status', 'draft'))
+      .order('desc')
+      .take(100);
+    const claims = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_status', (q) => q.eq('userId', access.account._id).eq('status', 'active'))
+      .order('desc')
+      .take(100);
+    const ids = [
+      ...new Set([
+        ...drafts.filter((row) => row.withdrawnAt === undefined).map((row) => row.taskId),
+        ...claims.filter((claim) => claim.expiresAt > Date.now()).map((claim) => claim.taskId),
+      ]),
+    ];
+    for (const id of ids) {
+      const task = await ctx.db.get(id);
       if (
-        args.dialectCode &&
-        task.dialectCode !== undefined &&
-        task.dialectCode !== args.dialectCode
+        task?.languageCode === args.languageCode &&
+        task.status === 'open' &&
+        (await offeredTask(ctx, access, task, args, Date.now(), true))
       )
-        continue;
-      if (task.expiresAt !== undefined && task.expiresAt <= now) continue;
-      try {
-        requireChangaPilotTask(access, task.languageCode, task.taskType);
-      } catch {
-        continue;
-      }
-      if (task.templateId) {
-        const template = await ctx.db.get(task.templateId);
-        if (
-          !template?.isActive ||
-          template.taskType !== task.taskType ||
-          !isTextOnlyTaskTemplate(template) ||
-          (task.templateVersion !== undefined && task.templateVersion !== template.templateVersion)
-        )
-          continue;
-      }
-      if (task.campaignId) {
-        const campaign = await ctx.db.get(task.campaignId);
-        if (
-          !campaign ||
-          campaign.status !== 'active' ||
-          campaign.startAt > now ||
-          (campaign.endAt !== undefined && campaign.endAt <= now) ||
-          (campaign.languageCode !== undefined && campaign.languageCode !== task.languageCode) ||
-          !campaign.taskTypes.includes(task.taskType) ||
-          !Number.isSafeInteger(campaign.goalCount) ||
-          !Number.isSafeInteger(campaign.currentCount) ||
-          campaign.currentCount < 0 ||
-          campaign.currentCount >= campaign.goalCount
-        )
-          continue;
-      }
-      eligible.push(task);
+        return task;
     }
-    return eligible
-      .sort(
-        (left, right) =>
-          (priorityWeight[right.priority] ?? 0) - (priorityWeight[left.priority] ?? 0) ||
-          right.createdAt - left.createdAt
-      )
-      .slice(0, limit);
+    return null;
   },
 });
 
@@ -352,6 +482,12 @@ export const claimTask = mutation({
     }
     if (existingClaims.some((claim) => claim.status === 'submitted'))
       throw new Error('You have already submitted this task');
+
+    const capacity = await collectionCapacity(ctx, task.languageCode);
+    if (!capacity.canStartNew)
+      throw new Error(
+        'New contributions are paused while the review queue for this language catches up. Your saved work is still available.'
+      );
 
     const concurrent = await ctx.db
       .query('changaTaskClaims')

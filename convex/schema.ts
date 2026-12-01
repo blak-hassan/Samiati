@@ -247,6 +247,7 @@ export default defineSchema({
     metadata: v.optional(v.any()),
   })
     .index('by_user', ['userId'])
+    .index('by_user_type_isRead', ['userId', 'type', 'isRead'])
     .index('by_user_isRead', ['userId', 'isRead']),
 
   contributions: defineTable({
@@ -321,6 +322,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_status', ['status'])
+    .index('by_language_status_endAt', ['languageCode', 'status', 'endAt'])
     .index('by_language_status', ['languageCode', 'status']),
 
   changaCampaignProposals: defineTable({
@@ -373,9 +375,27 @@ export default defineSchema({
     expiresAt: v.optional(v.number()),
   })
     .index('by_language_status', ['languageCode', 'status'])
+    .index('by_language_status_priority_createdAt', ['languageCode', 'status', 'priority', 'createdAt'])
     .index('by_campaign_status', ['campaignId', 'status'])
     .index('by_taskType_status', ['taskType', 'status'])
     .index('by_status', ['status']),
+
+  changaPilotTelemetryDays: defineTable({
+    userId: v.id('users'),
+    day: v.number(),
+    starts: v.number(),
+    skips: v.number(),
+    submissions: v.number(),
+    firstSubmission: v.boolean(),
+    reviews: v.number(),
+    reviewDurationMs: v.number(),
+    sessions: v.array(v.object({
+      id: v.string(),
+      submissions: v.number(),
+    })),
+  })
+    .index('by_user_day', ['userId', 'day'])
+    .index('by_day', ['day']),
 
   changaPilotFixtureBatches: defineTable({
     key: v.string(),
@@ -440,6 +460,7 @@ export default defineSchema({
     correctionRootId: v.optional(v.id('changaSubmissions')),
     correctionDepth: v.optional(v.number()),
     correctionCurrentId: v.optional(v.id('changaSubmissions')),
+    moderationReady: v.optional(v.boolean()),
     curatedExampleId: v.optional(v.id('changaCuratedExamples')),
   })
     .index('by_user_status', ['userId', 'status'])
@@ -452,6 +473,14 @@ export default defineSchema({
     .index('by_correction_predecessor', ['correctionPredecessorId'])
     .index('by_task_status', ['taskId', 'status'])
     .index('by_language_status', ['languageCode', 'status'])
+    .index('by_language_status_type_withdrawn_successor', [
+      'languageCode',
+      'status',
+      'submissionType',
+      'withdrawnAt',
+      'correctionSuccessorId',
+      'moderationReady',
+    ])
     .index('by_status', ['status'])
     .index('by_user_key', ['userId', 'clientIdempotencyKey']),
 
@@ -1066,6 +1095,20 @@ export default defineSchema({
     isKenyan: v.boolean(),
     isAfrican: v.boolean(),
   }).index('by_domain', ['domain']),
+
+  // Independent writers / voices highlighted on Rada...
+  radaWriters: defineTable({
+    name: v.string(),
+    bio: v.string(),
+    topics: v.array(v.string()),
+    platform: v.string(), // "Substack" | "Medium" | "Personal site" | etc.
+    externalUrl: v.string(),
+    avatarUrl: v.optional(v.string()),
+    featured: v.boolean(),
+    sortOrder: v.number(),
+  })
+    .index('by_featured', ['featured'])
+    .index('by_sort', ['sortOrder']),
 
   // In-app feedback on AI responses (thumbs up/down, reasons, corrections)
   feedback: defineTable({

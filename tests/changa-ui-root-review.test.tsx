@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   skip: vi.fn(),
   navigate: vi.fn(),
   replace: vi.fn(),
+  telemetry: vi.fn(),
 }));
 vi.mock('../convex/_generated/api', () => ({
   api: {
@@ -26,6 +27,9 @@ vi.mock('../convex/_generated/api', () => ({
         getPilotAccess: 'access',
         getTask: 'task',
         listAvailableTasks: 'queue',
+        listAvailableTasksPage: 'queuePage',
+        getCollectionCapacity: 'capacity',
+        getMyUnfinishedTask: 'unfinished',
         claimTask: 'claim',
         skipTask: 'skip',
         getActiveTaskClaim: 'active',
@@ -61,7 +65,14 @@ vi.mock('convex/react', () => ({
       return state.queue[0] ?? null;
     }
     if (ref === 'queue') return state.queue;
-    if (ref === 'draft') return state.draft;
+    if (ref === 'queuePage') return { page: state.queue, continueCursor: '', isDone: true };
+    if (ref === 'capacity') return { canStartNew: true, status: 'open', message: null };
+    if (ref === 'unfinished') return null;
+    if (ref === 'draft') {
+      if (state.draft === undefined) return undefined;
+      const requested = args as { taskId?: string };
+      return state.draft && state.draft.taskId === requested?.taskId ? state.draft : null;
+    }
     if (ref === 'receipt') return null;
     if (ref === 'active')
       return state.draft?.claimId ? { _id: state.draft.claimId, status: 'active' } : null;
@@ -77,6 +88,10 @@ vi.mock('@clerk/nextjs', () => ({
   useUser: () => ({ user: { id: state.account }, isLoaded: true }),
 }));
 vi.mock('../src/lib/appMode', () => ({ isDemoMode: false }));
+vi.mock('../src/hooks/useChangaPilotTelemetry', () => ({
+  useChangaPilotTelemetry: () => state.telemetry,
+  getChangaTelemetrySession: () => undefined,
+}));
 vi.mock('../src/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: state.navigate, goBack: vi.fn() }),
 }));
@@ -102,6 +117,7 @@ vi.mock('next/link', () => ({
 }));
 import Screen from '../src/components/changa/TaskContributionScreen';
 import Page from '../src/app/dashboard/add-contribution/page';
+import { readRememberedPermissions } from '../src/lib/changaConsentPreference';
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -159,6 +175,8 @@ function type(value: string) {
 }
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_CONVEX_URL', 'https://offline-test.invalid');
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   state.account = 'account-a';
   state.policy = { policyVersion: 'p1', requiredScopes: ['collection_storage'] };
@@ -229,6 +247,51 @@ describe('independent real Changa screen and hook review', () => {
     ).toBe(true);
   });
 
+  it('remembers the permissions used for a successful submission', async () => {
+    await renderScreen();
+    type('remembered answer');
+    const boxes = [...container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+    act(() => {
+      boxes[0].click();
+      boxes[1].click();
+      boxes[3].click();
+    });
+    await act(async () => {
+      button('Submit contribution').click();
+    });
+    expect(state.submit).toHaveBeenCalledOnce();
+    expect(state.submit.mock.calls[0][0].consent).toMatchObject({ allowTraining: true });
+    expect(
+      readRememberedPermissions('account-a', {
+        policyVersion: 'p1',
+        requiredScopes: ['collection_storage'],
+      })
+    ).toEqual({
+      version: 'p1',
+      collect: true,
+      training: true,
+      research: false,
+    });
+  });
+
+  it('continues directly to another task from the receipt without a picker', async () => {
+    const otherTask = { ...task, _id: 'task-b', promptSourceText: 'Second quick prompt' };
+    state.queue = [task, otherTask];
+    await renderPage();
+    type('a reviewed answer');
+    act(() => container.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => {
+      button('Submit contribution').click();
+    });
+    expect(container.textContent).toContain('Contribution received');
+    expect(container.textContent).toContain('One more · about 15 seconds');
+    await act(async () => {
+      button('One more · about 15 seconds').click();
+    });
+    expect(container.textContent).toContain('Second quick prompt');
+    expect(container.textContent).not.toContain('Choose another task');
+  });
+
   it('retains the active editor and unsaved text when its reactive queue entry disappears', async () => {
     await renderPage();
     type('unsaved private text');
@@ -254,7 +317,7 @@ describe('independent real Changa screen and hook review', () => {
       button('Save private draft').click();
     });
     expect(answer()?.value).toBe('retained local conflict text');
-    expect(button('Reload saved draft')).toBeDefined();
+    expect(button('Refresh and compare drafts')).toBeDefined();
   });
 
   it('labels newer edits unsaved after an acknowledged private save', async () => {
@@ -414,6 +477,10 @@ describe('independent real Changa screen and hook review', () => {
       expect(answer()?.value).toBe('');
       state.account = 'account-a';
       await renderPage();
+      const discardRecovery = buttons().find((node) =>
+        node.textContent?.includes('Use saved draft')
+      );
+      if (discardRecovery) await act(async () => discardRecovery.click());
       type('account A new view');
       await act(async () => {
         finish(
@@ -459,13 +526,10 @@ describe('independent real Changa screen and hook review', () => {
     };
     await renderPage();
     await act(async () => button('Skip this task').click());
-    // The next choice must be explicit, and cannot navigate through a base
-    // URL that remounts the old task before its exclusion is applied.
+    // Skipping advances directly, without remounting the old task via its URL.
     expect(state.replace).not.toHaveBeenCalledWith('/dashboard/add-contribution');
-    const next = buttons().find((node) => node.textContent?.includes('Different task prompt'));
-    expect(next).toBeDefined();
-    await act(async () => next!.click());
-    expect(state.replace).toHaveBeenCalledWith(expect.stringContaining('taskId=task-b'));
+    expect(container.textContent).toContain('Different task prompt');
+    expect(answer()?.value).not.toBe('retained text');
     expect(state.replace.mock.calls.some(([url]) => String(url).includes('taskId=task-a'))).toBe(
       false
     );

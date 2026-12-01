@@ -11,6 +11,8 @@ import {
   requireChangaPilotManager,
 } from '../lib/changaPilot';
 import { enqueueSubmissionProcessing, runSubmissionChecks } from './processing';
+import { recordPilotSubmission } from './pilotTelemetry';
+import { collectionCapacity } from './collectionCapacity';
 import { insertConsentRecord } from './consent';
 import { FALLBACK_CONSENT_POLICY_VERSION } from './constants';
 import {
@@ -733,14 +735,9 @@ export const startClaimedSubmission = mutation({
       }
       return previous._id;
     }
-    if (claim.status === 'active' && claim.expiresAt <= now) {
-      await assertCanReacquireClaim(ctx, user._id, claim, now);
-      await requireTaskCapacity(ctx, task, now, true);
-      await ctx.db.patch(claim._id, {
-        status: 'active',
-        expiresAt: now + TASK_CLAIM_DURATION_MS,
-      });
-    } else if (claim.status === 'expired') {
+    if (claim.status === 'expired' || (claim.status === 'active' && claim.expiresAt <= now)) {
+      const capacity = await collectionCapacity(ctx, language);
+      if (!capacity.canStartNew) throw new Error(capacity.message ?? 'Changa review is busy');
       await assertCanReacquireClaim(ctx, user._id, claim, now);
       await requireTaskCapacity(ctx, task, now, true);
       await ctx.db.patch(claim._id, {
@@ -799,6 +796,7 @@ export const submitSubmission = mutation({
     partOfSpeech: v.optional(v.string()),
     clientIdempotencyKey: v.optional(v.string()),
     submitRequestKey: v.optional(v.string()),
+    pilotSessionId: v.optional(v.string()),
     consent: v.optional(changaConsentValidator),
     consentPolicyVersion: v.optional(v.string()),
     expectedDraftVersion: v.optional(v.number()),
@@ -1041,6 +1039,7 @@ export const submitSubmission = mutation({
         attributionPreference: consent.allowPublicAttribution ? 'public' : 'private',
       });
     }
+    await recordPilotSubmission(ctx, user._id, now, args.pilotSessionId);
     await ctx.db.patch(args.submissionId, {
       targetText,
       contextNote,

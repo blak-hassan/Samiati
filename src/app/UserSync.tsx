@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth, useUser } from '@clerk/nextjs';
-import { useMutation } from 'convex/react';
+import { useConvexAuth, useMutation } from 'convex/react';
 import { useEffect, useRef } from 'react';
 import { api } from '../../convex/_generated/api';
 
@@ -10,12 +10,17 @@ const MAX_SYNC_RETRIES = 5;
 export function UserSync() {
   const { userId, isLoaded } = useAuth();
   const { user: clerkUser } = useUser();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const storeUser = useMutation(api.users.mutations.store);
   const hasSynced = useRef(false);
   const syncRetries = useRef(0);
 
   useEffect(() => {
-    if (!isLoaded || !userId || !clerkUser || hasSynced.current) return;
+    // Clerk can still expose a cached user while its session token is expired
+    // or Convex is not ready. Writing then throws "without authentication
+    // present" and leaves a dev error in the console. Wait for both sides.
+    if (!isLoaded || authLoading || !isAuthenticated || !userId || !clerkUser || hasSynced.current)
+      return;
 
     hasSynced.current = true;
 
@@ -44,7 +49,7 @@ export function UserSync() {
         console.error('UserSync: failed to sync Clerk user to Convex after retries', err);
       }
     });
-  }, [isLoaded, userId, clerkUser, storeUser]);
+  }, [isLoaded, authLoading, isAuthenticated, userId, clerkUser, storeUser]);
 
   // Note: the onboarding flag is written by the `completeOnboarding`
   // mutation. There is no onboarding screen yet, so no redirect is issued

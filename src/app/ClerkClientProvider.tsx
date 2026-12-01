@@ -3,6 +3,7 @@
 import { ReactNode } from 'react';
 import { ClerkProvider } from '@clerk/nextjs';
 import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
+import { MockProviders } from './MockProviders';
 
 /**
  * App-wide Clerk provider.
@@ -18,7 +19,9 @@ import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
  */
 export default function ClerkClientProvider({ children }: { children: ReactNode }) {
   if (isDemoMode) {
-    return <>{children}</>;
+    // The mock user context must be mounted here: screens read it through
+    // useAppUser / useUser, and without a provider they fall back to Guest.
+    return <MockProviders>{children}</MockProviders>;
   }
 
   return <ClerkProvider publishableKey={clerkPublishableKey}>{children}</ClerkProvider>;

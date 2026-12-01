@@ -1,18 +1,21 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from 'convex/react';
-import { ArrowRight, ClipboardCheck, Flag, History, Settings, TextQuote } from 'lucide-react';
+import { ClipboardCheck, Flag, History, Settings } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useNavigation } from '@/hooks/useNavigation';
-import { CHANGA_SHENG_DIALECTS, changaTaskLabel } from '@/lib/changa';
-import { logChangaEvent } from '@/lib/changaTelemetry';
+import { CHANGA_SHENG_DIALECTS } from '@/lib/changa';
+import { readChangaLanguage, rememberChangaLanguage } from '@/lib/changaLanguagePreference';
+import { useChangaPilotTelemetry } from '@/hooks/useChangaPilotTelemetry';
 import { Screen } from '@/types';
 import { ChangaCampaignCard } from './ChangaCampaignCard';
+import ChangaQuickTaskSession from './ChangaQuickTaskSession';
+import { ChangaRecognition } from './ChangaRecognition';
 import {
   ChangaPilotHeader,
   ChangaPilotShell,
@@ -50,12 +53,23 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   const search = useSearchParams();
   const campaignId = search.get('campaignId');
   const requestedLanguage = search.get('language');
-  const [languageChoice, setLanguageChoice] = useState<PilotLanguage>();
+  const [languageChoice, setLanguageChoice] = useState<PilotLanguage>(
+    () =>
+      access.languages.find((value) => value === readChangaLanguage(accountId)) ??
+      access.languages[0]
+  );
+  const [languageChanged, setLanguageChanged] = useState(false);
   const [dialect, setDialect] = useState('');
-  const defaultLanguage =
-    access.languages.find((value) => value === requestedLanguage) ?? access.languages[0];
+  const requested = access.languages.find((value) => value === requestedLanguage);
+  const defaultLanguage = requested ?? access.languages[0];
   const browseLanguage =
-    access.languages.find((value) => value === languageChoice) ?? defaultLanguage;
+    (!languageChanged && requested) ||
+    access.languages.find((value) => value === languageChoice) ||
+    defaultLanguage;
+  const telemetry = useChangaPilotTelemetry(accountId);
+  useEffect(() => {
+    telemetry('workspace_opened');
+  }, [telemetry]);
   const campaigns = useQuery(
     api.changa.campaigns.listActiveCampaigns,
     defaultLanguage
@@ -77,43 +91,13 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   const scopedLanguage = access.languages.find((value) => value === scopedCampaign?.languageCode);
   const language = campaignId ? scopedLanguage : browseLanguage;
   const campaignClosed = !!campaignProgress && !campaignProgress.allocationOpen;
-  const canBrowse = Boolean(language && (!campaignId || campaignProgress?.allocationOpen));
-  const tasks = useQuery(
-    api.changa.tasks.listAvailableTasks,
-    canBrowse && access.canWrite
-      ? {
-          expectedClerkId: accountId,
-          languageCode: language,
-          dialectCode: language === 'sheng' && !campaignId ? dialect || undefined : undefined,
-          campaignId: scopedCampaign?._id,
-          limit: 6,
-        }
-      : 'skip'
-  );
+  const canBrowse = Boolean(language && (!campaignId || campaignProgress));
   const role = useQuery(
     api.changa.reputation.getMyChangaRole,
     language ? { expectedClerkId: accountId, languageCode: language } : 'skip'
   );
   const canReview =
     role === 'community_reviewer' || role === 'verified_expert' || role === 'language_moderator';
-  const visibleTasks = tasks?.filter(
-    (task) =>
-      task.languageCode === language &&
-      access.taskTypes.some((type) => type === task.taskType) &&
-      (!campaignId || task.campaignId === campaignId)
-  );
-  const featured = visibleTasks?.[0];
-  const offered = useRef<string>(undefined);
-  useEffect(() => {
-    if (!featured || offered.current === featured._id) return;
-    offered.current = featured._id;
-    logChangaEvent({
-      name: 'task_offered',
-      taskId: featured._id,
-      languageCode: featured.languageCode,
-      taskType: featured.taskType,
-    });
-  }, [featured]);
 
   const openActivity = () => (onViewActivity ? onViewActivity() : navigate(Screen.CHANGA_ACTIVITY));
   function openCampaign(id: string, campaignLanguage: string | undefined) {
@@ -166,7 +150,11 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
             <select
               value={language ?? ''}
               onChange={(event) => {
-                setLanguageChoice(access.languages.find((value) => value === event.target.value));
+                const value = access.languages.find((value) => value === event.target.value);
+                if (!value) return;
+                setLanguageChoice(value);
+                setLanguageChanged(true);
+                rememberChangaLanguage(accountId, value);
                 setDialect('');
               }}
               className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
@@ -200,52 +188,46 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
 
       <section aria-labelledby="changa-text-tasks" className="space-y-3">
         <h2 id="changa-text-tasks" className="font-display text-xl font-semibold">
-          Quick tasks
+          Help your language in a moment
         </h2>
         {!access.canWrite ? (
           <Card className="p-5 text-sm">
             New contributions are paused. You can still view My activity.
           </Card>
-        ) : campaignClosed ? (
-          <Card className="p-5 text-sm">
-            This campaign cannot accept new contributions right now.
-          </Card>
-        ) : !canBrowse || tasks === undefined ? (
+        ) : !canBrowse || !language ? (
           <p role="status" className="text-sm text-muted-foreground">
             {campaignId && campaigns && !scopedCampaign
               ? 'No tasks to show here.'
               : 'Finding available tasks…'}
           </p>
-        ) : visibleTasks?.length ? (
-          <div className="grid gap-3 md:grid-cols-2">
-            {visibleTasks.map((task) => (
-              <Card key={task._id} className="gap-3 rounded-2xl p-5 shadow-none">
-                <TextQuote className="size-5 text-muted-foreground" aria-hidden="true" />
-                <h3 className="font-display text-lg font-semibold">
-                  {changaTaskLabel(task.taskType)}
-                </h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {task.promptSourceText ||
-                    task.promptTargetText ||
-                    'Open the task for instructions.'}
-                </p>
-                <Button
-                  variant={task._id === featured?._id ? 'default' : 'outline'}
-                  className="mt-auto min-h-11 self-start"
-                  onClick={() =>
-                    navigate(Screen.ADD_CONTRIBUTION, {
-                      taskId: task._id,
-                      language: task.languageCode,
-                    })
-                  }
-                >
-                  Open task <ArrowRight aria-hidden="true" />
+        ) : (
+          <ChangaQueryBoundary
+            key={JSON.stringify([accountId, language, dialect, scopedCampaign?._id])}
+            fallback={(retry) => (
+              <Card className="gap-3 p-5">
+                <p role="alert">We couldn’t load a task. Any saved draft remains available.</p>
+                <Button variant="outline" onClick={retry}>
+                  Retry tasks
                 </Button>
               </Card>
-            ))}
-          </div>
-        ) : (
-          <Card className="p-5 text-sm">No tasks are available for this selection.</Card>
+            )}
+          >
+            <ChangaQuickTaskSession
+              accountId={accountId}
+              languageCode={language}
+              dialectCode={language === 'sheng' && !campaignId ? dialect || undefined : undefined}
+              campaignId={scopedCampaign?._id}
+              canWrite={access.canWrite}
+              allowNew={!campaignClosed}
+              pausedMessage={
+                campaignClosed
+                  ? 'This campaign cannot accept new contributions right now. You can still open saved work.'
+                  : undefined
+              }
+              embedded
+              onActivity={openActivity}
+            />
+          </ChangaQueryBoundary>
         )}
       </section>
 
@@ -261,7 +243,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
           </Card>
         )}
       >
-        <PilotContributionSummary accountId={accountId} />
+        {language && <ChangaRecognition accountId={accountId} language={language} />}
       </ChangaQueryBoundary>
 
       {canReview && (
@@ -316,19 +298,5 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
         </section>
       )}
     </ChangaPilotShell>
-  );
-}
-
-function PilotContributionSummary({ accountId }: { accountId: string }) {
-  const stats = useQuery(api.changa.stats.getUserContributionStats, { expectedClerkId: accountId });
-  return (
-    <Card className="gap-2 p-4">
-      <h2 className="font-display font-semibold">Your pilot contributions</h2>
-      <p className="text-sm text-muted-foreground">
-        {stats === undefined
-          ? 'Loading your contribution counts…'
-          : `${stats.contributionCount} contributions · ${stats.acceptedCount} accepted after review`}
-      </p>
-    </Card>
   );
 }

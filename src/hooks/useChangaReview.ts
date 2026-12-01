@@ -84,12 +84,26 @@ export function useChangaReview(mode: ChangaReviewMode, initialLanguage?: string
     role === 'community_reviewer' || role === 'verified_expert' || role === 'language_moderator';
   const allowedHere = qualified && (mode !== 'moderation' || role === 'language_moderator');
   const canWrite = access?.status === 'ready' && access.canWrite;
-  const queue = useQuery(
-    api.changa.validation.listValidationQueue,
+  const queueScope = `${actor ?? ''}|${language}|${mode}|${role ?? ''}`;
+  const [queuePosition, setQueuePosition] = useState<{ scope: string; cursor: string | null }>(
+    () => ({
+      scope: queueScope,
+      cursor: null,
+    })
+  );
+  const cursor = queuePosition.scope === queueScope ? queuePosition.cursor : null;
+  const queuePage = useQuery(
+    api.changa.validation.listValidationQueuePage,
     actor && allowedHere && language
-      ? { expectedClerkId: actor, languageCode: language as (typeof languages)[number], limit: 20 }
+      ? {
+          expectedClerkId: actor,
+          languageCode: language as (typeof languages)[number],
+          moderationOnly: mode === 'moderation',
+          paginationOpts: { cursor, numItems: 20 },
+        }
       : 'skip'
-  ) as Queue | undefined;
+  );
+  const queue = queuePage?.page as Queue | undefined;
   const visibleQueue = queue?.filter(
     (item) =>
       item.languageCode === language &&
@@ -102,6 +116,63 @@ export function useChangaReview(mode: ChangaReviewMode, initialLanguage?: string
   const current = session.scope === context ? session : emptySession(context);
   const activeScopeRef = useRef(context);
   const operationRef = useRef<string | null>(null);
+  const [heldPreparation, setHeldPreparation] = useState<{
+    scope: string;
+    cursor: string | null;
+    done: boolean;
+    pending: boolean;
+    message: string | null;
+  }>(() => ({ scope: context, cursor: null, done: false, pending: false, message: null }));
+  const held =
+    heldPreparation.scope === context
+      ? heldPreparation
+      : { scope: context, cursor: null, done: false, pending: false, message: null };
+  const prepareHeldMutation = useMutation(api.changa.validation.prepareHeldReviewPage);
+  const canPrepareHeld =
+    role === 'language_moderator' && access?.status === 'ready' && access.canManage;
+  const prepareOlderHeld = async () => {
+    if (
+      !actor ||
+      !language ||
+      !canPrepareHeld ||
+      !canWrite ||
+      current.pending ||
+      current.uncertain ||
+      held.pending ||
+      held.done
+    )
+      return;
+    const captured = context;
+    setHeldPreparation({ ...held, scope: captured, pending: true, message: null });
+    try {
+      const result = await prepareHeldMutation({
+        expectedClerkId: actor,
+        languageCode: language,
+        paginationOpts: { cursor: held.cursor, numItems: 20 },
+      });
+      if (activeScopeRef.current === captured)
+        setHeldPreparation({
+          scope: captured,
+          cursor: result.continueCursor,
+          done: result.isDone,
+          pending: false,
+          message: result.preparedCount
+            ? 'Older held contributions are ready for moderator review.'
+            : result.isDone
+              ? 'Older held work has been checked.'
+              : 'This page was checked. Continue to the next page.',
+        });
+    } catch {
+      if (activeScopeRef.current === captured)
+        setHeldPreparation({
+          ...held,
+          scope: captured,
+          pending: false,
+          message: 'Could not prepare this page. Retry to continue safely.',
+        });
+    }
+  };
+
   const lock = useRef(false);
   useLayoutEffect(() => {
     activeScopeRef.current = context;
@@ -381,6 +452,17 @@ export function useChangaReview(mode: ChangaReviewMode, initialLanguage?: string
     canWrite,
     mode,
     queue: visibleQueue,
+    hasMore: !!queuePage && !queuePage.isDone,
+    canPrepareHeld,
+    preparingHeld: held.pending,
+    heldPreparationDone: held.done,
+    heldPreparationMessage: held.message,
+    prepareOlderHeld,
+    loadMore: () => {
+      if (current.pending || current.uncertain || !queuePage || queuePage.isDone) return;
+      setQueuePosition({ scope: queueScope, cursor: queuePage.continueCursor });
+      setSession(emptySession(context));
+    },
     selected,
     bundle,
     pending: current.pending,

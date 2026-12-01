@@ -4,7 +4,6 @@ import { getCurrentUser } from "./users/utils";
 import type { Id } from "./_generated/dataModel";
 import {
     AI_CORRECTION_DOMAIN,
-    AI_CORRECTION_TEMPLATE_NAME,
     FEEDBACK_TEXT_MAX_LENGTH,
     classifyFeedbackCorrection,
     feedbackCodeCandidates,
@@ -14,6 +13,8 @@ import {
 import { changaConsentValidator } from "./changa/validators";
 import { getActiveConsentPolicyVersion, insertConsentRecord } from "./changa/consent";
 import { enqueueSubmissionProcessing, runSubmissionChecks } from "./changa/processing";
+import { collectionCapacity } from "./changa/collectionCapacity";
+import { recordPilotSubmission } from "./changa/pilotTelemetry";
 import {
     DAY_WINDOW_MS,
     MAX_SUBMISSIONS_PER_DAY,
@@ -252,76 +253,102 @@ export const getRecent = query({
     },
 });
 
-// Promote a reported correction into the Changa contribution pipeline.
-//
-// A user who types "this should be mũgithi" while reporting a bad answer has
-// just handed Samiati a curated training example. This mutation files that
-// correction as a Changa submission so it is validated by other speakers and
-// can end up in a dataset release — exactly the loop the Changa architecture
-// was designed for.
-//
-// The submission is created through the same pipeline a task contribution
-// uses: an explicit consent check, a versioned consent record, the shared
-// velocity limits, and the automatic quality checks that route it to peer
-// review. Nothing here bypasses the review queue.
+// Keep the previous "AI Correction" templates and their consent rules intact
+// for historical submissions.
+const COMMUNITY_CORRECTION_TEMPLATE = "Community correction";
+
+function shareableText(value: string | undefined, field: string): string | undefined {
+    if (value !== undefined && value.length > FEEDBACK_TEXT_MAX_LENGTH) {
+        throw new Error(`${field} must be ${FEEDBACK_TEXT_MAX_LENGTH} characters or fewer`);
+    }
+    return value?.trim() || undefined;
+}
+
+// Only the contribution that the reporter reviewed is shared with Changa.
 export const promoteToChanga = mutation({
     args: {
         feedbackId: v.id("feedback"),
+        expectedClerkId: v.optional(v.string()),
+        correctedText: v.optional(v.string()),
+        sourceExcerpt: v.optional(v.string()),
         consent: changaConsentValidator,
         consentPolicyVersion: v.string(),
     },
     handler: async (ctx, args) => {
         requireCapability("changaIntake");
-        const access = await requireChangaPilotAccount(ctx);
+        const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
         const user = access.account;
 
         const feedback = await ctx.db.get(args.feedbackId);
         if (!feedback || feedback.userId !== user._id) {
             throw new Error("Unauthorized: You can only promote your own feedback");
         }
-        if (feedback.changaSubmissionId) {
-            throw new Error("This correction has already been sent for review");
-        }
         if (feedback.type !== "down") {
             throw new Error("Only a reported answer can be corrected");
-        }
-        if (!feedback.correction?.trim()) {
-            throw new Error("This feedback has no correction to promote");
         }
         if (!isPromotableFeedbackContext(feedback.contextType)) {
             throw new Error("This kind of feedback cannot be promoted");
         }
 
-        const correction = feedback.correction.trim().slice(0, FEEDBACK_TEXT_MAX_LENGTH);
+        const correction = shareableText(args.correctedText ?? feedback.correction, "Correction");
+        if (!correction) throw new Error("Enter a correction to send for review");
+        const sourceText = shareableText(args.sourceExcerpt, "Excerpt");
         const taskType = classifyFeedbackCorrection(correction);
         const languageCode = requireChangaPilotTask(access, feedback.language, taskType);
 
-        // Consent is never assumed: training use must be granted explicitly,
-        // and it must be granted against the policy version actually in force.
-        if (!args.consent.isGranted || !args.consent.allowTraining) {
-            throw new Error("Training consent is required to send a correction for review");
+        if (!args.consent.isGranted) {
+            throw new Error("Consent to collection and review is required");
         }
+        if (args.consent.allowResearch || args.consent.allowPublicAttribution) {
+            throw new Error("Corrections shared for review must use private attribution and exclude research");
+        }
+
+        const promotionKey = `feedback-review:${feedback._id}`;
+        // A lost response is safe to retry. A different excerpt, correction
+        // or consent choice must not overwrite a reviewed contribution.
+        if (feedback.changaSubmissionId) {
+            const existing = await ctx.db.get(feedback.changaSubmissionId);
+            if (
+                existing?.userId === user._id &&
+                existing.clientIdempotencyKey === promotionKey &&
+                existing.languageCode === languageCode &&
+                existing.submissionType === taskType &&
+                existing.targetText === correction &&
+                existing.sourceText === sourceText &&
+                existing.consentPolicyVersion === args.consentPolicyVersion &&
+                existing.consent.isGranted &&
+                existing.consent.allowTraining === args.consent.allowTraining &&
+                existing.status !== "withdrawn" &&
+                existing.withdrawnAt === undefined
+            ) {
+                return { submissionId: existing._id, taskId: existing.taskId, status: existing.status };
+            }
+            throw new Error("This correction has already been sent for review");
+        }
+
         const activePolicyVersion = await getActiveConsentPolicyVersion(ctx.db);
         if (args.consentPolicyVersion !== activePolicyVersion) {
             throw new Error("This needs the latest consent policy. Please refresh and try again.");
         }
-
-        const sourceText = feedback.originalText?.slice(0, FEEDBACK_TEXT_MAX_LENGTH);
+        const capacity = await collectionCapacity(ctx, languageCode);
+        if (!capacity.canStartNew) throw new Error(capacity.message ?? 'Changa review is busy');
 
         // The same anti-abuse budget the task-contribution path uses, so a
         // correction cannot be used to flood the review queue.
         const now = Date.now();
-        const recentSubmissions = await ctx.db
-            .query("changaSubmissions")
-            .withIndex("by_user_status", (q) => q.eq("userId", user._id))
-            .collect();
-        const hourCount = recentSubmissions.filter(
-            (s) => (s.submittedAt || 0) > now - VELOCITY_WINDOW_MS,
-        ).length;
-        const dayCount = recentSubmissions.filter(
-            (s) => (s.submittedAt || 0) > now - DAY_WINDOW_MS,
-        ).length;
-        if (hourCount >= MAX_SUBMISSIONS_PER_HOUR || dayCount >= MAX_SUBMISSIONS_PER_DAY) {
+        const [hour, day] = await Promise.all([
+            ctx.db.query("changaSubmissions")
+                .withIndex("by_user_submittedAt", (q) =>
+                    q.eq("userId", user._id).gt("submittedAt", now - VELOCITY_WINDOW_MS),
+                )
+                .take(MAX_SUBMISSIONS_PER_HOUR),
+            ctx.db.query("changaSubmissions")
+                .withIndex("by_user_submittedAt", (q) =>
+                    q.eq("userId", user._id).gt("submittedAt", now - DAY_WINDOW_MS),
+                )
+                .take(MAX_SUBMISSIONS_PER_DAY),
+        ]);
+        if (hour.length >= MAX_SUBMISSIONS_PER_HOUR || day.length >= MAX_SUBMISSIONS_PER_DAY) {
             throw new Error("You have reached the submission limit for now. Please come back later.");
         }
 
@@ -331,17 +358,17 @@ export const promoteToChanga = mutation({
         const template = await ctx.db
             .query("changaTaskTemplates")
             .withIndex("by_taskType", (q) => q.eq("taskType", taskType))
-            .filter((q) => q.eq(q.field("name"), AI_CORRECTION_TEMPLATE_NAME))
+            .filter((q) => q.eq(q.field("name"), COMMUNITY_CORRECTION_TEMPLATE))
             .first();
 
         let templateId = template?._id;
         let templateVersion = template?.templateVersion;
         if (!template) {
             templateId = await ctx.db.insert("changaTaskTemplates", {
-                name: AI_CORRECTION_TEMPLATE_NAME,
+                name: COMMUNITY_CORRECTION_TEMPLATE,
                 taskType,
                 instructions:
-                    "A community member reported that this wording was wrong. Give the version a fluent speaker in this language would actually use.",
+                    "Check whether the proposed wording sounds natural in the selected language. Use the optional excerpt if the contributor shared one.",
                 sourceMode: "freeform",
                 inputSchema: [
                     { id: "sourceText", label: "Reported wording", inputType: "text", required: false },
@@ -355,7 +382,7 @@ export const promoteToChanga = mutation({
                 templateVersion: 1,
                 riskTier: "low",
                 destinationDataProduct: "community_corrections",
-                requiredConsentScopes: ["collection_storage", "training"],
+                requiredConsentScopes: ["collection_storage"],
                 isActive: true,
                 createdBy: user._id,
                 createdAt: now,
@@ -379,13 +406,7 @@ export const promoteToChanga = mutation({
             createdAt: now,
         });
 
-        // The reason the user gave travels with the correction: it tells a
-        // reviewer *why* the original was wrong, which is often the more
-        // valuable half of the report.
-        const contextNote = feedback.reason
-            ? `Reported as: ${feedbackReasonLabel(feedback.contextType, feedback.reason)}.`
-            : undefined;
-
+        const consent = { ...args.consent, grantedAt: now };
         const submissionId = await ctx.db.insert("changaSubmissions", {
             taskId,
             userId: user._id,
@@ -393,10 +414,9 @@ export const promoteToChanga = mutation({
             languageCode,
             sourceText,
             targetText: correction,
-            contextNote,
-            consent: args.consent,
+            consent,
             consentPolicyVersion: args.consentPolicyVersion,
-            clientIdempotencyKey: `feedback:${feedback._id}`,
+            clientIdempotencyKey: promotionKey,
             license: "internal",
             status: "draft",
             updatedAt: now,
@@ -404,22 +424,20 @@ export const promoteToChanga = mutation({
 
         // Persist the versioned consent snapshot, exactly as the task flow
         // does, so the scopes the user agreed to are never inferred later.
-        const scopes: Array<"collection_storage" | "training" | "research"> = [
-            "collection_storage",
-        ];
-        if (args.consent.allowTraining) scopes.push("training");
-        if (args.consent.allowResearch) scopes.push("research");
+        const scopes: Array<"collection_storage" | "training"> = ["collection_storage"];
+        if (consent.allowTraining) scopes.push("training");
         await insertConsentRecord(ctx.db, {
             userId: user._id,
             submissionId,
             policyVersion: args.consentPolicyVersion,
             scopes,
-            attributionPreference: args.consent.allowPublicAttribution ? "public" : "private",
+            attributionPreference: "private",
         });
 
         // Run the submission through the same checks a task contribution gets,
         // so it lands in peer review with its evidence attached rather than
         // being waved through.
+        await recordPilotSubmission(ctx, user._id, now);
         await ctx.db.patch(submissionId, {
             status: "submitted",
             submittedAt: now,

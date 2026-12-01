@@ -10,6 +10,12 @@ import { Card } from '../ui/card';
 import { Textarea } from '../ui/textarea';
 import { Label } from '../ui/label';
 import { useChangaDraft } from '../../hooks/useChangaDraft';
+import { useChangaPilotTelemetry } from '../../hooks/useChangaPilotTelemetry';
+import {
+  forgetPermissions,
+  readRememberedPermissions,
+  rememberPermissions,
+} from '../../lib/changaConsentPreference';
 import type { ChangaQuickTaskType } from '../../../convex/changa/constants';
 import { CheckCircle2, Clock3, Languages, Loader2, Sparkles } from 'lucide-react';
 
@@ -28,6 +34,13 @@ interface Props {
   canWrite: boolean;
   onComplete: () => void;
   onNext: () => void;
+  /** Opens another task immediately, without a picker. Falls back to onNext. */
+  onContinue?: () => void;
+  /** Opens the explicit task picker. */
+  onChooseTask?: () => void;
+  showNextAfterReceipt?: boolean;
+  /** Render within the Changa home rather than as a second page landmark. */
+  embedded?: boolean;
 }
 type ConsentPolicy = {
   policyVersion: string;
@@ -55,6 +68,16 @@ const COPY: Record<
     placeholder: 'Type the natural translation…',
   },
 };
+const CONTRIBUTION_NOUN: Record<TextTask['taskType'], string> = {
+  lexicon_entry: 'word',
+  phrase_translation: 'phrase',
+  sentence_translation: 'sentence',
+};
+const LANGUAGE_NAMES: Record<string, string> = {
+  sw: 'Kiswahili',
+  sheng: 'Sheng',
+  en: 'English',
+};
 
 export default function TaskContributionScreen({
   task,
@@ -62,37 +85,63 @@ export default function TaskContributionScreen({
   canWrite,
   onComplete,
   onNext,
+  onContinue,
+  onChooseTask,
+  showNextAfterReceipt = true,
+  embedded = false,
 }: Props) {
   const [policy, setPolicy] = useState<ConsentPolicy | null>(null);
-  const workspace = useChangaDraft(accountId, task._id, policy);
+  const workspace = useChangaDraft(accountId, task._id, policy, { autoSave: canWrite });
   const skipTask = useMutation(api.changa.tasks.skipTask);
+  const track = useChangaPilotTelemetry(accountId);
+  const started = useRef('');
+  const markStarted = () => {
+    const scope = `${accountId}:${task._id}`;
+    if (started.current === scope) return;
+    started.current = scope;
+    track('task_started', task._id);
+  };
+  const Container = embedded ? 'div' : 'main';
   const [permissionChoice, setPermissionChoice] = useState<{
     version: string;
     collect: boolean;
     training: boolean;
     research: boolean;
   }>({ version: '', collect: false, training: false, research: false });
+  const [rememberChoice, setRememberChoice] = useState(false);
+  const [submittedPermissions, setSubmittedPermissions] = useState<{
+    policyVersion: string;
+    training: boolean;
+    research: boolean;
+  } | null>(null);
   const policyDefinition = useRef('');
-  const onPolicy = useCallback((value: ConsentPolicy | null) => {
-    const definition = JSON.stringify(
-      value && [
-        value.policyVersion,
-        [...value.requiredScopes].sort(),
-        value.summaryText,
-        value.fullText,
-      ]
-    );
-    if (definition !== policyDefinition.current) {
-      policyDefinition.current = definition;
-      setPermissionChoice({
-        version: value?.policyVersion ?? '',
-        collect: false,
-        training: false,
-        research: false,
-      });
-    }
-    setPolicy(value);
-  }, []);
+  const onPolicy = useCallback(
+    (value: ConsentPolicy | null) => {
+      const definition = JSON.stringify(
+        value && [
+          value.policyVersion,
+          [...value.requiredScopes].sort(),
+          value.summaryText,
+          value.fullText,
+        ]
+      );
+      if (definition !== policyDefinition.current) {
+        policyDefinition.current = definition;
+        const remembered = value ? readRememberedPermissions(accountId, value) : null;
+        setPermissionChoice(
+          remembered ?? {
+            version: value?.policyVersion ?? '',
+            collect: false,
+            training: false,
+            research: false,
+          }
+        );
+        setRememberChoice(Boolean(remembered));
+      }
+      setPolicy(value);
+    },
+    [accountId]
+  );
   const actionLock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -133,6 +182,21 @@ export default function TaskContributionScreen({
     setLocalError(null);
     try {
       await workspace.submit({ allowTraining: training, allowResearch: research });
+      if (policy) {
+        if (rememberChoice)
+          rememberPermissions(accountId, policy, {
+            version: policy.policyVersion,
+            collect,
+            training,
+            research,
+          });
+        else forgetPermissions(accountId);
+        setSubmittedPermissions({
+          policyVersion: policy.policyVersion,
+          training,
+          research,
+        });
+      }
     } catch (error) {
       if (workspace.isCurrent())
         setLocalError(
@@ -169,6 +233,8 @@ export default function TaskContributionScreen({
           reason: 'user_skipped',
         });
       if (!workspace.isCurrent()) return;
+      workspace.clearLocalRecovery();
+      track('task_skipped', task._id);
       onNext();
     } catch {
       if (workspace.isCurrent())
@@ -179,28 +245,77 @@ export default function TaskContributionScreen({
     }
   };
 
-  if (workspace.receipt)
+  if (workspace.receipt) {
+    const language = LANGUAGE_NAMES[task.languageCode] ?? task.languageCode;
+    const noun = CONTRIBUTION_NOUN[task.taskType];
+    const permissionSummary = submittedPermissions
+      ? [
+          'collection and storage',
+          ...(submittedPermissions.training ? ['internal model training'] : []),
+          ...(submittedPermissions.research ? ['research use'] : []),
+        ].join(', ')
+      : null;
     return (
-      <main className="min-h-screen px-4 py-12">
-        <Card className="mx-auto max-w-lg space-y-4 p-8 text-center">
+      <Container className={embedded ? 'py-2' : 'min-h-screen px-4 py-12'}>
+        <Card className="mx-auto max-w-lg space-y-5 p-8 text-center">
           <CheckCircle2 className="mx-auto size-12 text-emerald-700" />
-          <h1 className="text-2xl font-bold">Contribution received</h1>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold">Contribution received</h1>
+            <p className="text-sm text-muted-foreground">
+              Asante for contributing a {noun} in {language}. Community reviewers will check it
+              next.
+            </p>
+          </div>
+          <section className="space-y-2 rounded-xl bg-muted/50 p-4 text-left text-sm">
+            <h2 className="font-semibold">What happens next</h2>
+            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+              <li>Community reviewers check your answer.</li>
+              <li>
+                If Changa notifications are on, you will get a message when there is a decision.
+              </li>
+              <li>
+                Reviewed work can appear in the collection; this receipt is not a training grant.
+              </li>
+            </ul>
+          </section>
           <p className="text-sm text-muted-foreground">
-            Your contribution was submitted. This receipt does not mean it passed review or grants
-            training rights.
+            This receipt does not mean it passed review or grants training rights.
           </p>
-          <Button className="w-full" onClick={onComplete}>
-            View Changa activity
-          </Button>
-          <Button variant="outline" onClick={onNext}>
-            Choose another task
-          </Button>
+          {permissionSummary && submittedPermissions && (
+            <p className="text-xs text-muted-foreground">
+              Permission recorded: {permissionSummary}. Policy {submittedPermissions.policyVersion}.
+            </p>
+          )}
+          <div className="space-y-3">
+            {showNextAfterReceipt && (
+              <Button className="min-h-11 w-full" size="lg" onClick={onContinue ?? onNext}>
+                One more · about 15 seconds
+              </Button>
+            )}
+            <Button
+              variant={showNextAfterReceipt ? 'outline' : 'default'}
+              className="w-full"
+              onClick={onComplete}
+            >
+              Done for now
+            </Button>
+            {onChooseTask && (
+              <Button variant="ghost" className="w-full" onClick={onChooseTask}>
+                Choose a different task
+              </Button>
+            )}
+          </div>
         </Card>
-      </main>
+      </Container>
     );
+  }
 
   return (
-    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-12">
+    <Container
+      id={embedded ? undefined : 'main-content'}
+      tabIndex={embedded ? undefined : -1}
+      className={embedded ? 'bg-background' : 'min-h-screen bg-background px-4 py-6 sm:py-12'}
+    >
       <div className="mx-auto max-w-xl space-y-5">
         <div className="flex items-center gap-2 text-sm font-medium text-amber-700">
           <Sparkles className="size-4" />A quick Changa task
@@ -232,8 +347,12 @@ export default function TaskContributionScreen({
             <Textarea
               id="changa-answer"
               value={workspace.answer}
-              disabled={!workspace.ready || !canWrite || busy}
-              onChange={(event) => workspace.setAnswer(event.target.value)}
+              disabled={!workspace.ready || !canWrite || busy || Boolean(workspace.recovery)}
+              onFocus={markStarted}
+              onChange={(event) => {
+                markStarted();
+                workspace.setAnswer(event.target.value);
+              }}
               placeholder={copy.placeholder}
               className="min-h-28 text-base"
             />
@@ -241,6 +360,41 @@ export default function TaskContributionScreen({
               {workspace.answer.length}/5000 characters
             </p>
           </div>
+          {workspace.recovery && (
+            <section className="space-y-3 rounded-xl border p-4" aria-label="Recover private draft">
+              <h2 className="font-semibold">We found text saved in this tab</h2>
+              <p className="text-sm text-muted-foreground">
+                Compare it with your saved draft before continuing. Nothing will be submitted
+                automatically.
+              </p>
+              <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">
+                {workspace.recovery.targetText || '(Empty recovered answer)'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => workspace.resolveRecovery('local')}>
+                  Keep recovered text
+                </Button>
+                <Button variant="outline" onClick={() => workspace.resolveRecovery('server')}>
+                  Use saved draft
+                </Button>
+              </div>
+            </section>
+          )}
+          {workspace.offline && (
+            <p role="status" className="rounded-lg border p-3 text-sm">
+              You are offline.{' '}
+              {workspace.localBackupAvailable
+                ? 'Your latest text stays in this tab while you reconnect.'
+                : 'Keep this page open until your draft can be saved.'}{' '}
+              Reconnecting saves a draft; you choose when to submit.
+            </p>
+          )}
+          {!workspace.localBackupAvailable && workspace.dirty && !workspace.offline && (
+            <p role="status" className="rounded-lg border p-3 text-sm">
+              This browser cannot keep a recovery copy. Keep this page open until your draft is
+              saved.
+            </p>
+          )}
           {!canWrite && (
             <p role="status" className="rounded-lg border p-3 text-sm">
               Private draft saving is unavailable for this account right now.
@@ -288,6 +442,18 @@ export default function TaskContributionScreen({
                   <span>Allow research use ({needsResearch ? 'required' : 'optional'}).</span>
                 </label>
               }
+              <label className="flex items-start gap-3 border-t pt-3 text-sm">
+                <input
+                  type="checkbox"
+                  disabled={!workspace.ready || busy || workspace.submitting}
+                  checked={rememberChoice}
+                  onChange={(event) => setRememberChoice(event.target.checked)}
+                />
+                <span>
+                  Remember these choices on this device for policy {policy.policyVersion}. You can
+                  change them on any task.
+                </span>
+              </label>
               <p className="text-xs text-muted-foreground">
                 {policy.summaryText ?? 'The current Changa consent policy applies.'} Policy{' '}
                 {policy.policyVersion}. Public attribution is off.
@@ -305,11 +471,26 @@ export default function TaskContributionScreen({
               </Link>
             </section>
           )}
-          {workspace.savedAt && !workspace.dirty && (
+          {workspace.saving && (
+            <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+              Saving your private draft…
+            </p>
+          )}
+          {!workspace.saving && workspace.savedAt && !workspace.dirty && (
             <p role="status" className="rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800">
               Private draft saved.
             </p>
           )}
+          {!workspace.saving &&
+            workspace.dirty &&
+            workspace.ready &&
+            canWrite &&
+            !workspace.error &&
+            !localError && (
+              <p role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                Unsaved changes — your private draft saves automatically.
+              </p>
+            )}
           {(localError || workspace.error) && (
             <div
               className="space-y-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
@@ -320,7 +501,7 @@ export default function TaskContributionScreen({
                 localError ?? workspace.error ?? ''
               ) && (
                 <Button variant="outline" onClick={workspace.reload}>
-                  Reload saved draft (replaces unsaved text)
+                  Refresh and compare drafts
                 </Button>
               )}
             </div>
@@ -340,7 +521,9 @@ export default function TaskContributionScreen({
                 workspace.answer.length > 5000 ||
                 busy ||
                 workspace.saving ||
-                workspace.submitting
+                workspace.submitting ||
+                Boolean(workspace.recovery) ||
+                workspace.offline
               }
               onClick={submit}
             >
@@ -356,14 +539,28 @@ export default function TaskContributionScreen({
             <div className="grid grid-cols-2 gap-3">
               <Button
                 variant="outline"
-                disabled={!workspace.ready || !canWrite || busy || workspace.saving}
+                disabled={
+                  !workspace.ready ||
+                  !canWrite ||
+                  busy ||
+                  workspace.saving ||
+                  Boolean(workspace.recovery) ||
+                  workspace.offline
+                }
                 onClick={save}
               >
                 {workspace.saving ? 'Saving…' : 'Save private draft'}
               </Button>
               <Button
                 variant="ghost"
-                disabled={!workspace.ready || !workspace.cleanupReady || busy || workspace.saving}
+                disabled={
+                  !workspace.ready ||
+                  !workspace.cleanupReady ||
+                  busy ||
+                  workspace.saving ||
+                  Boolean(workspace.recovery) ||
+                  workspace.offline
+                }
                 onClick={skip}
               >
                 Skip this task
@@ -372,7 +569,7 @@ export default function TaskContributionScreen({
           </div>
         </Card>
       </div>
-    </main>
+    </Container>
   );
 }
 

@@ -61,7 +61,7 @@ describe('Discover reader journey', () => {
     expect(original?.target).toBe('_blank');
     expect(original?.rel).toContain('noopener');
     const understand = Array.from(document.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Understand this in your language')
+      button.textContent?.includes('Rada...')
     )!;
     await act(async () => understand.click());
     expect(onExplore).toHaveBeenCalledWith(

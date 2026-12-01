@@ -1,12 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useMutation } from 'convex/react';
+import Link from 'next/link';
+import { useAuth } from '@clerk/nextjs';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { ThumbsUp, ThumbsDown, Pencil, Send, Check, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { FEEDBACK_REASONS } from '../../../convex/feedbackConstants';
+import {
+  FEEDBACK_REASONS,
+  FEEDBACK_TEXT_MAX_LENGTH,
+  isPromotableFeedbackContext,
+} from '../../../convex/feedbackConstants';
+import { isDemoMode } from '@/lib/appMode';
+import { getDashboardRouteDecision } from '@/lib/betaRoutes';
 import { PromoteFeedbackDialog } from './PromoteFeedbackDialog';
 
 export type FeedbackContext = 'chat' | 'translate' | 'voice' | 'tts' | 'search';
@@ -31,6 +39,83 @@ const CONTEXT_HINTS: Record<FeedbackContext, string> = {
   search: 'Suggest a better answer',
 };
 
+function ContributeCorrection({
+  feedbackId,
+  correction,
+  language,
+}: {
+  feedbackId: string;
+  correction: string;
+  language?: string;
+}) {
+  const { userId } = useAuth();
+  const { isAuthenticated } = useConvexAuth();
+
+  if (!userId || !isAuthenticated || !language) return null;
+  return (
+    <CorrectionOffer
+      key={JSON.stringify([userId, feedbackId, language])}
+      accountId={userId}
+      feedbackId={feedbackId}
+      correction={correction}
+      language={language === 'sh' ? 'sheng' : language}
+    />
+  );
+}
+
+function CorrectionOffer({
+  accountId,
+  feedbackId,
+  correction,
+  language,
+}: {
+  accountId: string;
+  feedbackId: string;
+  correction: string;
+  language: string;
+}) {
+  const access = useQuery(api.changa.tasks.getPilotAccess, { expectedClerkId: accountId });
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  if (
+    access?.status !== 'ready' ||
+    !access.canWrite ||
+    !access.languages.some((code) => code === language)
+  )
+    return null;
+  return (
+    <>
+      {sent ? (
+        <Link
+          href="/dashboard/changa-activity"
+          className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline"
+        >
+          View My Changa activity
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+        >
+          <Sparkles className="size-3" aria-hidden="true" />
+          Contribute this correction to Changa
+        </button>
+      )}
+      {open && (
+        <PromoteFeedbackDialog
+          feedbackId={feedbackId}
+          correction={correction}
+          language={language}
+          accountId={accountId}
+          onSubmitted={() => setSent(true)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 const FeedbackBar: React.FC<FeedbackBarProps> = ({
   contextType,
   messageId,
@@ -54,7 +139,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
   // to offer the correction for review and to let the user quote it.
   const [feedbackId, setFeedbackId] = useState<string | null>(null);
   const [feedbackCode, setFeedbackCode] = useState<string | null>(null);
-  const [showPromote, setShowPromote] = useState(false);
+  const [correctionError, setCorrectionError] = useState(false);
 
   const reasons = DOWN_REASONS[contextType];
 
@@ -69,7 +154,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
     setSubmittedCorrection('');
     setFeedbackId(null);
     setFeedbackCode(null);
-    setShowPromote(false);
+    setCorrectionError(false);
     // Toggle off if same vote
     if (vote === type) {
       setVote(null);
@@ -128,8 +213,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
       });
       trackSubmission(result);
       setSubmitted(true);
-      // Show correction prompt after a brief moment
-      setTimeout(() => setShowCorrection(true), 300);
+      setShowCorrection(true);
     } catch (err) {
       console.error('Failed to submit feedback:', err);
     } finally {
@@ -140,6 +224,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
   const handleCorrectionSubmit = async () => {
     const correctionText = correction.trim();
     if (!correctionText || isSubmitting) return;
+    setCorrectionError(false);
     try {
       setIsSubmitting(true);
       const result = await submitFeedback({
@@ -157,8 +242,8 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
       setSubmitted(true);
       setShowCorrection(false);
       setCorrection('');
-    } catch (err) {
-      console.error('Failed to submit correction:', err);
+    } catch {
+      setCorrectionError(true);
     } finally {
       setIsSubmitting(false);
     }
@@ -169,6 +254,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
     setSelectedReason(null);
     setShowCorrection(false);
     setCorrection('');
+    setCorrectionError(false);
   };
 
   return (
@@ -269,6 +355,8 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
           <div className="flex gap-1.5">
             <input
               type="text"
+              aria-label={CONTEXT_HINTS[contextType]}
+              maxLength={FEEDBACK_TEXT_MAX_LENGTH}
               value={correction}
               onChange={(e) => setCorrection(e.target.value)}
               onKeyDown={(e) => {
@@ -290,6 +378,7 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
             <Button
               size="icon"
               variant="ghost"
+              aria-label="Save correction feedback"
               onClick={handleCorrectionSubmit}
               disabled={!correction.trim() || isSubmitting}
               className="h-8 w-8 rounded-lg text-primary hover:bg-primary/10"
@@ -297,6 +386,11 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
               <Send className="w-3.5 h-3.5" />
             </Button>
           </div>
+          {correctionError && (
+            <p role="alert" className="mt-1 text-xs text-destructive">
+              Couldn’t save your correction. Your text is still here. Try again.
+            </p>
+          )}
         </div>
       )}
 
@@ -319,28 +413,24 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
           and give the user a quotable reference for it. */}
       {submitted && submittedCorrection && feedbackId && (
         <div className="animate-in fade-in duration-300 space-y-1.5">
-          <button
-            onClick={() => setShowPromote(true)}
-            className="flex items-center gap-1.5 text-[11px] font-medium text-primary hover:underline"
-          >
-            <Sparkles className="w-3 h-3" />
-            Send this correction for community review
-          </button>
+          <p role="status" className="text-xs text-muted-foreground">
+            Correction saved as feedback.
+          </p>
+          {!isDemoMode &&
+            isPromotableFeedbackContext(contextType) &&
+            getDashboardRouteDecision('/dashboard/changa-activity').kind === 'core' && (
+              <ContributeCorrection
+                feedbackId={feedbackId}
+                correction={submittedCorrection}
+                language={language}
+              />
+            )}
           {feedbackCode && (
             <p className="text-[10px] text-muted-foreground/70">
               Reference: <span className="font-mono">{feedbackCode}</span>
             </p>
           )}
         </div>
-      )}
-
-      {showPromote && feedbackId && (
-        <PromoteFeedbackDialog
-          feedbackId={feedbackId}
-          correction={submittedCorrection}
-          language={language}
-          onClose={() => setShowPromote(false)}
-        />
       )}
     </div>
   );

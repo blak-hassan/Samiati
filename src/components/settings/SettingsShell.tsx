@@ -16,7 +16,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SETTINGS_SECTIONS, SettingsSectionId } from '@/lib/settings';
+import { SETTINGS_SECTIONS, VISIBLE_SETTINGS_SECTIONS, SettingsSectionId } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ElementType> = {
@@ -81,10 +81,10 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
         {!hideRail ? (
           <nav
             aria-label="Settings sections"
-            className="lg:w-64 shrink-0 lg:border-r border-border/40 px-4 py-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
+            className="hidden lg:block lg:w-64 shrink-0 lg:border-r border-border/40 px-4 py-6 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto"
           >
-            <ul className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 -mx-1 px-1">
-              {SETTINGS_SECTIONS.map((section) => {
+            <ul className="flex flex-col gap-1">
+              {VISIBLE_SETTINGS_SECTIONS.map((section) => {
                 const Icon = SECTION_ICONS[section.id];
                 const isActive = resolvedActive === section.id;
                 return (

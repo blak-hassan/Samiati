@@ -2,6 +2,7 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { getFunctionName, type FunctionReference } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -90,6 +91,7 @@ vi.mock('next/link', () => ({
 }));
 import TaskContributionScreen from '../src/components/changa/TaskContributionScreen';
 import AddContributionPage from '../src/app/dashboard/add-contribution/page';
+import { rememberPermissions } from '../src/lib/changaConsentPreference';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -114,6 +116,8 @@ function render() {
   );
 }
 beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -156,9 +160,12 @@ describe('Changa contribution editor DOM', () => {
     const checkboxes = [
       ...container.querySelectorAll('input[type="checkbox"]'),
     ] as HTMLInputElement[];
-    expect(checkboxes.length).toBe(3);
-    expect(checkboxes.every((input) => !input.checked)).toBe(true);
+    expect(checkboxes.length).toBe(4);
+    expect(checkboxes.slice(0, 3).every((input) => !input.checked)).toBe(true);
+    expect(checkboxes[3].checked).toBe(false);
+    expect(container.textContent).toContain('Remember these choices');
     expect(getItem.mock.calls.some(([key]) => key.startsWith('changa_draft_'))).toBe(false);
+    getItem.mockRestore();
     state.receipt = 'submission-1';
     render();
     expect(container.textContent).toContain('Contribution received');
@@ -216,15 +223,23 @@ describe('Changa contribution editor DOM', () => {
       status: 'closed',
       promptSourceText: 'Hello',
     };
-    state.query.mockImplementation((_ref: unknown, args: unknown) => {
-      if (args && typeof args === 'object' && 'expectedClerkId' in args && !('taskId' in args))
+    state.query.mockImplementation((ref: FunctionReference<'query'>, args: unknown) => {
+      if (args === 'skip') return undefined;
+      const name = getFunctionName(ref);
+      if (name === 'changa/tasks:getCollectionCapacity')
+        return { canStartNew: true, status: 'open', message: null };
+      if (name === 'changa/tasks:getMyUnfinishedTask') return null;
+      if (name === 'changa/tasks:listAvailableTasksPage')
+        return { page: [], isDone: true, continueCursor: '' };
+      if (name === 'changa/tasks:getPilotAccess')
         return {
           status: 'ready',
           languages: ['sw'],
           taskTypes: ['phrase_translation'],
           canWrite: true,
         };
-      if (args && typeof args === 'object' && 'taskId' in args) return task;
+      if (name === 'changa/tasks:getTask') return task;
+      if (name === 'changa/submissions:getTaskConsent') return state.policy;
       return undefined;
     });
     await act(async () => {
@@ -240,7 +255,11 @@ describe('Changa contribution editor DOM', () => {
           JSON.stringify({ taskId: 'task-requested', expectedClerkId: 'clerk-owner' })
       )
     ).toBe(true);
-    expect(state.query.mock.calls.some(([, args]) => args === 'skip')).toBe(true);
+    expect(
+      state.query.mock.calls.some(
+        ([, args]) => args && typeof args === 'object' && 'paginationOpts' in args
+      )
+    ).toBe(true);
   });
 
   it('keeps the initially offered task selected when the reactive queue reorders', async () => {
@@ -258,10 +277,19 @@ describe('Changa contribution editor DOM', () => {
       languageCode: 'sw',
       promptSourceText: 'B prompt',
     };
-    state.query.mockImplementation((_ref: unknown, args: unknown) => {
-      if (args && typeof args === 'object' && 'limit' in args)
-        return state.queueReverse ? [taskB, taskA] : [taskA, taskB];
-      if (args && typeof args === 'object' && 'taskId' in args) return state.policy;
+    state.query.mockImplementation((ref: FunctionReference<'query'>, args: unknown) => {
+      if (args === 'skip') return undefined;
+      const name = getFunctionName(ref);
+      if (name === 'changa/tasks:listAvailableTasksPage')
+        return {
+          page: state.queueReverse ? [taskB, taskA] : [taskA, taskB],
+          isDone: true,
+          continueCursor: '',
+        };
+      if (name === 'changa/tasks:getCollectionCapacity')
+        return { canStartNew: true, status: 'open', message: null };
+      if (name === 'changa/tasks:getMyUnfinishedTask') return null;
+      if (name === 'changa/submissions:getTaskConsent') return state.policy;
       return state.access;
     });
     await act(async () => {
@@ -296,6 +324,32 @@ describe('Changa contribution editor DOM', () => {
     expect((container.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(
       false
     );
+  });
+
+  it('restores a remembered permission choice only while its policy is current', async () => {
+    rememberPermissions(
+      'clerk-owner',
+      { policyVersion: 'policy-1', requiredScopes: ['collection_storage'] },
+      { version: 'policy-1', collect: true, training: true, research: false }
+    );
+    state.ready = true;
+    render();
+    const boxes = [...container.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+    expect(boxes.slice(0, 3).map((input) => input.checked)).toEqual([true, true, false]);
+    expect(boxes[3].checked).toBe(true);
+    expect(container.textContent).toContain('Remember these choices');
+
+    state.policy = {
+      policyVersion: 'policy-2',
+      requiredScopes: ['collection_storage'],
+      summaryText: 'Updated policy',
+    };
+    render();
+    expect(
+      [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].every(
+        (input) => !input.checked
+      )
+    ).toBe(true);
   });
 
   it('keeps the text editor and private save available when the policy query fails', async () => {

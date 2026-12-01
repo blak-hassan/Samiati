@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
@@ -16,13 +16,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { FALLBACK_CONSENT_POLICY_VERSION } from '../../../convex/changa/constants';
+import { FEEDBACK_TEXT_MAX_LENGTH } from '../../../convex/feedbackConstants';
+import { CHANGA_LANGUAGE_OPTIONS } from '@/lib/changa';
 
 interface PromoteFeedbackDialogProps {
   feedbackId: string;
   correction: string;
-  language?: string;
+  language: string;
+  accountId: string;
+  onSubmitted: () => void;
   onClose: () => void;
 }
 
@@ -30,20 +35,25 @@ interface PromoteFeedbackDialogProps {
  * Send a reported correction into the community review queue.
  *
  * The correction a user typed is a language contribution. Sending it for
- * review puts it in front of other speakers, and — if it is accepted — into
- * the dataset Samiati trains on. Consent is explicit: nothing is filed for
- * training until the user ticks the box.
+ * review puts it in front of other speakers. Accepted corrections can move
+ * through the separate curation process when the recorded consent allows it.
  */
 export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
   feedbackId,
   correction,
   language,
+  accountId,
+  onSubmitted,
   onClose,
 }) => {
   const promote = useMutation(api.feedback.promoteToChanga);
   const consentPolicy = useQuery(api.changa.consent.getActiveConsentPolicy);
 
-  const [hasTrainingConsent, setHasTrainingConsent] = useState(false);
+  const [correctedText, setCorrectedText] = useState(correction);
+  const [sourceExcerpt, setSourceExcerpt] = useState('');
+  const [allowReview, setAllowReview] = useState(false);
+  const [allowTraining, setAllowTraining] = useState(false);
+  const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -53,17 +63,23 @@ export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
   // policy version, so guessing here would fail at the last step.
   const consentPolicyLoaded = consentPolicy !== undefined;
   const consentPolicyVersion = consentPolicy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION;
+  const languageLabel =
+    CHANGA_LANGUAGE_OPTIONS.find(({ id }) => id === language)?.label ?? language;
 
   const handleSubmit = async () => {
-    if (!hasTrainingConsent || isSubmitting) return;
+    if (!allowReview || !consentPolicyLoaded || !correctedText.trim() || submitting.current) return;
+    submitting.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
       await promote({
         feedbackId: feedbackId as Id<'feedback'>,
+        expectedClerkId: accountId,
+        correctedText: correctedText.trim(),
+        sourceExcerpt: sourceExcerpt.trim() || undefined,
         consent: {
           isGranted: true,
-          allowTraining: true,
+          allowTraining,
           allowResearch: false,
           allowPublicAttribution: false,
           grantedAt: Date.now(),
@@ -71,34 +87,36 @@ export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
         consentPolicyVersion,
       });
       setDone(true);
-    } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : 'We could not send this correction for review. Please try again.'
-      );
+      onSubmitted();
+    } catch {
+      setError('Couldn’t send your correction. Your edits are still here. Try again.');
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         {done ? (
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <CheckCircle2 className="size-5 text-emerald-500" />
-                Sent for review
+                Correction submitted
               </DialogTitle>
               <DialogDescription>
-                Other speakers will check your correction. If they agree, it becomes part of the
-                language data Samiati learns from.
+                Follow the checks and review decision in My Changa activity.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button onClick={onClose}>Close</Button>
+              <Button variant="outline" onClick={onClose}>
+                Close
+              </Button>
+              <Button asChild>
+                <Link href="/dashboard/changa-activity">View My Changa activity</Link>
+              </Button>
             </DialogFooter>
           </>
         ) : (
@@ -106,33 +124,46 @@ export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Sparkles className="size-5 text-primary" />
-                Send this for community review
+                Contribute to Changa
               </DialogTitle>
               <DialogDescription>
-                Your correction is filed as a language contribution and reviewed by other speakers
-                {language ? ` in ${language}` : ''}.
+                Review what speakers of {languageLabel} can see. Only the text in these two fields
+                is shared with reviewers.
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
-              <div className="rounded-lg border bg-muted/40 p-3">
-                <Label className="text-xs font-semibold text-muted-foreground">
-                  Your correction
-                </Label>
-                <p className="mt-1 text-sm">{correction}</p>
+              <div className="space-y-2">
+                <Label htmlFor="changa-shared-correction">Your correction</Label>
+                <Textarea
+                  id="changa-shared-correction"
+                  value={correctedText}
+                  maxLength={FEEDBACK_TEXT_MAX_LENGTH}
+                  disabled={isSubmitting}
+                  onChange={(event) => setCorrectedText(event.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="changa-shared-excerpt">Original wording (optional)</Label>
+                <Textarea
+                  id="changa-shared-excerpt"
+                  value={sourceExcerpt}
+                  maxLength={FEEDBACK_TEXT_MAX_LENGTH}
+                  disabled={isSubmitting}
+                  onChange={(event) => setSourceExcerpt(event.target.value)}
+                  placeholder="Add only the words a reviewer needs"
+                />
               </div>
 
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm leading-relaxed">
                 <Checkbox
-                  checked={hasTrainingConsent}
-                  onCheckedChange={(value) => setHasTrainingConsent(value === true)}
-                  aria-label="Allow storage, community review, and internal model training for this correction"
+                  checked={allowReview}
+                  onCheckedChange={(value) => setAllowReview(value === true)}
+                  disabled={isSubmitting}
                 />
                 <span>
                   I allow Samiati to collect and store this correction, share it with peer reviewers
-                  for validation, and use it for internal language-model training. This does not
-                  authorize separate research, public dataset release, commercial use or licensing,
-                  or public attribution of my name.
+                  to check the wording.
                   {consentPolicy?.summaryText && (
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {consentPolicy.summaryText}
@@ -142,6 +173,14 @@ export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
                     Consent policy {consentPolicyVersion}
                   </span>
                 </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm leading-relaxed">
+                <Checkbox
+                  checked={allowTraining}
+                  onCheckedChange={(value) => setAllowTraining(value === true)}
+                  disabled={isSubmitting}
+                />
+                <span>Also allow internal model training with this contribution (optional).</span>
               </label>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Read about{' '}
@@ -174,7 +213,9 @@ export const PromoteFeedbackDialog: React.FC<PromoteFeedbackDialogProps> = ({
               </Button>
               <Button
                 onClick={handleSubmit}
-                disabled={!hasTrainingConsent || isSubmitting || !consentPolicyLoaded}
+                disabled={
+                  !allowReview || !correctedText.trim() || isSubmitting || !consentPolicyLoaded
+                }
               >
                 {isSubmitting ? (
                   <>

@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { useUser as useClerkUser } from '@clerk/nextjs';
 import { useUser as useMockUser } from '../../app/MockProviders';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import HomeSearchScreen from '../screens/HomeSearchScreen';
 import type { ConversationId } from '../../lib/conversationRecords';
@@ -35,6 +36,7 @@ import {
 import { Screen } from '../../types';
 import { isDemoMode } from '../../lib/appMode';
 import { useManagedGeneration } from '../../hooks/useManagedGeneration';
+import { useDemoGeneration } from '../../hooks/useDemoGeneration';
 import { generationId } from '../../lib/generationClient';
 import { browserSessionStorage, consumeChatHandoff } from '../../lib/chatHandoff';
 
@@ -81,6 +83,7 @@ class ThreadErrorBoundary extends Component<
 
 export default function DashboardContent() {
   const { user, isLoaded } = useUser();
+  const demoGeneration = useDemoGeneration();
   const { navigate } = useNavigation();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -187,6 +190,7 @@ export default function DashboardContent() {
             ? (fallbackHandoff.draft ?? (draftQuery || undefined))
             : draftQuery || undefined
         }
+        managedGeneration={isDemoMode ? demoGeneration : undefined}
       />
     );
   }
@@ -352,6 +356,15 @@ function AccountWorkspace({
   ]);
 
   const accountReady = list.authenticated && actions.authenticated;
+  // Clerk can keep a cached user after its session token expires. Convex then
+  // stays unauthenticated forever, so surface a recovery path instead of an
+  // endless "Checking account access…" message.
+  const [authStalled, setAuthStalled] = useState(false);
+  useEffect(() => {
+    if (accountReady) return;
+    const timer = window.setTimeout(() => setAuthStalled(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [accountReady]);
   useEffect(() => {
     if (!hasHandoffParam || !accountReady || handledHandoffTokenRef.current === handoffId) return;
     handledHandoffTokenRef.current = handoffId;
@@ -488,11 +501,21 @@ function AccountWorkspace({
         <section className="mx-auto max-w-3xl space-y-3 p-6" aria-label="Conversation recovery">
           <p role="status" className="text-sm text-muted-foreground">
             {!accountReady || !thread.authenticated
-              ? 'Checking account access…'
+              ? authStalled
+                ? 'Your session could not be verified. Check your system clock, then sign in again.'
+                : 'Checking account access…'
               : threadLoading
                 ? 'Loading saved conversation…'
                 : 'This conversation is unavailable or its saved history is incomplete.'}
           </p>
+          {authStalled && !accountReady && (
+            <Link
+              href="/sign-in"
+              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground"
+            >
+              Sign in again
+            </Link>
+          )}
           <button className="min-h-11 rounded-lg border px-4" onClick={handleNewChat}>
             Start a new chat
           </button>

@@ -4,6 +4,12 @@ import { isCapabilityEnabled } from "./lib/capabilities";
 
 const crons = cronJobs();
 
+crons.daily(
+    "purge-expired-changa-pilot-telemetry",
+    { hourUTC: 4, minuteUTC: 0 },
+    internal.changa.pilotTelemetry.purgeExpiredTelemetry
+);
+
 // Mark users as offline if inactive for 5+ minutes (every 2 minutes)
 crons.interval(
     "cleanup-stale-presence",

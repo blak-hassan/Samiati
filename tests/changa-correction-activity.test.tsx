@@ -18,6 +18,8 @@ const m = vi.hoisted(() => ({
   user: vi.fn(),
   auth: vi.fn(),
   paginated: vi.fn(),
+  updates: vi.fn(),
+  markRead: vi.fn(),
   loadMore: vi.fn(),
   push: vi.fn(),
   navigate: vi.fn(),
@@ -29,6 +31,8 @@ vi.mock('@clerk/nextjs', () => ({ useUser: m.user }));
 vi.mock('convex/react', () => ({
   useConvexAuth: m.auth,
   usePaginatedQuery: m.paginated,
+  useQuery: m.updates,
+  useMutation: () => m.markRead,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push }) }));
 vi.mock('@/lib/appMode', () => ({
@@ -85,6 +89,28 @@ function accountItems(userId: string) {
 }
 
 describe('private Changa activity DOM', () => {
+  it('opens an unread fix directly from the connected pilot activity', () => {
+    const source = 'specific/submission';
+    m.updates.mockReturnValue([
+      {
+        id: 'review-notification',
+        title: 'A reviewer requested a fix',
+        message: 'Open your submission to see the review.',
+        correctionSubmissionId: source,
+      },
+    ]);
+    render();
+    const link = [...host.querySelectorAll('a')].find(
+      (node) => node.textContent === 'Open requested fix'
+    );
+    expect(link?.getAttribute('href')).toBe(
+      '/dashboard/add-contribution?correctionSubmissionId=specific%2Fsubmission'
+    );
+    expect(m.updates).toHaveBeenCalledWith(expect.anything(), { expectedClerkId: 'clerk-a' });
+    act(() => button('Dismiss update')?.click());
+    expect(m.markRead).toHaveBeenCalledWith({ notificationId: 'review-notification' });
+  });
+
   beforeEach(() => {
     originalUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
     process.env.NEXT_PUBLIC_CONVEX_URL = 'https://configured.invalid';
@@ -95,6 +121,8 @@ describe('private Changa activity DOM', () => {
     m.results = [];
     m.status = 'Exhausted';
     m.failure = false;
+    m.updates.mockReset().mockReturnValue([]);
+    m.markRead.mockReset().mockResolvedValue(undefined);
     m.user
       .mockReset()
       .mockImplementation(() => ({ user: m.userId ? { id: m.userId } : null, isLoaded: m.loaded }));

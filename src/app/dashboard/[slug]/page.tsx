@@ -15,7 +15,6 @@ import { useNavigation } from '@/hooks/useNavigation';
 import { useAppUser } from '@/hooks/useAppUser';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAccountSettings } from '@/hooks/useAccountSettings';
-import { useSettings } from '@/hooks/useSettings';
 import SignInPrompt from '@/components/auth/SignInPrompt';
 
 const useClerk = isDemoMode ? useMockClerk : useClerkAuth;
@@ -209,7 +208,6 @@ function ConnectedDashboardScreen({ params, searchParams }: DashboardScreenProps
   const { isGuest } = useCurrentUser();
   const { notificationPreferences, privacy, setNotificationPreference, setPrivacyPreference } =
     useAccountSettings();
-  const { settings: deviceSettings } = useSettings();
   const router = useRouter();
   const clerk = useClerk();
   const updateProfile = useMutation(api.users.mutations.updateProfile);
@@ -378,15 +376,7 @@ function ConnectedDashboardScreen({ params, searchParams }: DashboardScreenProps
           />
         );
       case Screen.SETTINGS_PRIVACY:
-        return (
-          <SettingsPrivacyScreen
-            privacy={privacy}
-            onChange={setPrivacyPreference}
-            onNavigate={(path) => router.push(path)}
-            mutedCount={deviceSettings.mutedWords.length}
-            blockedCount={deviceSettings.blockedUsers.length}
-          />
-        );
+        return <SettingsPrivacyScreen privacy={privacy} onChange={setPrivacyPreference} />;
       case Screen.SETTINGS_BLOCKED:
         return <SettingsBlockedScreen />;
       case Screen.SETTINGS_MUTED:
@@ -394,7 +384,7 @@ function ConnectedDashboardScreen({ params, searchParams }: DashboardScreenProps
       case Screen.SETTINGS_DATA:
         return <SettingsDataScreen />;
       case Screen.SETTINGS_HELP:
-        return <SettingsHelpScreen goBack={goBack} />;
+        return <SettingsHelpScreen />;
 
       case Screen.CONTRIBUTIONS:
         if (isGuest)

@@ -25,6 +25,10 @@ import {
 } from './reviewPolicy';
 import { changaAssignmentStatusValidator, changaValidationVoteValidator } from './validators';
 import { isTextOnlyTaskTemplate } from './taskLifecycle';
+import { notifySubmissionOutcome } from './notifications';
+import { recordPilotReview } from './pilotTelemetry';
+import { paginationOptsValidator } from 'convex/server';
+import { readQueueCursor, writeQueueCursor } from './queuePagination';
 
 const DECISION_EVIDENCE_VERSION = 'private-review-v2';
 const MAX_COMMENT = 1000;
@@ -134,7 +138,9 @@ async function currentAssignments(
 ) {
   const rows = await ctx.db
     .query('changaValidationAssignments')
-    .withIndex('by_submission_status', (q) => q.eq('submissionId', submission._id))
+    .withIndex('by_submission_revision_round_status', (q) =>
+      q.eq('submissionId', submission._id).eq('sourceRevision', revision).eq('reviewRound', round)
+    )
     .take(REVIEW_LIMIT + 1);
   if (rows.length > REVIEW_LIMIT)
     throw new Error('Review assignment history exceeds the supported limit');
@@ -164,88 +170,225 @@ async function assertDecisionCapacity(
     throw new Error('Review decision history exceeds the supported limit');
 }
 
+async function eligibleReviewItem(
+  ctx: QueryCtx,
+  access: Awaited<ReturnType<typeof requireChangaPilotAccount>>,
+  role: 'peer' | 'expert' | 'moderator',
+  submission: Submission,
+  moderationOnly = false
+) {
+  if (
+    isWithdrawn(submission) ||
+    submission.userId === access.account._id ||
+    submission.correctionSuccessorId !== undefined ||
+    !isChangaPilotTextTaskType(submission.submissionType)
+  )
+    return null;
+  try {
+    await requireTextBinding(ctx, submission, access);
+    await requireReviewGrant(ctx, submission);
+  } catch (error) {
+    if (error instanceof ReviewUnavailableError) return null;
+    throw error;
+  }
+  const revision = currentRevision(submission);
+  const round = currentRound(submission);
+  const assignments = await currentAssignments(ctx, submission, revision, round);
+  if (
+    (role !== 'moderator' && assignments.length) ||
+    (submission.status === 'submitted' && (role !== 'moderator' || assignments.length === 0)) ||
+    (moderationOnly && assignments.length === 0) ||
+    assignments.some(
+      (assignment) => assignment.assignedTo && assignment.assignedTo !== access.account._id
+    )
+  )
+    return null;
+  const ownVotes = await ctx.db
+    .query('changaValidationVotes')
+    .withIndex('by_validator_submission_revision_round', (q) =>
+      q
+        .eq('validatorId', access.account._id)
+        .eq('submissionId', submission._id)
+        .eq('sourceRevision', revision)
+        .eq('reviewRound', round)
+    )
+    .take(2);
+  if (ownVotes.length > 1) throw new Error('Review vote history is ambiguous');
+  if (ownVotes.length > 0 && !(role === 'moderator' && assignments.length > 0)) return null;
+  return minimalReviewDTO(
+    submission,
+    { voteCount: 0, acceptCount: 0, rejectCount: 0 },
+    assignments.length > 0
+  );
+}
+
+const reviewQueueArgs = {
+  languageCode: v.optional(v.string()),
+  expectedClerkId: v.optional(v.string()),
+  moderationOnly: v.optional(v.boolean()),
+};
+
 export const listValidationQueue = query({
-  args: {
-    languageCode: v.optional(v.string()),
-    limit: v.optional(v.number()),
-    expectedClerkId: v.optional(v.string()),
-  },
+  args: { ...reviewQueueArgs, limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const limit = assertLimit(args.limit);
-    const language = args.languageCode;
-    if (!language) throw new Error('Select a permitted review language');
-    const role = await requireChangaPilotReviewer(ctx, access, language);
-    const canonical = requireChangaPilotTask(access, language, 'phrase_translation');
-    const [peerRows, heldRows] = await Promise.all([
-      ctx.db
-        .query('changaSubmissions')
-        .withIndex('by_language_status', (q) =>
-          q.eq('languageCode', canonical).eq('status', 'in_validation')
-        )
-        .take(REVIEW_LIMIT + 1),
+    if (!args.languageCode) throw new Error('Select a permitted review language');
+    const role = await requireChangaPilotReviewer(ctx, access, args.languageCode);
+    const language = requireChangaPilotTask(access, args.languageCode, 'phrase_translation');
+    const statuses =
       role === 'moderator'
-        ? ctx.db
-            .query('changaSubmissions')
-            .withIndex('by_language_status', (q) =>
-              q.eq('languageCode', canonical).eq('status', 'submitted')
-            )
-            .take(REVIEW_LIMIT + 1)
-        : Promise.resolve([]),
-    ]);
-    if (peerRows.length > REVIEW_LIMIT || heldRows.length > REVIEW_LIMIT)
-      throw new Error('Review queue exceeds the supported limit');
-    const submissions = [
-      ...new Map(
-        [...peerRows, ...heldRows].map((submission) => [submission._id, submission])
-      ).values(),
-    ];
+        ? (['submitted', 'in_validation'] as const)
+        : (['in_validation'] as const);
     const result = [];
-    for (const submission of submissions) {
-      if (isWithdrawn(submission) || submission.userId === access.account._id) continue;
-      if (!isChangaPilotTextTaskType(submission.submissionType)) continue;
+    for (const status of statuses) {
+      const rows = await ctx.db
+        .query('changaSubmissions')
+        .withIndex('by_language_status', (q) => q.eq('languageCode', language).eq('status', status))
+        .order('asc')
+        .take(REVIEW_LIMIT);
+      for (const row of rows) {
+        const item = await eligibleReviewItem(ctx, access, role, row, args.moderationOnly);
+        if (item) result.push(item);
+        if (result.length >= limit) return result;
+      }
+    }
+    return result;
+  },
+});
+
+// The cursor advances over inspected records, including ineligible records.
+// This makes later eligible work reachable without unbounded scans or leaks.
+export const listValidationQueuePage = query({
+  args: { ...reviewQueueArgs, paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const size = assertLimit(args.paginationOpts.numItems);
+    if (!args.languageCode) throw new Error('Select a permitted review language');
+    const role = await requireChangaPilotReviewer(ctx, access, args.languageCode);
+    const language = requireChangaPilotTask(access, args.languageCode, 'phrase_translation');
+    const statuses =
+      role === 'moderator'
+        ? (['submitted', 'in_validation'] as const)
+        : (['in_validation'] as const);
+    const scope = JSON.stringify([access.account._id, language, role, !!args.moderationOnly]);
+    let state = readQueueCursor(args.paginationOpts.cursor, scope, statuses.length);
+    while (state.segment < statuses.length) {
+      const queue = () =>
+        ctx.db
+          .query('changaSubmissions')
+          .withIndex('by_language_status', (q) =>
+            q.eq('languageCode', language).eq('status', statuses[state.segment])
+          )
+          .order('asc');
+      if (state.cursor === null && !(await queue().first())) {
+        state = { segment: state.segment + 1, cursor: null };
+        continue;
+      }
+      const batch = await queue().paginate({ numItems: size, cursor: state.cursor });
+      const page = [];
+      for (const row of batch.page) {
+        const item = await eligibleReviewItem(ctx, access, role, row, args.moderationOnly);
+        if (item) page.push(item);
+      }
+      const next = batch.isDone ? state.segment + 1 : state.segment;
+      return {
+        page,
+        isDone: next >= statuses.length,
+        continueCursor:
+          next >= statuses.length
+            ? ''
+            : writeQueueCursor(scope, next, batch.isDone ? null : batch.continueCursor),
+      };
+    }
+    return {
+      page: [] as Array<NonNullable<Awaited<ReturnType<typeof eligibleReviewItem>>>>,
+      isDone: true,
+      continueCursor: '',
+    };
+  },
+});
+
+// Recover older held text through the same explicit assignment boundary.
+// The operator inspects a bounded page; no contributor text or identity is
+// returned, and already assigned work is left untouched.
+export const prepareHeldReviewPage = mutation({
+  args: {
+    languageCode: v.string(),
+    expectedClerkId: v.optional(v.string()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    requireChangaPilotManager(access);
+    const role = await requireChangaPilotReviewer(ctx, access, args.languageCode);
+    if (role !== 'moderator') throw new Error('Moderator role required');
+    const language = requireChangaPilotTask(access, args.languageCode, 'phrase_translation');
+    const scope = JSON.stringify(['legacy-held-v1', access.account._id, language]);
+    const state = readQueueCursor(args.paginationOpts.cursor, scope, 1);
+    const batch = await ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_language_status', (q) =>
+        q.eq('languageCode', language).eq('status', 'submitted')
+      )
+      .order('asc')
+      .paginate({ cursor: state.cursor, numItems: assertLimit(args.paginationOpts.numItems) });
+    let preparedCount = 0;
+    for (const row of batch.page) {
+      if (
+        isWithdrawn(row) ||
+        row.userId === access.account._id ||
+        row.correctionSuccessorId ||
+        !isChangaPilotTextTaskType(row.submissionType)
+      )
+        continue;
       try {
-        await requireTextBinding(ctx, submission, access);
-        await requireReviewGrant(ctx, submission);
+        await requireTextBinding(ctx, row, access);
+        await requireReviewGrant(ctx, row);
       } catch (error) {
         if (error instanceof ReviewUnavailableError) continue;
         throw error;
       }
-      const revision = currentRevision(submission);
-      const round = currentRound(submission);
-      const assignments = await currentAssignments(ctx, submission, revision, round);
-      const foreign = assignments.some(
-        (assignment) => assignment.assignedTo && assignment.assignedTo !== access.account._id
-      );
-      if (role !== 'moderator' && assignments.length) continue;
-      if (submission.status === 'submitted' && (role !== 'moderator' || assignments.length === 0))
+      const revision = currentRevision(row),
+        round = currentRound(row);
+      if ((await currentAssignments(ctx, row, revision, round)).length) {
+        if (!row.moderationReady) {
+          await ctx.db.patch(row._id, { moderationReady: true });
+          preparedCount++;
+        }
         continue;
-      if (foreign) continue;
-      const ownVotes = await ctx.db
-        .query('changaValidationVotes')
-        .withIndex('by_validator_submission_revision_round', (q) =>
-          q
-            .eq('validatorId', access.account._id)
-            .eq('submissionId', submission._id)
-            .eq('sourceRevision', revision)
-            .eq('reviewRound', round)
-        )
-        .take(2);
-      if (ownVotes.length > 1) throw new Error('Review vote history is ambiguous');
-      if (ownVotes.length > 0 && !(role === 'moderator' && assignments.length > 0)) continue;
-      result.push(
-        minimalReviewDTO(
-          submission,
-          // Aggregate evidence belongs to the selected moderator bundle, not
-          // a per-candidate scan of every vote in the queue.
-          { voteCount: 0, acceptCount: 0, rejectCount: 0 },
-          assignments.length > 0
-        )
-      );
+      }
+      await assertDecisionCapacity(ctx, row, revision, round);
+      const now = Date.now();
+      await ctx.db.insert('changaValidationAssignments', {
+        submissionId: row._id,
+        roleRequired: 'moderator',
+        status: 'open',
+        assignedAt: now,
+        sourceRevision: revision,
+        reviewRound: round,
+        requestKey: `legacy-held:${revision}:${round}`,
+        requestedBy: access.account._id,
+      });
+      await ctx.db.insert('changaDecisions', {
+        submissionId: row._id,
+        decision: 'escalated',
+        reason: 'Moderator prepared existing held text for explicit review.',
+        resolverId: access.account._id,
+        evidenceVersion: 'legacy-held-preparation-v1',
+        createdAt: now,
+        sourceRevision: revision,
+        reviewRound: round,
+      });
+      await ctx.db.patch(row._id, { moderationReady: true });
+      preparedCount++;
     }
-    return result
-      .sort((a, b) => Number(b.requiresModerator) - Number(a.requiresModerator))
-      .slice(0, limit);
+    return {
+      preparedCount,
+      isDone: batch.isDone,
+      continueCursor: batch.isDone ? '' : writeQueueCursor(scope, 0, batch.continueCursor),
+    };
   },
 });
 
@@ -539,6 +682,9 @@ export const submitValidationVote = mutation({
       sourceRevision: revision,
       reviewRound: round,
     });
+    if (nextStatus === 'validated' || nextStatus === 'rejected' || nextStatus === 'needs_fix')
+      await notifySubmissionOutcome(ctx, submission, nextStatus);
+    await recordPilotReview(ctx, submission, now);
     return { submissionId: submission._id, status: nextStatus, ...counts, escalated: false };
   },
 });
@@ -668,6 +814,8 @@ export const assignModeratorReview = mutation({
         indexed[0].reviewRound !== round
       )
         throw new Error('Assignment request key conflict');
+      if (submission.status === 'submitted' && !submission.moderationReady)
+        await ctx.db.patch(submission._id, { moderationReady: true });
       return indexed[0]._id;
     }
     if (!REVIEWABLE_STATUS.has(submission.status))
@@ -699,9 +847,13 @@ export const assignModeratorReview = mutation({
         throw new Error('Assignment target is not a qualified moderator');
     }
     const open = await currentAssignments(ctx, submission, revision, round);
-    if (!args.requestKey && open.length === 1 && open[0].assignedTo === args.assignedTo)
+    if (!args.requestKey && open.length === 1 && open[0].assignedTo === args.assignedTo) {
+      if (!submission.moderationReady)
+        await ctx.db.patch(submission._id, { moderationReady: true });
       return open[0]._id;
+    }
     for (const old of open) await ctx.db.patch(old._id, { status: 'skipped', completedAt: now });
+    await ctx.db.patch(submission._id, { moderationReady: true });
     return ctx.db.insert('changaValidationAssignments', {
       submissionId: submission._id,
       assignedTo: args.assignedTo,
@@ -831,6 +983,9 @@ export const resolveModeration = mutation({
       requestKey: args.requestKey,
     });
     await ctx.db.patch(submission._id, { status, updatedAt: now });
+    if (status === 'validated' || status === 'rejected' || status === 'needs_fix')
+      await notifySubmissionOutcome(ctx, submission, status);
+    await recordPilotReview(ctx, submission, now);
     return { submissionId: submission._id, status };
   },
 });

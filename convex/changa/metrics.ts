@@ -222,6 +222,7 @@ export async function computeOwnerMetrics(
   };
   const timestamps: number[] = [];
   const languageCounts: Record<string, number> = {};
+  const acceptedByLanguage: Record<string, number> = {};
   let timingComplete = true;
   for (const row of history) {
     if (isWithdrawn(row) || !textSubmission(row, access)) continue;
@@ -231,7 +232,10 @@ export async function computeOwnerMetrics(
     if (row.status === 'draft' && !row.correctionPredecessorId) counts.draftCount++;
   }
   for (const row of eligibleCurrent) {
-    if (row.status === 'validated' || row.status === 'curated') counts.acceptedCount++;
+    if (row.status === 'validated' || row.status === 'curated') {
+      counts.acceptedCount++;
+      acceptedByLanguage[row.languageCode] = (acceptedByLanguage[row.languageCode] ?? 0) + 1;
+    }
     if (row.status === 'needs_fix') counts.needsFixCount++;
     if (row.status === 'rejected') counts.rejectedCount++;
     if (['submitted', 'in_validation'].includes(row.status)) counts.inReviewCount++;
@@ -379,6 +383,7 @@ export async function computeOwnerMetrics(
   const validationCount = eligibleVoteCount;
   return {
     ...counts,
+    acceptedByLanguage,
     validationCount,
     acceptRate,
     reviewAgreementRate,

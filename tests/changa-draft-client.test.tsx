@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
 }));
 vi.mock('convex/react', () => ({ useQuery: mocks.query, useMutation: mocks.mutation }));
+vi.mock('../src/hooks/useChangaPilotTelemetry', () => ({
+  getChangaTelemetrySession: () => 'private-session',
+}));
 vi.mock('../convex/_generated/api', () => ({
   api: {
     changa: {
@@ -36,6 +39,7 @@ vi.mock('../convex/_generated/api', () => ({
   },
 }));
 import { useChangaDraft } from '../src/hooks/useChangaDraft';
+import { readChangaDraftRecovery } from '../src/lib/changaDraftRecovery';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -62,10 +66,21 @@ function Probe({ account = 'account-a', task = 'task-a' }: { account?: string; t
       </button>
       <span>{draft.ready ? 'ready' : 'loading'}</span>
       <button onClick={() => draft.setAnswer('newer answer')}>edit newer</button>
+      {draft.recovery && (
+        <>
+          <p>Recovered: {draft.recovery.targetText}</p>
+          <button onClick={() => draft.resolveRecovery('local')}>keep recovered</button>
+          <button onClick={() => draft.resolveRecovery('server')}>use server</button>
+        </>
+      )}
+      <span>{draft.offline ? 'offline' : 'online'}</span>
+      <span>{draft.receipt ?? ''}</span>
+      <button onClick={draft.clearLocalRecovery}>discard local</button>
     </div>
   );
 }
 beforeEach(() => {
+  window.sessionStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -89,6 +104,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
@@ -234,5 +250,270 @@ describe('durable Changa draft client', () => {
     });
     expect(mocks.claim).toHaveBeenCalledOnce();
     expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
+  it('automatically saves only the latest text after the idle window', async () => {
+    vi.useFakeTimers();
+    mocks.save
+      .mockReset()
+      .mockResolvedValue({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    act(() => root.render(<Probe />));
+    expect(container.textContent).toContain('ready');
+    act(() => container.querySelectorAll('button')[0].click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+    act(() => container.querySelectorAll('button')[3].click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({
+      targetText: 'newer answer',
+      expectedClerkId: 'account-a',
+    });
+  });
+
+  it('recovers offline edits after reload, waits for a choice, and reconnects without submitting', async () => {
+    vi.useFakeTimers();
+    mocks.save
+      .mockReset()
+      .mockResolvedValue({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    act(() => root.render(<Probe />));
+    act(() => window.dispatchEvent(new Event('offline')));
+    act(() => container.querySelectorAll('button')[0].click());
+    expect(readChangaDraftRecovery('account-a', 'task-a')?.targetText).toBe('private answer');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<Probe />));
+    expect(container.textContent).toContain('Recovered: private answer');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+    act(() =>
+      [...container.querySelectorAll('button')]
+        .find((b) => b.textContent === 'keep recovered')!
+        .click()
+    );
+    act(() => window.dispatchEvent(new Event('online')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+  });
+
+  it('preserves newer text across reload while an older save is awaiting acknowledgement', async () => {
+    vi.useFakeTimers();
+    mocks.save.mockReset().mockReturnValueOnce(new Promise(() => {}));
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    await act(async () => {
+      container.querySelectorAll('button')[1].click();
+    });
+    const firstKey = mocks.save.mock.calls[0][0].requestKey;
+    act(() => container.querySelectorAll('button')[3].click());
+    expect(readChangaDraftRecovery('account-a', 'task-a')?.targetText).toBe('newer answer');
+    act(() => root.unmount());
+    mocks.query.mockImplementation((ref: string) =>
+      ref === mocks.draftRef
+        ? {
+            submissionId: 'submission-a',
+            taskId: 'task-a',
+            claimId: 'claim-a',
+            targetText: 'private answer',
+            draftVersion: 1,
+          }
+        : null
+    );
+    mocks.save.mockResolvedValue({ submissionId: 'submission-a', draftVersion: 2, savedAt: 3 });
+    root = createRoot(container);
+    act(() => root.render(<Probe />));
+    expect(container.querySelector('textarea')?.value).toBe('private answer');
+    expect(container.textContent).toContain('Recovered: newer answer');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    act(() =>
+      [...container.querySelectorAll('button')]
+        .find((b) => b.textContent === 'keep recovered')!
+        .click()
+    );
+    await act(async () => {
+      container.querySelectorAll('button')[1].click();
+    });
+    expect(mocks.save.mock.calls[1][0]).toMatchObject({
+      targetText: 'newer answer',
+      expectedDraftVersion: 1,
+    });
+    expect(mocks.save.mock.calls[1][0].requestKey).not.toBe(firstKey);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+  });
+
+  it('reuses the captured save key after an uncertain save and reload', async () => {
+    mocks.save
+      .mockReset()
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValue({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    await act(async () => {
+      container.querySelectorAll('button')[1].click();
+    });
+    const firstKey = mocks.save.mock.calls[0][0].requestKey;
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<Probe />));
+    act(() =>
+      [...container.querySelectorAll('button')]
+        .find((b) => b.textContent === 'keep recovered')!
+        .click()
+    );
+    await act(async () => {
+      container.querySelectorAll('button')[1].click();
+    });
+    expect(mocks.save.mock.calls[1][0].requestKey).toBe(firstKey);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it('allows explicitly discarding recovered text without overwriting a newer server draft', async () => {
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    act(() => root.unmount());
+    mocks.query.mockImplementation((ref: string) =>
+      ref === mocks.draftRef
+        ? {
+            submissionId: 'submission-a',
+            taskId: 'task-a',
+            claimId: 'claim-a',
+            targetText: 'new draft from another tab',
+            draftVersion: 4,
+          }
+        : null
+    );
+    root = createRoot(container);
+    act(() => root.render(<Probe />));
+    act(() =>
+      [...container.querySelectorAll('button')].find((b) => b.textContent === 'use server')!.click()
+    );
+    expect(container.querySelector('textarea')?.value).toBe('new draft from another tab');
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+  });
+
+  it('does not expose or save another account or task recovery copy', async () => {
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    act(() => root.render(<Probe account="account-b" />));
+    expect(container.querySelector('textarea')?.value).toBe('');
+    expect(container.textContent).not.toContain('private answer');
+    expect(readChangaDraftRecovery('account-a', 'task-a')?.targetText).toBe('private answer');
+    act(() => root.render(<Probe account="account-a" task="task-b" />));
+    expect(container.querySelector('textarea')?.value).toBe('');
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it('clears recovery on explicit discard and a confirmed submit', async () => {
+    mocks.save
+      .mockReset()
+      .mockResolvedValue({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    act(() =>
+      [...container.querySelectorAll('button')]
+        .find((b) => b.textContent === 'discard local')!
+        .click()
+    );
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+    act(() => container.querySelectorAll('button')[3].click());
+    await act(async () => {
+      container.querySelectorAll('button')[2].click();
+    });
+    expect(mocks.submit).toHaveBeenCalledOnce();
+    expect(mocks.submit.mock.calls[0][0].pilotSessionId).toBe('private-session');
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+    await act(async () => {
+      container.querySelectorAll('button')[2].click();
+    });
+    expect(mocks.submit).toHaveBeenCalledOnce();
+  });
+
+  it('retains a submit retry key across refresh and never resubmits on reconnect', async () => {
+    mocks.save
+      .mockReset()
+      .mockResolvedValue({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    mocks.submit
+      .mockReset()
+      .mockRejectedValueOnce(new Error('lost acknowledgement'))
+      .mockResolvedValue('submission-a');
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    await act(async () => {
+      container.querySelectorAll('button')[2].click();
+    });
+    const firstKey = mocks.submit.mock.calls[0][0].submitRequestKey;
+    expect(readChangaDraftRecovery('account-a', 'task-a')?.submitRetry?.key).toBe(firstKey);
+    act(() => root.unmount());
+    mocks.query.mockImplementation((ref: string) =>
+      ref === mocks.draftRef
+        ? {
+            submissionId: 'submission-a',
+            taskId: 'task-a',
+            claimId: 'claim-a',
+            targetText: 'private answer',
+            draftVersion: 1,
+          }
+        : null
+    );
+    root = createRoot(container);
+    act(() => root.render(<Probe />));
+    expect(container.textContent).not.toContain('Recovered:');
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(mocks.submit).toHaveBeenCalledOnce();
+    await act(async () => {
+      container.querySelectorAll('button')[2].click();
+    });
+    expect(mocks.submit).toHaveBeenCalledTimes(2);
+    expect(mocks.submit.mock.calls[1][0].submitRequestKey).toBe(firstKey);
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+  });
+
+  it('does not let a late save clear newer edits and acknowledges an authoritative receipt', async () => {
+    let finish!: (value: { submissionId: string; draftVersion: number; savedAt: number }) => void;
+    mocks.save.mockReset().mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    act(() => root.render(<Probe />));
+    act(() => container.querySelectorAll('button')[0].click());
+    await act(async () => {
+      container.querySelectorAll('button')[1].click();
+    });
+    act(() => container.querySelectorAll('button')[3].click());
+    await act(async () => {
+      finish({ submissionId: 'submission-a', draftVersion: 1, savedAt: 2 });
+    });
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toMatchObject({
+      targetText: 'newer answer',
+      baseTargetText: 'private answer',
+      draftVersion: 1,
+    });
+    mocks.query.mockImplementation((ref: string) =>
+      ref === mocks.receiptRef ? { submissionId: 'submission-a' } : null
+    );
+    act(() => root.render(<Probe />));
+    expect(container.textContent).toContain('submission-a');
+    expect(readChangaDraftRecovery('account-a', 'task-a')).toBeNull();
+    expect(mocks.submit).not.toHaveBeenCalled();
   });
 });

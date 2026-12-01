@@ -431,4 +431,62 @@ export const getCampaignProgress = query({
   },
 });
 
+export const listRecentCampaignOutcomes = query({
+  args: { expectedClerkId: v.string(), languageCode: v.string() },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const language = requireChangaPilotLanguage(access, args.languageCode);
+    const now = Date.now();
+    const [completed, expired] = await Promise.all([
+      ctx.db
+        .query('changaCampaigns')
+        .withIndex('by_language_status', (q) =>
+          q.eq('languageCode', language).eq('status', 'completed')
+        )
+        .order('desc')
+        .take(8),
+      ctx.db
+        .query('changaCampaigns')
+        .withIndex('by_language_status_endAt', (q) =>
+          q
+            .eq('languageCode', language)
+            .eq('status', 'active')
+            .gt('endAt', undefined)
+            .lte('endAt', now)
+        )
+        .order('desc')
+        .take(8),
+    ]);
+    return [...completed, ...expired]
+      .filter((campaign) => validAccountingCampaign(access, campaign) && campaign.startAt <= now)
+      .sort((a, b) => (b.endAt ?? b.createdAt) - (a.endAt ?? a.createdAt))
+      .slice(0, 4)
+      .map(({ _id, title }) => ({ _id, title }));
+  },
+});
+
+export const getCampaignOutcome = query({
+  args: { expectedClerkId: v.string(), campaignId: v.id('changaCampaigns') },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const campaign = await ctx.db.get(args.campaignId);
+    const now = Date.now();
+    if (
+      !campaign ||
+      !validAccountingCampaign(access, campaign) ||
+      campaign.startAt > now ||
+      (campaign.status !== 'completed' &&
+        !(campaign.status === 'active' && campaign.endAt !== undefined && campaign.endAt <= now))
+    )
+      return null;
+    const progress = await computeCampaignAccounting(ctx, access, campaign, now);
+    return {
+      acceptedCount: progress.acceptedCount,
+      contributionCount: progress.contributionCount,
+      awaitingReview: progress.inReviewCount + progress.needsFixCount,
+      myAcceptedCount: progress.myAcceptedCount,
+    };
+  },
+});
+
 export type CampaignId = Id<'changaCampaigns'>;

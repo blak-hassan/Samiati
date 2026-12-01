@@ -206,6 +206,7 @@ export async function computeCampaignAccounting(
   const counts = {
     contributionCount: 0,
     acceptedCount: 0,
+    myAcceptedCount: 0,
     inReviewCount: 0,
     needsFixCount: 0,
     rejectedCount: 0,
@@ -282,7 +283,10 @@ export async function computeCampaignAccounting(
     for (const row of currentRows) {
       if (sourceIsWithdrawn(row) || row.status === 'draft') continue;
       counts.contributionCount++;
-      if (row.status === 'validated' || row.status === 'curated') counts.acceptedCount++;
+      if (row.status === 'validated' || row.status === 'curated') {
+        counts.acceptedCount++;
+        if (row.userId === access.account._id) counts.myAcceptedCount++;
+      }
       if (row.status === 'submitted' || row.status === 'in_validation') counts.inReviewCount++;
       if (row.status === 'needs_fix') counts.needsFixCount++;
       if (row.status === 'rejected') counts.rejectedCount++;

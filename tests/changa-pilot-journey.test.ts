@@ -39,6 +39,13 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
   const manager = t.withIdentity({ subject: 'pilot-manager' });
   const writer = t.withIdentity({ subject: 'pilot-writer' });
   const reviewer = t.withIdentity({ subject: 'pilot-reviewer' });
+  const sessionId = 'd8da52aa-cc7a-47ca-90b1-d4b15b19faac';
+  await writer.mutation(api.changa.pilotTelemetry.recordInteraction, {
+    expectedClerkId: 'pilot-writer',
+    sessionId,
+    event: 'task_started',
+    taskId,
+  });
   expect(
     (
       await manager.query(api.changa.admin.listTasks, {
@@ -73,11 +80,12 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
       paginationOpts: { cursor: null, numItems: 10 },
     });
   expect((await history()).page).toMatchObject([{ _id: draft.submissionId, status: 'draft' }]);
-  await writer.mutation(api.changa.submissions.submitSubmission, {
+  const submitArgs = {
     submissionId: draft.submissionId,
     expectedDraftVersion: draft.draftVersion,
     expectedClerkId: 'pilot-writer',
     submitRequestKey: 'fixture-submit-v1',
+    pilotSessionId: sessionId,
     consentPolicyVersion: 'changa-pilot-v1',
     consent: {
       isGranted: true,
@@ -86,7 +94,9 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
       allowPublicAttribution: false,
       grantedAt: Date.now(),
     },
-  });
+  };
+  await writer.mutation(api.changa.submissions.submitSubmission, submitArgs);
+  await writer.mutation(api.changa.submissions.submitSubmission, submitArgs);
   expect((await history()).page).toMatchObject([{ status: 'in_validation' }]);
   const queue = await reviewer.query(api.changa.validation.listValidationQueue, {
     languageCode: 'sw',
@@ -107,5 +117,124 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
       campaignId: fixture.campaignId,
       expectedClerkId: 'pilot-writer',
     })
-  ).toMatchObject({ acceptedCount: 1, occupiedSlots: 1 });
+  ).toMatchObject({ acceptedCount: 1, myAcceptedCount: 1, occupiedSlots: 1 });
+  await expect(
+    writer.query(api.changa.stats.getUserContributionStats, { expectedClerkId: 'pilot-writer' })
+  ).resolves.toMatchObject({ acceptedByLanguage: { sw: 1 } });
+
+  const secondTaskId = fixture.taskIds[0];
+  const secondClaim = await writer.mutation(api.changa.tasks.claimTask, {
+    taskId: secondTaskId,
+    expectedClerkId: 'pilot-writer',
+  });
+  const secondDraft = await writer.mutation(api.changa.submissions.saveTaskDraft, {
+    claimId: secondClaim.claimId,
+    expectedClerkId: 'pilot-writer',
+    expectedDraftVersion: 0,
+    requestKey: 'fixture-draft-v2',
+    targetText: 'Asante',
+  });
+  await writer.mutation(api.changa.submissions.submitSubmission, {
+    ...submitArgs,
+    submitRequestKey: 'fixture-submit-v2',
+    submissionId: secondDraft.submissionId,
+    expectedDraftVersion: secondDraft.draftVersion,
+  });
+
+  await expect(
+    writer.query(api.changa.pilotTelemetry.getPilotReport, {
+      expectedClerkId: 'pilot-writer',
+    })
+  ).rejects.toThrow(/manager access denied/i);
+  await expect(
+    manager.query(api.changa.pilotTelemetry.getPilotReport, {
+      expectedClerkId: 'pilot-manager',
+    })
+  ).resolves.toMatchObject({
+    starts: 1,
+    submissions: 2,
+    firstContributors: 1,
+    openedSessions: 1,
+    submittingSessions: 1,
+    secondTaskSessions: 1,
+    reviewedRounds: 1,
+    averageReviewMs: expect.any(Number),
+    daySevenEligible: 0,
+  });
+  const telemetryRows = await t.run((ctx) => ctx.db.query('changaPilotTelemetryDays').collect());
+  expect(JSON.stringify(telemetryRows)).not.toMatch(/Habari|Asante|pilot-writer/);
+  await t.run((ctx) => ctx.db.patch(fixture.campaignId, { status: 'completed' }));
+  await expect(
+    writer.query(api.changa.campaigns.listRecentCampaignOutcomes, {
+      expectedClerkId: 'pilot-writer',
+      languageCode: 'sw',
+    })
+  ).resolves.toEqual([expect.objectContaining({ _id: fixture.campaignId })]);
+  await expect(
+    writer.query(api.changa.campaigns.getCampaignOutcome, {
+      expectedClerkId: 'pilot-writer',
+      campaignId: fixture.campaignId,
+    })
+  ).resolves.toMatchObject({ acceptedCount: 1, myAcceptedCount: 1, awaitingReview: 1 });
+  await expect(
+    reviewer.query(api.changa.campaigns.getCampaignOutcome, {
+      expectedClerkId: 'pilot-reviewer',
+      campaignId: fixture.campaignId,
+    })
+  ).resolves.toMatchObject({ acceptedCount: 1, myAcceptedCount: 0 });
+});
+
+it('counts only first-time contributors with a complete seven-day window and removes expired measurements', async () => {
+  vi.stubEnv('SAMIATI_ENABLE_CHANGA_PILOT', 'true');
+  vi.stubEnv('SAMIATI_CHANGA_PILOT_LANGUAGES', 'sheng');
+  vi.stubEnv('SAMIATI_CHANGA_PILOT_SUBJECTS', 'manager,returning,missing,new');
+  const t = convexTest(schema, modules);
+  const today = Math.floor(Date.now() / 86_400_000);
+  const expired = await t.run(async (ctx) => {
+    const users = await Promise.all(
+      (['manager', 'returning', 'missing', 'new'] as const).map((subject) =>
+        ctx.db.insert('users', {
+          clerkId: subject,
+          handle: subject,
+          name: subject,
+          avatar: '',
+          email: `${subject}@example.test`,
+          role: subject === 'manager' ? 'moderator' : 'member',
+          isGuest: false,
+        })
+      )
+    );
+    const record = (userId: (typeof users)[number], day: number, firstSubmission: boolean) =>
+      ctx.db.insert('changaPilotTelemetryDays', {
+        userId,
+        day,
+        firstSubmission,
+        submissions: 1,
+        starts: 0,
+        skips: 0,
+        reviews: 0,
+        reviewDurationMs: 0,
+        sessions: [],
+      });
+    await record(users[1], today - 12, true);
+    await record(users[1], today - 9, false);
+    await record(users[2], today - 12, true);
+    await record(users[2], today - 4, false);
+    await record(users[3], today - 7, true);
+    await record(users[3], today - 2, false);
+    return record(users[1], today - 37, false);
+  });
+  const manager = t.withIdentity({ subject: 'manager' });
+  await expect(
+    manager.query(api.changa.pilotTelemetry.getPilotReport, {
+      expectedClerkId: 'manager',
+    })
+  ).resolves.toMatchObject({
+    firstContributors: 3,
+    submissions: 6,
+    daySevenEligible: 2,
+    daySevenReturned: 1,
+  });
+  await t.mutation(internal.changa.pilotTelemetry.purgeExpiredTelemetry, {});
+  expect(await t.run((ctx) => ctx.db.get(expired))).toBeNull();
 });

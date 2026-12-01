@@ -1,27 +1,46 @@
 ﻿'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import { Message } from '@/types';
-import { HelpCircle, Send } from 'lucide-react';
+import { ChevronDown, HelpCircle, Send, Sparkles } from 'lucide-react';
 import SettingsShell from '@/components/settings/SettingsShell';
 import SettingsSection from '@/components/settings/SettingsSection';
-
-interface Props {
-  goBack: () => void;
-}
+import { cn } from '@/lib/utils';
 
 const FAQItem = ({ question, answer }: { question: string; answer: string }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const panelId = useId();
+
   return (
-    <SettingsSection title={question} description={answer}>
-      {answer}
-    </SettingsSection>
+    <div>
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        className="flex min-h-11 w-full items-center justify-between gap-4 px-4 py-3.5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span>{question}</span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            'size-4 shrink-0 text-muted-foreground transition-transform duration-200',
+            isOpen && 'rotate-180'
+          )}
+        />
+      </button>
+      {isOpen ? (
+        <p id={panelId} className="px-4 pb-4 text-sm leading-relaxed text-muted-foreground">
+          {answer}
+        </p>
+      ) : null}
+    </div>
   );
 };
 
-const SettingsHelpScreen: React.FC<Props> = ({ goBack }) => {
+const SettingsHelpScreen: React.FC = () => {
   const sendMessageAction = useAction(api.sunflower.sendMessage);
   const [query, setQuery] = useState('');
   const [conversation, setConversation] = useState<Message[]>([]);
@@ -95,7 +114,7 @@ const SettingsHelpScreen: React.FC<Props> = ({ goBack }) => {
             <button
               onClick={handleAsk}
               disabled={!query.trim() || isLoading}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center bg-primary text-white hover:bg-primary-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
               aria-label="Send"
             >
               <Send className="w-4 h-4" />
@@ -149,21 +168,23 @@ const SettingsHelpScreen: React.FC<Props> = ({ goBack }) => {
           {conversation.map((msg) => (
             <div
               key={msg.id}
-              className={`flex gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2`}
+              className={cn(
+                'flex gap-3 animate-in fade-in slide-in-from-bottom-2',
+                msg.sender === 'user' ? 'justify-end' : 'justify-start'
+              )}
             >
               {msg.sender !== 'user' && (
                 <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 border border-primary/20 self-end mb-1">
-                  <span className="material-symbols-outlined text-primary text-sm">
-                    auto_awesome
-                  </span>
+                  <Sparkles className="size-4 text-primary" aria-hidden />
                 </div>
               )}
               <div
-                className={`p-3.5 rounded-2xl max-w-[85%] text-sm leading-relaxed shadow-sm ${
+                className={cn(
+                  'p-3.5 rounded-2xl max-w-[85%] text-sm leading-relaxed shadow-sm',
                   msg.sender === 'user'
-                    ? 'bg-primary text-white rounded-br-none'
-                    : 'bg-white dark:bg-surface-dark border border-stone-200 dark:border-white/10 rounded-bl-none text-stone-800 dark:text-stone-200'
-                }`}
+                    ? 'bg-primary text-primary-foreground rounded-br-none'
+                    : 'bg-card text-card-foreground border border-border rounded-bl-none'
+                )}
               >
                 {msg.text}
               </div>
@@ -173,17 +194,17 @@ const SettingsHelpScreen: React.FC<Props> = ({ goBack }) => {
           {isLoading && (
             <div className="flex gap-3 justify-start animate-in fade-in duration-300">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 border border-primary/20 self-end mb-1">
-                <span className="material-symbols-outlined text-primary text-sm">auto_awesome</span>
+                <Sparkles className="size-4 text-primary" aria-hidden />
               </div>
-              <div className="bg-white dark:bg-surface-dark border border-stone-200 dark:border-white/10 p-4 rounded-2xl rounded-bl-none shadow-sm">
+              <div className="bg-card border border-border p-4 rounded-2xl rounded-bl-none shadow-sm">
                 <div className="flex gap-1.5">
-                  <span className="w-1.5 h-1.5 bg-stone-400 dark:bg-stone-500 rounded-full animate-typing-dot"></span>
+                  <span className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-typing-dot"></span>
                   <span
-                    className="w-1.5 h-1.5 bg-stone-400 dark:bg-stone-500 rounded-full animate-typing-dot"
+                    className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-typing-dot"
                     style={{ animationDelay: '0.2s' }}
                   ></span>
                   <span
-                    className="w-1.5 h-1.5 bg-stone-400 dark:bg-stone-500 rounded-full animate-typing-dot"
+                    className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-typing-dot"
                     style={{ animationDelay: '0.4s' }}
                   ></span>
                 </div>

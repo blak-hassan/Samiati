@@ -145,6 +145,7 @@ export function DiscoverCard({
                 alt=""
                 onError={() => setImageFailed(true)}
                 loading={variant === 'lead' ? 'eager' : 'lazy'}
+                fetchPriority={variant === 'lead' ? 'high' : 'low'}
                 decoding="async"
               />
             ) : (
@@ -190,7 +191,7 @@ export function DiscoverCard({
                 aria-label={`Understand ${cluster.topicTitle}`}
               >
                 <Languages />
-                <span>Understand</span>
+                <span>Rada...</span>
               </button>
               {saveButton}
             </div>
@@ -208,7 +209,7 @@ export function DiscoverCard({
           <div className="p-5 sm:p-8">
             <DialogHeader className="pr-5 text-left">
               <DialogDescription className="text-xs uppercase tracking-wider font-semibold mb-2">
-                Rada! story brief · {publisher}
+                Rada... story brief · {publisher}
                 {date ? ` · ${date}` : ''}
               </DialogDescription>
               <DialogTitle className="font-editorial text-3xl font-normal leading-tight sm:text-4xl">
@@ -267,7 +268,7 @@ export function DiscoverCard({
             {reading && feedback}
             <Button className="mt-5 w-full min-h-12 gap-2" onClick={() => void explore()}>
               <Languages />
-              Understand this in your language
+              Rada...
               <ArrowUpRight />
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">

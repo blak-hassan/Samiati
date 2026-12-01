@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -39,9 +39,9 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
   if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
     return (
       <ServiceUnavailable
-        feature="Rada!"
+        feature="Rada..."
         active="discover"
-        description="Connect Rada! to find sourced stories and your saved reading list."
+        description="Connect Rada... to find sourced stories and your saved reading list."
       />
     );
   }
@@ -51,7 +51,7 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
         <div className="discover-page min-h-dvh bg-background">
           <div className="flex items-center justify-center py-24 text-muted-foreground">
             <Loader2 className="size-5 animate-spin" />
-            <span className="ml-2">Loading Rada!…</span>
+            <span className="ml-2">Loading Rada...</span>
           </div>
         </div>
       }
@@ -81,6 +81,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
     limit: 50,
   });
   const savedTopics = useQuery(api.discover.feed.getSavedTopics, isGuest ? 'skip' : {});
+  const writers = useQuery(api.discover.writers.list, { limit: 6 });
   const trackEngagement = useMutation(api.discover.feed.trackEngagement);
   const saveTopic = useMutation(api.discover.feed.saveTopic);
   const savedIds = new Set((savedTopics ?? []).map((topic) => topic._id as string));
@@ -109,7 +110,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
     const handoff = storage ? createChatHandoff(question, { storage }) : null;
     if (!handoff?.ok) {
       setHandoffError(
-        'Your browser couldn’t prepare the question. Allow session storage and try again.'
+        "Your browser couldn't prepare the question. Allow session storage and try again."
       );
       throw new Error('Question handoff unavailable');
     }
@@ -149,7 +150,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
           <button
             type="button"
             className="discover-brand"
-            aria-label="Rada! home"
+            aria-label="Rada... home"
             onClick={() => {
               setActiveCategory('for_you');
               setQuery('');
@@ -186,7 +187,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
             <span /> Your window into Africa
           </p>
           <h1 id="discover-title">
-            What’s on your radar?
+            What&apos;s on your radar?
             <br />
             <em>Go a little deeper.</em>
           </h1>
@@ -224,7 +225,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
                 placeholder={
                   searchMode === 'ask'
                     ? 'What would you like to understand?'
-                    : 'Search a topic, place, or publication…'
+                    : 'Search a topic, place, or publication...'
                 }
                 aria-label={searchMode === 'ask' ? 'Ask Samiati a question' : 'Search stories'}
               />
@@ -288,7 +289,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
             className="flex items-center justify-center gap-3 py-24 text-muted-foreground"
           >
             <Loader2 className="size-5 animate-spin" />
-            Finding stories worth your time…
+            Finding stories worth your time...
           </div>
         ) : !filteredStories?.length ? (
           <EmptyDiscover
@@ -300,11 +301,51 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
             }}
           />
         ) : isHome ? (
-          <EditorialFeed
-            stories={filteredStories}
-            cardProps={cardProps}
-            onExplore={handleExplore}
-          />
+          <>
+            <EditorialFeed
+              stories={filteredStories}
+              cardProps={cardProps}
+              onExplore={handleExplore}
+              onPublisherClick={(publisher) => {
+                setActiveCategory('for_you');
+                setQuery(publisher);
+              }}
+            />
+            {writers && writers.length > 0 && (
+              <section className="discover-trending" aria-labelledby="voices-writers-title">
+                <div className="discover-section-heading">
+                  <div>
+                    <p className="discover-kicker">Independent voices</p>
+                    <h2 id="voices-writers-title">Voices worth reading</h2>
+                  </div>
+                  <Sparkles />
+                </div>
+                <div className="discover-trending__grid">
+                  {writers.map((writer, index) => (
+                    <a
+                      key={writer._id}
+                      href={writer.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="discover-voice-card"
+                    >
+                      <span className="discover-trending__number">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span>
+                        <strong>{writer.name}</strong>
+                        <small>
+                          {writer.platform} · {writer.topics.slice(0, 3).join(', ')}
+                        </small>
+                        <span className="discover-voice-card__bio">{writer.bio}</span>
+                      </span>
+                      <ArrowRight />
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         ) : (
           <section
             className="discover-results"
@@ -315,7 +356,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
                 <p className="discover-kicker">Follow your curiosity</p>
                 <h2>
                   {query
-                    ? `Results for “${query}”`
+                    ? `Results for "${query}"`
                     : activeCategory === 'saved'
                       ? 'Your reading list'
                       : DISCOVER_TOPICS.find((topic) => topic.id === activeCategory)?.label}
@@ -341,7 +382,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
         <section className="discover-understand">
           <Languages className="size-5 mr-2" />
           <div>
-            <h2>Don’t just read it. Understand it.</h2>
+            <h2>Don&apos;t just read it. Understand it.</h2>
             <p>
               Ask questions, explore the context, and follow your curiosity in the language that
               feels like home.
@@ -353,7 +394,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
           </Button>
         </section>
         <footer className="discover-footer">
-          <span>Rada! by Samiati</span>
+          <span>Rada... by Samiati</span>
           <p>
             Stories from publishers across Africa and beyond. Summaries help you explore; original
             reporting is always a click away.
@@ -420,9 +461,10 @@ interface EditorialFeedProps {
     onSave: (id: string) => Promise<void>;
   };
   onExplore: (query: string, id: string) => Promise<void>;
+  onPublisherClick?: (publisher: string) => void;
 }
 
-function EditorialFeed({ stories, cardProps, onExplore }: EditorialFeedProps) {
+function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: EditorialFeedProps) {
   const lead = stories.find((story) => storyImage(story.imageUrl)) ?? stories[0];
   const rest = stories.filter((story) => story._id !== lead._id);
   const brief: DiscoverStory[] = [];
@@ -449,7 +491,7 @@ function EditorialFeed({ stories, cardProps, onExplore }: EditorialFeedProps) {
       >
         <section aria-labelledby="lead-story">
           <div className="discover-section-heading">
-            <h2 id="lead-story">Today’s perspective</h2>
+            <h2 id="lead-story">Today&apos;s perspective</h2>
             <span>From the latest reporting</span>
           </div>
           <DiscoverCard
@@ -540,6 +582,97 @@ function EditorialFeed({ stories, cardProps, onExplore }: EditorialFeedProps) {
             ))}
           </div>
         </section>
+        {(() => {
+          const shown = new Set([
+            lead._id,
+            ...brief.map((s) => s._id),
+            ...latest.map((s) => s._id),
+          ]);
+          const beyond = stories.filter((s) => !shown.has(s._id)).slice(0, 3);
+          if (!beyond.length) return null;
+          return (
+            <section className="discover-results" aria-labelledby="beyond-bubble">
+              <div className="discover-section-heading">
+                <div>
+                  <p className="discover-kicker">Fresh perspectives</p>
+                  <h2 id="beyond-bubble">Beyond your bubble</h2>
+                </div>
+                <span>{beyond.length} stories</span>
+              </div>
+              <div className="discover-story-grid">
+                {beyond.map((story) => (
+                  <DiscoverCard
+                    key={story._id}
+                    cluster={story}
+                    saved={cardProps.savedIds.has(story._id)}
+                    onExplore={cardProps.onExplore}
+                    onSave={cardProps.onSave}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+        {(() => {
+          const roots = stories
+            .filter((s) => /culture/i.test(s.category) || /culture/i.test(s.topicTitle))
+            .slice(0, 2);
+          if (!roots.length) return null;
+          return (
+            <section className="discover-results" aria-labelledby="roots-stories">
+              <div className="discover-section-heading">
+                <div>
+                  <p className="discover-kicker">Languages & traditions</p>
+                  <h2 id="roots-stories">Roots & stories</h2>
+                </div>
+                <span>{roots.length} stories</span>
+              </div>
+              <div className="discover-story-grid">
+                {roots.map((story) => (
+                  <DiscoverCard
+                    key={story._id}
+                    cluster={story}
+                    variant="compact"
+                    saved={cardProps.savedIds.has(story._id)}
+                    onExplore={cardProps.onExplore}
+                    onSave={cardProps.onSave}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+        {(() => {
+          const publishers = Array.from(
+            new Set(stories.flatMap((s) => s.sourceDomains ?? []).filter(Boolean))
+          ).slice(0, 6);
+          if (publishers.length < 3) return null;
+          return (
+            <section className="discover-trending" aria-labelledby="voices-title">
+              <div className="discover-section-heading">
+                <div>
+                  <p className="discover-kicker">Independent publishers</p>
+                  <h2 id="voices-title">Publishers to explore</h2>
+                </div>
+                <Sparkles />
+              </div>
+              <div className="discover-trending__grid">
+                {publishers.map((pub, index) => (
+                  <button key={pub} type="button" onClick={() => void onPublisherClick?.(pub)}>
+                    <span className="discover-trending__number">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span>
+                      <strong>{pub}</strong>
+                      <small>Explore stories from this publisher</small>
+                    </span>
+                    <ArrowRight />
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
       </div>
     </>
   );

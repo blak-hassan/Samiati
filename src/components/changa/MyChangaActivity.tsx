@@ -12,6 +12,7 @@ import { changaTaskShortLabel } from '@/lib/changa';
 import { correctionRefs } from '@/lib/changaCorrectionApi';
 import { Screen, type NavigateFn } from '@/types';
 import { ArrowRight, Loader2 } from 'lucide-react';
+import { ChangaReviewUpdates } from './ChangaRecognition';
 
 interface MyChangaActivityProps {
   navigate: NavigateFn;
@@ -153,6 +154,7 @@ function ActivityQuery({
             rows loaded so far.
           </p>
         </div>
+        <ChangaReviewUpdates accountId={accountId} />
         {status === 'LoadingFirstPage' ? (
           <Card className="p-8 text-center">
             <Loader2 className="mx-auto size-6 animate-spin" />

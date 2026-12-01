@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { CornerDownLeft, Search, Settings2, X } from 'lucide-react';
 import {
   searchSettingsCatalog,
-  SETTINGS_CATALOG,
+  VISIBLE_SETTINGS_CATALOG,
   SETTINGS_SECTIONS,
+  VISIBLE_SETTINGS_SECTIONS,
   SettingsCatalogEntry,
 } from '@/lib/settings';
 import { cn } from '@/lib/utils';
@@ -32,7 +33,9 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
 
   const results = useMemo(() => {
     if (!query.trim()) return [];
-    return searchSettingsCatalog(query).slice(0, 8);
+    return searchSettingsCatalog(query)
+      .filter((entry) => !entry.hidden)
+      .slice(0, 8);
   }, [query]);
 
   const sectionTitle = (sectionId: string) =>
@@ -48,7 +51,7 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
     router.push(entry.path);
   };
 
-  const totalCount = SETTINGS_CATALOG.length;
+  const totalCount = VISIBLE_SETTINGS_CATALOG.length;
 
   return (
     <div className={cn('relative', className)}>
@@ -82,7 +85,7 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
       {!query ? (
         <p className="mt-2 px-1 text-xs text-muted-foreground flex items-center gap-1.5">
           <Settings2 className="w-3.5 h-3.5" />
-          {totalCount} settings across {SETTINGS_SECTIONS.length} sections
+          {totalCount} settings across {VISIBLE_SETTINGS_SECTIONS.length} sections
         </p>
       ) : null}
 

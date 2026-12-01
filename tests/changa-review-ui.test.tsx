@@ -31,7 +31,10 @@ const state = vi.hoisted(() => ({
   demo: false,
   auth: true,
   canWrite: true,
+  canManage: false,
   language: 'sw',
+  queueDone: true,
+  queueRequests: [] as Array<{ paginationOpts: { cursor: string | null; numItems: number } }>,
   role: 'community_reviewer' as string | null,
   queue: [
     {
@@ -68,6 +71,7 @@ const state = vi.hoisted(() => ({
   escalate: vi.fn(),
   resolve: vi.fn(),
   goBack: vi.fn(),
+  prepareHeld: vi.fn(),
 }));
 vi.mock('../convex/_generated/api', () => ({
   api: {
@@ -75,7 +79,8 @@ vi.mock('../convex/_generated/api', () => ({
       tasks: { getPilotAccess: 'access' },
       reputation: { getMyChangaRole: 'role' },
       validation: {
-        listValidationQueue: 'queue',
+        listValidationQueuePage: 'queue',
+        prepareHeldReviewPage: 'prepare-held',
         getValidationBundle: 'bundle',
         submitValidationVote: 'vote',
         escalateSubmission: 'escalate',
@@ -97,14 +102,28 @@ vi.mock('convex/react', () => ({
         languages: ['sw', 'yo'],
         taskTypes: ['phrase_translation'],
         canWrite: state.canWrite,
+        canManage: state.canManage,
       };
     if (ref === 'role') return state.role;
-    if (ref === 'queue') return state.queue;
+    if (ref === 'queue') {
+      const selection = args as { paginationOpts: { cursor: string | null; numItems: number } };
+      state.queueRequests.push(selection);
+      return {
+        page: state.queue,
+        isDone: state.queueDone || selection.paginationOpts.cursor !== null,
+        continueCursor: 'later-page',
+      };
+    }
     if (ref === 'bundle') return state.bundle;
     return undefined;
   },
   useMutation: (ref: string) =>
-    ({ vote: state.vote, escalate: state.escalate, resolve: state.resolve })[ref as 'vote'],
+    ({
+      vote: state.vote,
+      escalate: state.escalate,
+      resolve: state.resolve,
+      'prepare-held': state.prepareHeld,
+    })[ref as 'vote'],
 }));
 vi.mock('../src/lib/appMode', () => ({
   get isDemoMode() {
@@ -153,6 +172,12 @@ beforeEach(() => {
   state.demo = false;
   state.auth = true;
   state.canWrite = true;
+  state.canManage = false;
+  state.prepareHeld
+    .mockReset()
+    .mockResolvedValue({ preparedCount: 2, isDone: true, continueCursor: '' });
+  state.queueDone = true;
+  state.queueRequests = [];
   state.role = 'community_reviewer';
   state.queue = [
     {
@@ -199,6 +224,49 @@ afterEach(() => {
 });
 
 describe('account bound Changa review screen and hook', () => {
+  it('makes the next scan reachable when the first page contains no eligible work', () => {
+    state.queueDone = false;
+    state.queue = [];
+    render();
+    expect(button('Look for more work')).toBeDefined();
+    act(() => button('Look for more work').click());
+    expect(state.queueRequests.at(-1)?.paginationOpts.cursor).toBe('later-page');
+    expect(button('Look for more work')).toBeUndefined();
+    expect(host.textContent).toContain('No eligible work');
+  });
+  it('prevents queue navigation while a captured review is pending or uncertain', async () => {
+    state.queueDone = false;
+    let fail!: (error: Error) => void;
+    state.vote.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      })
+    );
+    render();
+    expect(button('Next queue page').disabled).toBe(false);
+    await act(async () => button('Submit review').click());
+    expect(button('Next queue page').disabled).toBe(true);
+    act(() => button('Next queue page').click());
+    expect(state.queueRequests.at(-1)?.paginationOpts.cursor).toBeNull();
+    await act(async () => fail(new Error('Lost acknowledgement')));
+    expect(button('Next queue page').disabled).toBe(true);
+    expect(host.textContent).toContain('Retry exact same action');
+  });
+  it('lets an authorized manager prepare older held pages without bypassing assignment', async () => {
+    state.role = 'language_moderator';
+    state.canManage = true;
+    state.queue = [];
+    render('moderation');
+    await act(async () => button('Prepare older held work').click());
+    expect(state.prepareHeld).toHaveBeenCalledWith({
+      expectedClerkId: 'clerk-a',
+      languageCode: 'sw',
+      paginationOpts: { cursor: null, numItems: 20 },
+    });
+    expect(host.textContent).toContain('Older held contributions are ready for moderator review');
+    expect(button('Prepare older held work').disabled).toBe(true);
+    expect(state.resolve).not.toHaveBeenCalled();
+  });
   it('uses authenticated actor, canonical explicit language, blind text bundle and revision-bound vote payload', async () => {
     state.vote.mockResolvedValueOnce({});
     render();

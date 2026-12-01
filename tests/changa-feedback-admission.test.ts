@@ -16,6 +16,9 @@ const promote = makeFunctionReference<
   'mutation',
   {
     feedbackId: string;
+    expectedClerkId?: string;
+    correctedText?: string;
+    sourceExcerpt?: string;
     consent: {
       isGranted: boolean;
       allowTraining: boolean;
@@ -83,6 +86,8 @@ async function seedFeedback(
     language?: string;
     correction?: string;
     contextType?: 'chat' | 'translate' | 'voice' | 'tts' | 'search';
+    originalText?: string;
+    reason?: string;
   } = {}
 ) {
   return t.run((ctx) =>
@@ -92,6 +97,8 @@ async function seedFeedback(
       correction: options.correction ?? 'habari njema',
       contextType: options.contextType ?? 'translate',
       language: options.language,
+      originalText: options.originalText,
+      reason: options.reason,
       timestamp: Date.now(),
     })
   );
@@ -271,10 +278,10 @@ describe('feedback Changa admission', () => {
     await expect(
       t.withIdentity({ subject }).mutation(promote, {
         feedbackId,
-        consent: { ...consent, allowTraining: false },
+        consent: { ...consent, isGranted: false, allowTraining: false },
         consentPolicyVersion: 'changa-pilot-v1',
       })
-    ).rejects.toThrow('Training consent is required');
+    ).rejects.toThrow('Consent to collection and review is required');
     await expect(
       t.withIdentity({ subject }).mutation(promote, {
         feedbackId,

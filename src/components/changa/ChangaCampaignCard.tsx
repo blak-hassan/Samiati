@@ -103,6 +103,11 @@ function CampaignProgress({
         {goalContributionCount} / {goalCount} toward the collection goal
       </p>
       <p className="text-sm text-muted-foreground">{acceptedCount} accepted after review</p>
+      {progress.myAcceptedCount > 0 && (
+        <p className="text-sm font-medium">
+          {progress.myAcceptedCount} of those were yours. Thank you.
+        </p>
+      )}
       {canWrite && allocationOpen ? (
         <Button variant="outline" className="min-h-11" onClick={onOpen}>
           Browse campaign tasks

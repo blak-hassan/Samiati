@@ -55,8 +55,10 @@ Password, two-factor authentication, active sessions and account deletion are ow
 - the language vocabulary: the levels match the data model, each level has its own icon, and an unknown level falls back safely;
 - the account mirror persists changes, queues them for the server, and does not let a stale server snapshot overwrite an unsaved local edit.
 
+## Layout
+
+`SettingsShell` owns the sticky header and the section rail. On phones the rail is hidden — every settings screen shows only the back button and title, matching the legal pages. From `lg` up the rail is a sticky left column. The settings index (`hideRail`) relies on `SettingsSearch` instead.
+
 ## Known minor items
 
-- `SettingsHelpScreen` uses `material-symbols-outlined` for the AI avatar icon (`auto_awesome`) — this is the only remaining non-lucide icon in the settings area and is cosmetic only.
 - `/settings/billing` uses `userId="current" as any` and is not wired to auth; it's outside the `/dashboard/settings` scope.
-- `FAQItem` keeps an unused `isOpen` state (the SettingsSection-based FAQ doesn't toggle open/closed); harmless but could be simplified.

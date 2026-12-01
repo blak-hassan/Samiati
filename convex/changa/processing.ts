@@ -1,16 +1,16 @@
-import { internalMutation, query, type MutationCtx } from "../_generated/server";
-import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { isWithdrawn } from "./taskLifecycle";
+import { internalMutation, query, type MutationCtx } from '../_generated/server';
+import { v } from 'convex/values';
+import type { Doc, Id } from '../_generated/dataModel';
+import { isWithdrawn } from './taskLifecycle';
 
 // Flags that keep a submission out of peer review until a human looks at it.
 // A raw submission must never be treated as training data on false certainty.
 export const HARD_QUALITY_FLAGS = [
-    "low_audio_quality",
-    "low_transcription_confidence",
-    "transcript_missing",
-    "potential_duplicate",
-    "audio_analysis_pending",
+  'low_audio_quality',
+  'low_transcription_confidence',
+  'transcript_missing',
+  'potential_duplicate',
+  'audio_analysis_pending',
 ] as const;
 
 // Processors that must produce evidence before a raw record is considered for
@@ -19,77 +19,92 @@ export const HARD_QUALITY_FLAGS = [
 // decided inline from stored data; `asr` requires the external worker and is
 // the only processor that stays queued after submission.
 const BASE_PROCESSORS = [
-    "basic_task_check",
-    "duplicate_detection",
-    "language_id",
-    "moderation",
+  'basic_task_check',
+  'duplicate_detection',
+  'language_id',
+  'moderation',
 ] as const;
-const AUDIO_PROCESSORS = ["audio_quality", "asr"] as const;
+const AUDIO_PROCESSORS = ['audio_quality', 'asr'] as const;
 
 export type ProcessorName = (typeof BASE_PROCESSORS)[number] | (typeof AUDIO_PROCESSORS)[number];
 
 export function requiredProcessorsForTask(taskType: string | undefined): readonly ProcessorName[] {
-    return taskType === "audio_reading"
-        ? [...BASE_PROCESSORS, ...AUDIO_PROCESSORS]
-        : BASE_PROCESSORS;
+  return taskType === 'audio_reading' ? [...BASE_PROCESSORS, ...AUDIO_PROCESSORS] : BASE_PROCESSORS;
 }
 
 // Insert queued processing runs for a submission, avoiding duplicates for
 // processors that already have a queued run.
 export async function enqueueSubmissionProcessing(
-    db: MutationCtx["db"],
-    submissionId: Id<"changaSubmissions">,
-    taskType: string | undefined
-): Promise<Id<"changaProcessingRuns">[]> {
-    const existing = await db
-        .query("changaProcessingRuns")
-        .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
-        .collect();
-    const queued = new Set(
-        existing.filter((run) => run.status === "queued").map((run) => run.processor)
-    );
+  db: MutationCtx['db'],
+  submissionId: Id<'changaSubmissions'>,
+  taskType: string | undefined
+): Promise<Id<'changaProcessingRuns'>[]> {
+  const existing = await db
+    .query('changaProcessingRuns')
+    .withIndex('by_submission', (q) => q.eq('submissionId', submissionId))
+    .collect();
+  const queued = new Set(
+    existing.filter((run) => run.status === 'queued').map((run) => run.processor)
+  );
 
-    const created: Id<"changaProcessingRuns">[] = [];
-    for (const processor of requiredProcessorsForTask(taskType)) {
-        if (queued.has(processor)) continue;
-        created.push(
-            await db.insert("changaProcessingRuns", {
-                submissionId,
-                processor,
-                status: "queued",
-                createdAt: Date.now(),
-            })
-        );
-    }
-    return created;
+  const created: Id<'changaProcessingRuns'>[] = [];
+  for (const processor of requiredProcessorsForTask(taskType)) {
+    if (queued.has(processor)) continue;
+    created.push(
+      await db.insert('changaProcessingRuns', {
+        submissionId,
+        processor,
+        status: 'queued',
+        createdAt: Date.now(),
+      })
+    );
+  }
+  return created;
 }
 
 export function calculateTextSimilarity(text1: string, text2: string): number {
-    if (!text1 || !text2) return 0;
-    const words1 = new Set(text1.toLowerCase().split(/\s+/));
-    const words2 = new Set(text2.toLowerCase().split(/\s+/));
-    const intersection = [...words1].filter((w) => words2.has(w)).length;
-    const union = new Set([...words1, ...words2]).size;
-    return union > 0 ? intersection / union : 0;
+  if (!text1 || !text2) return 0;
+  const words1 = new Set(text1.toLowerCase().split(/\s+/));
+  const words2 = new Set(text2.toLowerCase().split(/\s+/));
+  const intersection = [...words1].filter((w) => words2.has(w)).length;
+  const union = new Set([...words1, ...words2]).size;
+  return union > 0 ? intersection / union : 0;
 }
 
-// Placeholder exact/near-duplicate scan over recent submissions. The index
-// strategy and per-task thresholds are repaired in Phase 2; this must not be
-// treated as a definitive duplicate determination.
+// Repetition by one owner on the same task is evidence for triage. The same
+// answer from independent speakers is useful corroboration, not abuse. Scope
+// this bounded scan through the owner/task index and compare answers to answers.
 export async function findDuplicateText(
-    db: MutationCtx["db"],
-    text: string,
-    excludeId: Id<"changaSubmissions">
+  db: MutationCtx['db'],
+  text: string,
+  excludeId: Id<'changaSubmissions'>
 ): Promise<number> {
-    if (!text) return 0;
-    const submissions = await db.query("changaSubmissions").order("desc").take(200);
-    let maxSimilarity = 0;
-    for (const sub of submissions) {
-        if (sub._id === excludeId || sub.status === "draft" || isWithdrawn(sub)) continue;
-        const similarity = calculateTextSimilarity(text, sub.sourceText || sub.targetText || "");
-        if (similarity > maxSimilarity) maxSimilarity = similarity;
-    }
-    return maxSimilarity;
+  if (!text) return 0;
+  const source = await db.get(excludeId);
+  if (!source?.userId) return 0;
+  const submissions = await db
+    .query('changaSubmissions')
+    .withIndex('by_user_task_status', (q) =>
+      q.eq('userId', source.userId!).eq('taskId', source.taskId)
+    )
+    .order('desc')
+    .take(100);
+  let maxSimilarity = 0;
+  for (const sub of submissions) {
+    if (
+      sub._id === excludeId ||
+      sub.status === 'draft' ||
+      isWithdrawn(sub) ||
+      sub.languageCode !== source.languageCode ||
+      sub.submissionType !== source.submissionType ||
+      // Corrections are expected to retain most of the original answer.
+      (sub.correctionRootId ?? sub._id) === (source.correctionRootId ?? source._id)
+    )
+      continue;
+    const similarity = calculateTextSimilarity(text, sub.targetText || sub.transcriptText || '');
+    if (similarity > maxSimilarity) maxSimilarity = similarity;
+  }
+  return maxSimilarity;
 }
 
 // Runs the deterministic checks that need no external services and advances
@@ -98,126 +113,177 @@ export async function findDuplicateText(
 // the external worker. Hard quality flags keep the submission in "submitted"
 // (routed to human) rather than claiming a false certainty.
 export async function runSubmissionChecks(
-    ctx: { db: MutationCtx["db"] },
-    submissionId: Id<"changaSubmissions">
-): Promise<{ routedTo: "in_validation" | "submitted"; flags: string[] }> {
-    const db = ctx.db;
-    const submission = await db.get(submissionId);
-    if (!submission) throw new Error("Submission not found");
-    if (isWithdrawn(submission))
-        return { routedTo: "submitted", flags: [...(submission.qualityFlags ?? [])] };
+  ctx: { db: MutationCtx['db'] },
+  submissionId: Id<'changaSubmissions'>
+): Promise<{ routedTo: 'in_validation' | 'submitted'; flags: string[] }> {
+  const db = ctx.db;
+  const submission = await db.get(submissionId);
+  if (!submission) throw new Error('Submission not found');
+  if (isWithdrawn(submission))
+    return { routedTo: 'submitted', flags: [...(submission.qualityFlags ?? [])] };
 
-    const runs = await db
-        .query("changaProcessingRuns")
-        .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
-        .collect();
+  const runs = await db
+    .query('changaProcessingRuns')
+    .withIndex('by_submission', (q) => q.eq('submissionId', submissionId))
+    .collect();
 
-    const assets = await db
-        .query("changaSubmissionAssets")
-        .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
-        .collect();
+  const assets = await db
+    .query('changaSubmissionAssets')
+    .withIndex('by_submission', (q) => q.eq('submissionId', submissionId))
+    .collect();
 
-    const flags = [...(submission.qualityFlags || [])];
-    const now = Date.now();
+  const flags = [...(submission.qualityFlags || [])];
+  const now = Date.now();
 
-    const complete = async (run: Doc<"changaProcessingRuns">, result: Record<string, unknown>) => {
-        await db.patch(run._id, {
-            status: "completed",
-            result,
-            completedAt: now,
-        });
-    };
-    const fail = async (run: Doc<"changaProcessingRuns">, error: string) => {
-        await db.patch(run._id, { status: "failed", error, completedAt: now });
-    };
+  const complete = async (run: Doc<'changaProcessingRuns'>, result: Record<string, unknown>) => {
+    await db.patch(run._id, {
+      status: 'completed',
+      result,
+      completedAt: now,
+    });
+  };
+  const fail = async (run: Doc<'changaProcessingRuns'>, error: string) => {
+    await db.patch(run._id, { status: 'failed', error, completedAt: now });
+  };
 
-    // basic_task_check — the task contract was validated at submit time; this
-    // run records that evidence (answer presence / audio attachment).
-    const basicRun = runs.find((run) => run.processor === "basic_task_check");
-    if (basicRun && basicRun.status === "queued") {
-        const answer = submission.transcriptText || submission.targetText;
-        const answerPresent = typeof answer === "string" && answer.trim().length > 0;
-        const audioAttached = assets.some((asset) => asset.assetType === "audio");
-        if (answerPresent || audioAttached) {
-            await complete(basicRun, { answerPresent, audioAttached });
-        } else {
-            await fail(basicRun, "missing_answer");
-        }
+  // basic_task_check — the task contract was validated at submit time; this
+  // run records that evidence (answer presence / audio attachment).
+  const basicRun = runs.find((run) => run.processor === 'basic_task_check');
+  if (basicRun && basicRun.status === 'queued') {
+    const answer = submission.transcriptText || submission.targetText;
+    const answerPresent = typeof answer === 'string' && answer.trim().length > 0;
+    const audioAttached = assets.some((asset) => asset.assetType === 'audio');
+    if (answerPresent || audioAttached) {
+      await complete(basicRun, { answerPresent, audioAttached });
+    } else {
+      await fail(basicRun, 'missing_answer');
     }
+  }
 
-    // duplicate_detection — exact/near text similarity against recent work.
-    const duplicateRun = runs.find((run) => run.processor === "duplicate_detection");
-    if (duplicateRun && duplicateRun.status === "queued") {
-        const text = String(
-            submission.targetText || submission.transcriptText || submission.sourceText || ""
-        );
-        const similarity = await findDuplicateText(db, text, submissionId);
-        const threshold = 0.8;
-        if (similarity > threshold && !flags.includes("potential_duplicate")) {
-            flags.push("potential_duplicate");
-        }
-        await complete(duplicateRun, { maxSimilarity: similarity, threshold });
-    }
-
-    // audio_quality — only decides from recorded asset signal metadata; with
-    // no metadata it records that a manual audio review is required.
-    const audioAsset = assets.find((asset) => asset.assetType === "audio");
-    const audioQualityRun = runs.find((run) => run.processor === "audio_quality");
-    if (audioQualityRun && audioQualityRun.status === "queued") {
-        const snr = audioAsset?.snrScore;
-        if (typeof snr === "number") {
-            const passed = snr >= 10;
-            if (!passed && !flags.includes("low_audio_quality")) flags.push("low_audio_quality");
-            await complete(audioQualityRun, { snrScore: snr, passed });
-        } else {
-            await complete(audioQualityRun, { requiresManualAudioReview: true });
-        }
-    }
-
-    // language_id — records the task's declared language transparently. A real
-    // LID model adapter replaces this in Phase 2; this is never presented as
-    // model certainty.
-    const languageIdRun = runs.find((run) => run.processor === "language_id");
-    if (languageIdRun && languageIdRun.status === "queued") {
-        await complete(languageIdRun, {
-            method: "declared_language",
-            languageCode: submission.languageCode,
-            confidence: null,
-        });
-    }
-
-    // moderation — no automated content-classification adapter exists yet;
-    // the run records that human moderation is required and review decides.
-    const moderationRun = runs.find((run) => run.processor === "moderation");
-    if (moderationRun && moderationRun.status === "queued") {
-        await complete(moderationRun, { requiresHumanModeration: true });
-    }
-
-    await db.patch(submissionId, { qualityFlags: flags, updatedAt: now });
-
-    const hasUnresolvedFlag = flags.some((flag) =>
-        (HARD_QUALITY_FLAGS as readonly string[]).includes(flag)
+  // duplicate_detection — exact/near text similarity against recent work.
+  const duplicateRun = runs.find((run) => run.processor === 'duplicate_detection');
+  if (duplicateRun && duplicateRun.status === 'queued') {
+    const text = String(
+      submission.targetText || submission.transcriptText || submission.sourceText || ''
     );
-
-    const routedTo: "in_validation" | "submitted" = hasUnresolvedFlag
-        ? "submitted"
-        : "in_validation";
-    if (submission.status === "submitted" && routedTo !== submission.status) {
-        await db.patch(submissionId, { status: routedTo });
+    const similarity = await findDuplicateText(db, text, submissionId);
+    const threshold = 0.8;
+    if (similarity > threshold && !flags.includes('potential_duplicate')) {
+      flags.push('potential_duplicate');
     }
+    await complete(duplicateRun, {
+      maxSimilarity: similarity,
+      threshold,
+      method: 'owner_task_answer_overlap',
+      scanLimit: 100,
+      definitive: false,
+    });
+  }
 
-    return { routedTo, flags };
+  // audio_quality — only decides from recorded asset signal metadata; with
+  // no metadata it records that a manual audio review is required.
+  const audioAsset = assets.find((asset) => asset.assetType === 'audio');
+  const audioQualityRun = runs.find((run) => run.processor === 'audio_quality');
+  if (audioQualityRun && audioQualityRun.status === 'queued') {
+    const snr = audioAsset?.snrScore;
+    if (typeof snr === 'number') {
+      const passed = snr >= 10;
+      if (!passed && !flags.includes('low_audio_quality')) flags.push('low_audio_quality');
+      await complete(audioQualityRun, { snrScore: snr, passed });
+    } else {
+      await complete(audioQualityRun, { requiresManualAudioReview: true });
+    }
+  }
+
+  // language_id — records the task's declared language transparently. A real
+  // LID model adapter replaces this in Phase 2; this is never presented as
+  // model certainty.
+  const languageIdRun = runs.find((run) => run.processor === 'language_id');
+  if (languageIdRun && languageIdRun.status === 'queued') {
+    await complete(languageIdRun, {
+      method: 'declared_language',
+      languageCode: submission.languageCode,
+      confidence: null,
+    });
+  }
+
+  // moderation — no automated content-classification adapter exists yet;
+  // the run records that human moderation is required and review decides.
+  const moderationRun = runs.find((run) => run.processor === 'moderation');
+  if (moderationRun && moderationRun.status === 'queued') {
+    await complete(moderationRun, { requiresHumanModeration: true });
+  }
+
+  await db.patch(submissionId, { qualityFlags: flags, updatedAt: now });
+
+  const hasUnresolvedFlag = flags.some((flag) =>
+    (HARD_QUALITY_FLAGS as readonly string[]).includes(flag)
+  );
+
+  const routedTo: 'in_validation' | 'submitted' = hasUnresolvedFlag ? 'submitted' : 'in_validation';
+  if (submission.status === 'submitted' && routedTo !== submission.status) {
+    await db.patch(submissionId, { status: routedTo });
+  }
+
+  if (
+    hasUnresolvedFlag &&
+    (submission.status === 'submitted' || submission.status === 'in_validation')
+  ) {
+    const revision = submission.revision ?? 1;
+    const round = submission.reviewRound ?? 0;
+    const assignments = await db
+      .query('changaValidationAssignments')
+      .withIndex('by_submission_revision_round_status', (q) =>
+        q.eq('submissionId', submissionId).eq('sourceRevision', revision).eq('reviewRound', round)
+      )
+      .take(51);
+    if (assignments.length > 50)
+      throw new Error('Quality routing assignment history exceeds the supported limit');
+    const active = assignments.filter((row) => row.status === 'open' || row.status === 'assigned');
+    if (active.length > 1) throw new Error('Quality routing assignment history is ambiguous');
+    const assignmentId =
+      active[0]?._id ??
+      (await db.insert('changaValidationAssignments', {
+        submissionId,
+        roleRequired: 'moderator',
+        status: 'open',
+        assignedAt: now,
+        sourceRevision: revision,
+        reviewRound: round,
+        requestKey: `auto-quality:${revision}:${round}`,
+      }));
+    const basic = runs.find((run) => run.processor === 'basic_task_check');
+    if (basic) {
+      const latest = await db.get(basic._id);
+      await db.patch(basic._id, {
+        result: {
+          ...(latest?.result && typeof latest.result === 'object' ? latest.result : {}),
+          moderationRouting: {
+            assignmentId,
+            flags,
+            sourceRevision: revision,
+            reviewRound: round,
+            evidenceVersion: 'automatic-quality-routing-v1',
+            routedAt: active[0]?.assignedAt ?? now,
+          },
+        },
+      });
+    }
+    await db.patch(submissionId, { status: 'submitted', moderationReady: true });
+  }
+
+  return { routedTo, flags };
 }
 
 // A transparent, user-facing status derived from the stored submission state.
 // This is what the UI should show instead of a raw status string.
 export const getSubmissionStatus = query({
-    args: {
-        submissionId: v.id("changaSubmissions"),
-    },
-    handler: async () => {
-        throw new Error("Submission status endpoint is retired; use the owner receipt interface");
-    },
+  args: {
+    submissionId: v.id('changaSubmissions'),
+  },
+  handler: async () => {
+    throw new Error('Submission status endpoint is retired; use the owner receipt interface');
+  },
 });
 
 // Enqueue a processing run for a submission. Internal — called by the job
@@ -225,48 +291,48 @@ export const getSubmissionStatus = query({
 // submission pipeline enqueues its required runs inside `submitSubmission`;
 // this entry point exists for targeted runs (e.g. a moderation re-run).
 export const enqueueProcessing = internalMutation({
-    args: {
-        submissionId: v.id("changaSubmissions"),
-        processor: v.union(
-            v.literal("basic_task_check"),
-            v.literal("audio_quality"),
-            v.literal("asr"),
-            v.literal("language_id"),
-            v.literal("duplicate_detection"),
-            v.literal("moderation")
-        ),
-    },
-    handler: async (ctx, args) => {
-        const submission = await ctx.db.get(args.submissionId);
-        if (!submission) throw new Error("Submission not found");
-        if (isWithdrawn(submission)) throw new Error("Withdrawn submissions cannot be processed");
+  args: {
+    submissionId: v.id('changaSubmissions'),
+    processor: v.union(
+      v.literal('basic_task_check'),
+      v.literal('audio_quality'),
+      v.literal('asr'),
+      v.literal('language_id'),
+      v.literal('duplicate_detection'),
+      v.literal('moderation')
+    ),
+  },
+  handler: async (ctx, args) => {
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission) throw new Error('Submission not found');
+    if (isWithdrawn(submission)) throw new Error('Withdrawn submissions cannot be processed');
 
-        await enqueueSubmissionProcessing(ctx.db, args.submissionId, submission.submissionType);
-        return args.submissionId;
-    },
+    await enqueueSubmissionProcessing(ctx.db, args.submissionId, submission.submissionType);
+    return args.submissionId;
+  },
 });
 
 // Mark a processing run as completed with a result. Internal — used by the
 // job worker, never by the client.
 export const completeProcessingRun = internalMutation({
-    args: {
-        runId: v.id("changaProcessingRuns"),
-        result: v.optional(v.any()),
-        error: v.optional(v.string()),
-    },
-    handler: async (ctx, args) => {
-        const run = await ctx.db.get(args.runId);
-        if (!run) throw new Error("Processing run not found");
-        const source = await ctx.db.get(run.submissionId);
-        if (!source || isWithdrawn(source)) return args.runId;
+  args: {
+    runId: v.id('changaProcessingRuns'),
+    result: v.optional(v.any()),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run) throw new Error('Processing run not found');
+    const source = await ctx.db.get(run.submissionId);
+    if (!source || isWithdrawn(source)) return args.runId;
 
-        await ctx.db.patch(args.runId, {
-            status: args.error ? "failed" : "completed",
-            result: args.result,
-            error: args.error,
-            completedAt: Date.now(),
-        });
+    await ctx.db.patch(args.runId, {
+      status: args.error ? 'failed' : 'completed',
+      result: args.result,
+      error: args.error,
+      completedAt: Date.now(),
+    });
 
-        return args.runId;
-    },
+    return args.runId;
+  },
 });

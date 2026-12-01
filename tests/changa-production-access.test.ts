@@ -30,7 +30,6 @@ describe('Changa production route availability', () => {
     ]) {
       expect(getDashboardRouteDecision(path).kind, path).toBe('core');
     }
-    // Unrelated beta surfaces stay deferred.
     expect(getDashboardRouteDecision('/dashboard/feed').kind).toBe('deferred');
     expect(getDashboardRouteDecision('/dashboard/video-call').kind).toBe('deferred');
   });

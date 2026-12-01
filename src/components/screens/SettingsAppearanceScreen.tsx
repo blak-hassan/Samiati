@@ -10,7 +10,6 @@ import {
   MessageSquare,
   Palette,
   Send,
-  Sparkles,
   Type,
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -23,7 +22,6 @@ import RestoreDefaultsButton, {
 } from '@/components/settings/RestoreDefaultsButton';
 import { useSettings } from '@/hooks/useSettings';
 import {
-  ACCENT_LABELS,
   CHAT_WIDTH_LABELS,
   DeviceSettingKey,
   TEXT_SIZE_LABELS,
@@ -35,10 +33,6 @@ const THEME_OPTIONS = (Object.keys(THEME_LABELS) as (keyof typeof THEME_LABELS)[
   value,
   label: THEME_LABELS[value],
 }));
-
-const ACCENT_OPTIONS = (Object.keys(ACCENT_LABELS) as (keyof typeof ACCENT_LABELS)[]).map(
-  (value) => ({ value, label: ACCENT_LABELS[value] })
-);
 
 const TEXT_SIZE_OPTIONS = (Object.keys(TEXT_SIZE_LABELS) as (keyof typeof TEXT_SIZE_LABELS)[]).map(
   (value) => ({ value, label: TEXT_SIZE_LABELS[value] })
@@ -90,22 +84,6 @@ const SettingsAppearanceScreen: React.FC = () => {
                 value={settings.theme}
                 onValueChange={(value) => updateSetting('theme', value)}
                 options={THEME_OPTIONS}
-              />
-            }
-          />
-          <SettingsRow
-            id="appearance.accent"
-            title="Accent colour"
-            description="Highlight colour used across buttons, links and highlights"
-            icon={<Sparkles className="w-5 h-5" />}
-            changed={isChanged('accent')}
-            onReset={() => resetKeys(['accent'])}
-            control={
-              <SettingsSelect
-                label="Accent colour"
-                value={settings.accent}
-                onValueChange={(value) => updateSetting('accent', value)}
-                options={ACCENT_OPTIONS}
               />
             }
           />

@@ -171,6 +171,8 @@ export interface SettingsSectionMeta {
   title: string;
   description: string;
   path: string;
+  /** Retired for now: metadata stays, but the rail does not link to it. */
+  hidden?: boolean;
 }
 
 /**
@@ -187,8 +189,8 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   {
     id: 'profile',
     title: 'Profile',
-    description: 'Your name, bio, picture and languages',
-    path: '/dashboard/edit-profile',
+    description: 'View your activity and edit your personal details',
+    path: '/dashboard/profile',
   },
   {
     id: 'account',
@@ -219,6 +221,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     title: 'Languages',
     description: 'The languages you are learning and contributing in',
     path: '/dashboard/settings/languages',
+    hidden: true,
   },
   {
     id: 'support',
@@ -233,6 +236,9 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     path: '/dashboard/privacy-policy',
   },
 ];
+
+/** Sections that should be linked from the rail, in order. */
+export const VISIBLE_SETTINGS_SECTIONS = SETTINGS_SECTIONS.filter((section) => !section.hidden);
 
 /**
  * Every route that can host a setting. The catalogue is validated against
@@ -269,6 +275,8 @@ export interface SettingsCatalogEntry {
   key: string;
   /** Route that owns this setting. */
   path: string;
+  /** Retired for now: kept for the data model, hidden from search. */
+  hidden?: boolean;
 }
 
 /**
@@ -286,6 +294,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'device',
     key: 'preferredLanguage',
     path: '/languages',
+    hidden: true,
   },
   // --- Profile ----------------------------------------------------------
   {
@@ -347,6 +356,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'profile',
     key: 'languages',
     path: '/dashboard/settings/languages',
+    hidden: true,
   },
 
   // --- Appearance -------------------------------------------------------
@@ -369,6 +379,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'device',
     key: 'accent',
     path: '/dashboard/settings/appearance',
+    hidden: true,
   },
   {
     id: 'appearance.textSize',
@@ -587,6 +598,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'device',
     key: 'mutedWords',
     path: '/dashboard/settings/muted',
+    hidden: true,
   },
   {
     id: 'moderation.blockedUsers',
@@ -597,8 +609,16 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'device',
     key: 'blockedUsers',
     path: '/dashboard/settings/blocked',
+    hidden: true,
   },
 ];
+
+/**
+ * Catalogue entries that are currently surfaced in settings search. Retired
+ * rows (muted words, blocked accounts, languages) keep their metadata and
+ * data but are hidden from the search index.
+ */
+export const VISIBLE_SETTINGS_CATALOG = SETTINGS_CATALOG.filter((entry) => !entry.hidden);
 
 /**
  * Format a message timestamp using the user's chosen time format.
@@ -649,7 +669,10 @@ export function scoreCatalogEntry(entry: SettingsCatalogEntry, query: string): n
 /** Search the catalogue, returning the best matches first. */
 export function searchSettingsCatalog(query: string): SettingsCatalogEntry[] {
   if (!query.trim()) return [];
-  return SETTINGS_CATALOG.map((entry) => ({ entry, score: scoreCatalogEntry(entry, query) }))
+  return SETTINGS_CATALOG.map((entry) => ({
+    entry,
+    score: entry.hidden ? -1 : scoreCatalogEntry(entry, query),
+  }))
     .filter((result) => result.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((result) => result.entry);
