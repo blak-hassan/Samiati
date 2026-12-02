@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import React from 'react';
 import { Screen } from '../../types';
+import AccountPageHeader from '@/components/settings/AccountPageHeader';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 interface Props {
   navigate: (screen: Screen) => void;
@@ -10,35 +13,24 @@ interface Props {
 }
 
 const ChangePasswordScreen: React.FC<Props> = ({ goBack }) => (
-  <div className="flex min-h-screen flex-col bg-background-light dark:bg-background-dark">
-    <header className="flex items-center p-4">
-      <button onClick={goBack} className="p-2 -ml-2 text-stone-900 dark:text-white">
-        <span className="material-symbols-outlined">arrow_back</span>
-      </button>
-      <h2 className="ml-2 flex-1 text-left text-lg font-bold text-stone-900 dark:text-white">
-        Change Password
-      </h2>
-    </header>
-    <main className="flex-1 space-y-6 p-4 pt-6">
-      <p className="text-stone-600 dark:text-stone-300">
-        Manage your password through your identity provider account settings. For a forgotten
-        password, continue to the existing account recovery flow.
-      </p>
-      <Link
-        href="/forgot-password"
-        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-6 py-3 font-bold text-white"
-      >
-        Open account recovery
-      </Link>
+  <div className="min-h-dvh bg-background text-foreground">
+    <AccountPageHeader title="Change Password" onBack={goBack} />
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+      <Card className="gap-4 p-5 sm:p-6">
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Manage your password through your identity provider account settings. For a forgotten
+          password, continue to the existing account recovery flow.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild className="min-h-11 rounded-xl">
+            <Link href="/forgot-password">Open account recovery</Link>
+          </Button>
+          <Button type="button" variant="outline" onClick={goBack} className="min-h-11 rounded-xl">
+            Back to settings
+          </Button>
+        </div>
+      </Card>
     </main>
-    <div className="space-y-3 border-t border-black/5 bg-background-light p-4 dark:border-white/5 dark:bg-background-dark">
-      <button
-        onClick={goBack}
-        className="w-full rounded-xl border border-primary bg-transparent py-4 font-bold text-primary hover:bg-primary/5"
-      >
-        Back to settings
-      </button>
-    </div>
   </div>
 );
 

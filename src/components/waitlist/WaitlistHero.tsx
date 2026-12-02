@@ -7,11 +7,12 @@ import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { Check, Loader2 } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import { isDemoMode } from '../../lib/appMode';
+import { Button } from '@/components/ui/button';
 
 function WaitlistCounter({ count }: { count: number | null }) {
   return (
     <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1">
-      <span className="font-display text-5xl font-extrabold tabular-nums tracking-tight text-foreground sm:text-6xl">
+      <span className="font-editorial text-5xl tabular-nums tracking-tight text-foreground sm:text-6xl">
         {count === null ? '...' : count.toLocaleString('en-US')}
       </span>
       <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground sm:text-sm">
@@ -25,7 +26,7 @@ function DemoWaitlist() {
   return (
     <p
       role="status"
-      className="mx-auto mt-6 max-w-sm text-center text-sm leading-relaxed text-muted-foreground"
+      className="mx-auto max-w-sm text-center text-sm leading-relaxed text-muted-foreground"
     >
       Waitlist registration is unavailable in this preview. No registration has been submitted. You
       can still explore Samiati and try the chat interface.
@@ -114,7 +115,7 @@ function LiveWaitlistSession({
   return (
     <section
       aria-label="Waitlist"
-      className="mt-4 flex animate-fade-in-up flex-col items-center gap-6"
+      className="flex flex-col items-center gap-5 motion-safe:animate-fade-in-up"
     >
       <WaitlistCounter count={countData?.count ?? null} />
       <p className="max-w-md text-center text-sm text-muted-foreground">
@@ -135,11 +136,11 @@ function LiveWaitlistSession({
           )}
         </div>
       ) : registrationEnabled && !message ? (
-        <button
+        <Button
           type="button"
           onClick={handleJoin}
           disabled={pending}
-          className="inline-flex min-h-11 items-center gap-2.5 rounded-xl bg-primary px-8 py-3.5 text-base font-bold text-primary-foreground transition-colors duration-200 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none disabled:cursor-wait disabled:opacity-70"
+          className="min-h-11 rounded-xl px-6"
         >
           {pending ? (
             <>
@@ -149,7 +150,7 @@ function LiveWaitlistSession({
           ) : (
             'Register account interest'
           )}
-        </button>
+        </Button>
       ) : null}
       {message && (
         <p role="status" className="max-w-md text-center text-sm text-muted-foreground">
@@ -157,9 +158,9 @@ function LiveWaitlistSession({
         </p>
       )}
       {signInNeeded && (
-        <Link className="text-sm font-semibold text-primary hover:underline" href="/sign-in">
-          Sign in or create an account
-        </Link>
+        <Button asChild variant="outline" className="min-h-11 rounded-xl">
+          <Link href="/sign-in">Sign in or create an account</Link>
+        </Button>
       )}
       {errorMessage && (
         <div

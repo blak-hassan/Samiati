@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Music2, Pause } from 'lucide-react';
+import { Play, Music2 } from 'lucide-react';
 
 export const SongCard = ({
   title,

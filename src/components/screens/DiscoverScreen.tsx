@@ -10,14 +10,14 @@ import { DiscoverCard } from '@/components/discover/DiscoverCard';
 import { ServiceUnavailable } from '@/components/shared/ServiceUnavailable';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import {
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   Compass,
   Languages,
   Loader2,
-  Search,
+  RefreshCw,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Id } from '../../../convex/_generated/dataModel';
@@ -33,6 +33,22 @@ import { browserSessionStorage, createChatHandoff } from '@/lib/chatHandoff';
 
 interface DiscoverScreenProps {
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
+  goBack: () => void;
+}
+
+function DiscoverLoading({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      role="status"
+      className="mt-6 flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-5 text-sm text-muted-foreground"
+    >
+      <Loader2
+        className="size-4 shrink-0 text-primary-ink motion-safe:animate-spin"
+        aria-hidden="true"
+      />
+      {children}
+    </p>
+  );
 }
 
 export function DiscoverScreen(props: DiscoverScreenProps) {
@@ -48,12 +64,9 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
   return (
     <Suspense
       fallback={
-        <div className="discover-page min-h-dvh bg-background">
-          <div className="flex items-center justify-center py-24 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin" />
-            <span className="ml-2">Loading Rada...</span>
-          </div>
-        </div>
+        <main id="main-content" tabIndex={-1} className="discover-main min-h-dvh bg-background">
+          <DiscoverLoading>Loading Rada...</DiscoverLoading>
+        </main>
       }
     >
       <LiveDiscoverScreen {...props} />
@@ -61,13 +74,12 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
   );
 }
 
-function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
+function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
   const searchParams = useSearchParams();
   const [chosenCategory, setActiveCategory] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [searchMode, setSearchMode] = useState<'stories' | 'ask'>('stories');
+  const [publisher, setPublisher] = useState('');
   const [handoffError, setHandoffError] = useState('');
-  const [sort, setSort] = useState<'recommended' | 'newest'>('recommended');
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const activeCategory =
     chosenCategory ?? (searchParams.get('view') === 'saved' ? 'saved' : 'for_you');
   const { isGuest } = useCurrentUser();
@@ -91,19 +103,11 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
       : feed;
   const stories: DiscoverStory[] | undefined =
     activeCategory === 'saved' ? savedTopics : feedWithShared;
-  const filteredStories = useMemo(() => {
-    const result = stories?.filter((story) =>
-      storyMatches(story, searchMode === 'ask' ? '' : query)
-    );
-    return sort === 'newest'
-      ? result?.sort((a, b) => b.newestPublishedAt - a.newestPublishedAt)
-      : result;
-  }, [stories, query, searchMode, sort]);
-  const isHome =
-    activeCategory === 'for_you' &&
-    (!query.trim() || searchMode === 'ask') &&
-    sort === 'recommended' &&
-    !sharedId;
+  const filteredStories = useMemo(
+    () => (publisher ? stories?.filter((story) => storyMatches(story, publisher)) : stories),
+    [stories, publisher]
+  );
+  const isHome = activeCategory === 'for_you' && !publisher && !sharedId;
 
   const openQuestion = (question: string) => {
     const storage = browserSessionStorage();
@@ -131,173 +135,128 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
     if (isGuest) throw new Error('Sign in to save stories to your account.');
     await saveTopic({ clusterId: clusterId as Id<'discoverClusters'> });
   };
-  const submitSearch = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (searchMode === 'ask' && query.trim()) {
-      try {
-        openQuestion(query.trim());
-      } catch {
-        /* The inline message explains recovery. */
-      }
-    }
-  };
   const cardProps = { savedIds, onExplore: handleExplore, onSave: handleSave };
 
   return (
     <div className="discover-page min-h-dvh bg-background">
       <header className="discover-header">
         <div className="discover-header__inner">
-          <button
+          <Button
             type="button"
-            className="discover-brand"
-            aria-label="Rada... home"
-            onClick={() => {
-              setActiveCategory('for_you');
-              setQuery('');
-              setSort('recommended');
-            }}
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 rounded-full"
+            onClick={goBack}
+            aria-label="Go back"
+            title="Go back"
           >
-            <span className="discover-brand__mark">
-              <Compass />
-            </span>
-            <span>
-              Rada<span className="discover-brand__dot">!</span>
-            </span>
-          </button>
-          <p className="discover-header__tagline">A wider world. A deeper understanding.</p>
-          <button
-            type="button"
-            className={cn('discover-saved', activeCategory === 'saved' && 'is-active')}
-            onClick={() => {
-              setActiveCategory('saved');
-              setQuery('');
-            }}
-          >
-            <Bookmark />
-            <span>Reading list</span>
-            {savedTopics?.length ? (
-              <span className="discover-saved__count">{savedTopics.length}</span>
-            ) : null}
-          </button>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} className="discover-main">
-        <section className="discover-intro" aria-labelledby="discover-title">
-          <p className="discover-kicker">
-            <span /> Your window into Africa
-          </p>
-          <h1 id="discover-title">
-            What&apos;s on your radar?
-            <br />
-            <em>Go a little deeper.</em>
-          </h1>
-          <p className="discover-intro__description">
-            Stories, ideas, and perspectives from African publishers.{' '}
-            <br className="hidden sm:block" />
-            Find something new. Understand it in your own language.
-          </p>
-          <form className="discover-search" onSubmit={submitSearch} role="search">
-            <div className="discover-search__modes" aria-label="Search mode">
-              <button
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </Button>
+          <div className="discover-masthead">
+            <h1>
+              <Button
                 type="button"
-                className={cn(searchMode === 'stories' && 'is-active')}
-                aria-pressed={searchMode === 'stories'}
-                onClick={() => setSearchMode('stories')}
+                variant="ghost"
+                className="discover-brand"
+                aria-label="Rada... home"
+                onClick={() => {
+                  setActiveCategory('for_you');
+                  setPublisher('');
+                }}
               >
-                <Search />
-                Explore stories
-              </button>
-              <button
-                type="button"
-                className={cn(searchMode === 'ask' && 'is-active')}
-                aria-pressed={searchMode === 'ask'}
-                onClick={() => setSearchMode('ask')}
-              >
-                <Sparkles />
-                Ask Samiati
-              </button>
-            </div>
-            <div className="discover-search__field">
-              <Search aria-hidden="true" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={
-                  searchMode === 'ask'
-                    ? 'What would you like to understand?'
-                    : 'Search a topic, place, or publication...'
-                }
-                aria-label={searchMode === 'ask' ? 'Ask Samiati a question' : 'Search stories'}
-              />
-              {query && (
-                <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>
-                  <X />
-                </button>
-              )}
-              {searchMode === 'ask' && (
-                <Button type="submit" size="icon" aria-label="Ask Samiati" disabled={!query.trim()}>
-                  <ArrowRight />
-                </Button>
-              )}
-            </div>
-          </form>
-          {handoffError && (
-            <p role="alert" className="discover-feedback discover-feedback--error">
-              {handoffError}
+                <Compass className="discover-brand__mark" aria-hidden="true" />
+                <span>
+                  Rada<span className="discover-brand__dot">...</span>
+                </span>
+              </Button>
+            </h1>
+            <p className="discover-masthead__description">
+              Stories, ideas, and perspectives from African publishers.
             </p>
-          )}
-          {sharedId && sharedStory === null && (
-            <p role="status" className="discover-feedback">
-              This shared story is no longer available. Explore the latest reporting below.
-            </p>
-          )}
-          <div className="discover-feed-tools">
-            <span>Read the original. Ask a question. Keep what matters.</span>
-            <label>
-              Sort by{' '}
-              <select
-                value={sort}
-                onChange={(event) => setSort(event.target.value as 'recommended' | 'newest')}
-              >
-                <option value="recommended">Top stories</option>
-                <option value="newest">Newest first</option>
-              </select>
-            </label>
           </div>
-          <nav className="discover-topics" aria-label="Explore topics">
-            {DISCOVER_TOPICS.map(({ id, label }) => (
+          <div className="discover-header__actions">
+            <Button
+              type="button"
+              variant="ghost"
+              className="discover-refresh"
+              disabled={isRefreshing}
+              aria-label="Refresh Rada page"
+              aria-busy={isRefreshing}
+              title="Refresh"
+              onClick={() => {
+                setIsRefreshing(true);
+                window.location.reload();
+              }}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={cn(isRefreshing && 'animate-spin motion-reduce:animate-none')}
+              />
+              <span className="discover-refresh__label">Refresh</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={cn('discover-saved', activeCategory === 'saved' && 'is-active')}
+              aria-label={
+                savedTopics?.length ? `Reading list, ${savedTopics.length} stories` : 'Reading list'
+              }
+              aria-pressed={activeCategory === 'saved'}
+              onClick={() => {
+                setActiveCategory('saved');
+                setPublisher('');
+              }}
+            >
+              <Bookmark aria-hidden="true" />
+              <span className="discover-saved__label">Reading list</span>
+              {savedTopics?.length ? (
+                <span className="discover-saved__count">{savedTopics.length}</span>
+              ) : null}
+            </Button>
+          </div>
+        </div>
+        <nav className="discover-topics" aria-label="Explore topics">
+          {DISCOVER_TOPICS.map(({ id, label }) => {
+            const isActive = activeCategory === id && !publisher;
+            return (
               <button
                 key={id}
                 type="button"
-                aria-pressed={activeCategory === id}
-                className={cn(activeCategory === id && 'is-active')}
+                aria-pressed={isActive}
+                className={cn(isActive && 'is-active')}
                 onClick={() => {
                   setActiveCategory(id);
-                  setQuery('');
+                  setPublisher('');
                 }}
               >
                 {label}
               </button>
-            ))}
-          </nav>
-        </section>
+            );
+          })}
+        </nav>
+      </header>
+      <main id="main-content" tabIndex={-1} className="discover-main">
+        {handoffError && (
+          <p role="alert" className="discover-feedback discover-feedback--error">
+            {handoffError}
+          </p>
+        )}
+        {sharedId && sharedStory === null && (
+          <p role="status" className="discover-feedback">
+            This shared story is no longer available. Explore the latest reporting below.
+          </p>
+        )}
         {activeCategory === 'saved' && isGuest ? (
           <ReadingListSignIn navigate={navigate} />
         ) : stories === undefined ? (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-3 py-24 text-muted-foreground"
-          >
-            <Loader2 className="size-5 animate-spin" />
-            Finding stories worth your time...
-          </div>
+          <DiscoverLoading>Finding stories worth your time...</DiscoverLoading>
         ) : !filteredStories?.length ? (
           <EmptyDiscover
             saved={activeCategory === 'saved'}
-            searching={Boolean(query)}
+            hasPublisher={Boolean(publisher)}
             onReset={() => {
               setActiveCategory('for_you');
-              setQuery('');
+              setPublisher('');
             }}
           />
         ) : isHome ? (
@@ -308,7 +267,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
               onExplore={handleExplore}
               onPublisherClick={(publisher) => {
                 setActiveCategory('for_you');
-                setQuery(publisher);
+                setPublisher(publisher);
               }}
             />
             {writers && writers.length > 0 && (
@@ -349,14 +308,14 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
         ) : (
           <section
             className="discover-results"
-            aria-label={query ? 'Search results' : 'Topic stories'}
+            aria-label={publisher ? 'Publisher stories' : 'Topic stories'}
           >
             <div className="discover-section-heading">
               <div>
                 <p className="discover-kicker">Follow your curiosity</p>
                 <h2>
-                  {query
-                    ? `Results for "${query}"`
+                  {publisher
+                    ? `Stories from ${publisher}`
                     : activeCategory === 'saved'
                       ? 'Your reading list'
                       : DISCOVER_TOPICS.find((topic) => topic.id === activeCategory)?.label}
@@ -405,7 +364,7 @@ function LiveDiscoverScreen({ navigate }: DiscoverScreenProps) {
   );
 }
 
-function ReadingListSignIn({ navigate }: DiscoverScreenProps) {
+function ReadingListSignIn({ navigate }: Pick<DiscoverScreenProps, 'navigate'>) {
   return (
     <div className="discover-empty">
       <Bookmark />
@@ -421,26 +380,26 @@ function ReadingListSignIn({ navigate }: DiscoverScreenProps) {
 
 function EmptyDiscover({
   saved,
-  searching,
+  hasPublisher,
   onReset,
 }: {
   saved: boolean;
-  searching: boolean;
+  hasPublisher: boolean;
   onReset: () => void;
 }) {
   return (
     <div className="discover-empty">
       <Compass />
       <h2>
-        {searching
-          ? 'No stories found. Keep exploring.'
+        {hasPublisher
+          ? 'No stories from this publisher.'
           : saved
             ? 'Your reading list starts here.'
             : 'Something worth exploring is on its way.'}
       </h2>
       <p>
-        {searching
-          ? 'Try a broader topic, a different spelling, or ask Samiati to help you understand the subject.'
+        {hasPublisher
+          ? 'Browse all stories to find another publisher.'
           : saved
             ? 'Save a story and it will be waiting for you here.'
             : 'There are no published stories in this topic yet. Explore another perspective.'}
@@ -492,7 +451,6 @@ function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: Edit
         <section aria-labelledby="lead-story">
           <div className="discover-section-heading">
             <h2 id="lead-story">Today&apos;s perspective</h2>
-            <span>From the latest reporting</span>
           </div>
           <DiscoverCard
             cluster={lead}
@@ -511,7 +469,6 @@ function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: Edit
               </h2>
               <span>{brief.length} stories</span>
             </div>
-            <p className="discover-brief__intro">A little context for a rapidly changing world.</p>
             {brief.map((story) => (
               <DiscoverCard
                 key={story._id}

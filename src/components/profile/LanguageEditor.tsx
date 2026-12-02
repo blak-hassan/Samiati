@@ -75,7 +75,7 @@ const LanguageEditor: React.FC<LanguageEditorProps> = ({
         languages.map((language) => (
           <div
             key={language.id}
-            className="rounded-2xl border border-border/50 bg-muted/10 p-4 space-y-3"
+            className="rounded-2xl border border-border/70 bg-background/60 p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -90,14 +90,14 @@ const LanguageEditor: React.FC<LanguageEditorProps> = ({
                 type="button"
                 onClick={() => handleRemove(language.id)}
                 aria-label={`Remove ${language.name}`}
-                className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
 
             <div
-              className="flex gap-1 rounded-xl bg-muted/60 p-1"
+              className="flex flex-wrap gap-1 rounded-xl bg-muted/40 p-1"
               role="group"
               aria-label={`Proficiency for ${language.name}`}
             >
@@ -108,9 +108,9 @@ const LanguageEditor: React.FC<LanguageEditorProps> = ({
                   onClick={() => handleLevelChange(language.id, level)}
                   aria-pressed={language.level === level}
                   className={cn(
-                    'flex-1 h-8 rounded-lg text-[11px] font-bold transition-all',
+                    'min-h-11 flex-1 rounded-lg border border-transparent px-2 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                     language.level === level
-                      ? 'bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10'
+                      ? 'border-border/70 bg-background text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
@@ -128,7 +128,7 @@ const LanguageEditor: React.FC<LanguageEditorProps> = ({
             value={newLanguage}
             onChange={(event) => setNewLanguage(event.target.value)}
             aria-label="Add a language"
-            className="flex-1 h-11 px-4 rounded-xl bg-muted/40 border border-border/60 text-sm font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 transition-colors"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-4 text-sm font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 transition-colors"
           >
             <option value="">Add a language…</option>
             {options.map((name) => (

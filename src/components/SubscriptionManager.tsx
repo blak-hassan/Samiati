@@ -5,6 +5,7 @@ import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { UsageBar } from './UsageBar';
+import { Button } from '@/components/ui/button';
 
 interface SubscriptionManagerProps {
   userId: Id<'users'>;
@@ -46,15 +47,15 @@ export function SubscriptionManager({ userId }: SubscriptionManagerProps) {
   if (subscription === undefined || usage === undefined) {
     return (
       <div className="space-y-4">
-        <div className="h-8 w-48 animate-pulse rounded bg-muted" />
-        <div className="h-32 animate-pulse rounded-xl bg-muted" />
+        <div className="h-8 w-48 rounded-lg bg-muted motion-safe:animate-pulse" />
+        <div className="h-32 rounded-2xl bg-muted motion-safe:animate-pulse" />
       </div>
     );
   }
 
   if (subscription === null) {
     return (
-      <div className="rounded-xl border border-border p-6">
+      <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
         <p className="text-muted-foreground">
           No active subscription. Choose a plan to get started.
         </p>
@@ -66,27 +67,29 @@ export function SubscriptionManager({ userId }: SubscriptionManagerProps) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-border p-6">
-        <div className="flex items-start justify-between">
+      <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold">{plan.name}</h3>
+            <h3 className="font-display text-lg font-semibold">{plan.name}</h3>
             <p className="text-sm text-muted-foreground">
               {plan.price}
               {plan.period}
               {subscription.status === 'active' && (
-                <span className="ml-2 inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+                <span className="ml-2 inline-flex items-center rounded-full border border-success/60 bg-success/10 px-2 py-0.5 text-xs font-medium text-foreground">
                   Active
                 </span>
               )}
             </p>
           </div>
           {subscription.plan !== 'free' && (
-            <button
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => cancelSubscription({ subscriptionId: subscription._id })}
-              className="text-sm text-red-500 hover:text-red-700"
+              className="min-h-11 rounded-xl border-destructive/50"
             >
               Cancel
-            </button>
+            </Button>
           )}
         </div>
 
@@ -96,8 +99,8 @@ export function SubscriptionManager({ userId }: SubscriptionManagerProps) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-border p-6 space-y-4">
-        <h4 className="font-medium">Current Period Usage</h4>
+      <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
+        <h4 className="font-display font-semibold">Current Period Usage</h4>
         <UsageBar label="AI Messages" current={usage.chat.current} limit={usage.chat.limit} />
         <UsageBar
           label="Translations"

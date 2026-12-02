@@ -1,6 +1,6 @@
 ﻿'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { Community, ContributionItem, NavigateFn, Screen, User } from '@/types';
+import { Community, NavigateFn, Screen, User } from '@/types';
 import { Person, useWatuFilters } from '@/hooks/useWatuFilters';
 import { WatuHeader } from '@/components/watu/WatuHeader';
 import { WatuFilters } from '@/components/watu/WatuFilters';
@@ -15,9 +15,6 @@ interface Props {
   initialFilter?: string;
 }
 
-const CURRENT_USER_AVATAR =
-  'https://lh3.googleusercontent.com/aida-public/AB6AXuBeLXbWz4AzkUBDUb3vYkhuHrvvC9EFxb7YuDTFXSRV6e6T547HBjftD2_M3MWQ23u8DdygDU3-kcrmReHHcg1xuI2vz_fBK_UAfIaTV6tCpEh1xW7vkPs6qjbSwVjkqUkPXcPuBDRL_I0E_dA3ckyiMN2POsZ3M2E57RwaQqNiSED1NzWUTMmbbesb_Ko-z2BYoXtkkWP0lVOyL0aKlkzlpsNevnW1dPGKRZ5SxqpNtu6pvvjeFLtIUcElhd54x2R98mDwi_k8K4w';
-
 const PeopleToFollowScreen: React.FC<Props> = ({
   navigate,
   goBack,
@@ -31,7 +28,7 @@ const PeopleToFollowScreen: React.FC<Props> = ({
     'All'
   );
   const communityTabs: Array<'All' | 'People' | 'Communities'> = ['All', 'People', 'Communities'];
-  const [communities, setCommunities] = useState<Community[]>([]);
+  const [communities] = useState<Community[]>([]);
 
   // Scroll Header Logic
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
@@ -93,12 +90,6 @@ const PeopleToFollowScreen: React.FC<Props> = ({
         isGuest: false,
       });
     }
-  };
-
-  const handleNavigate = (item: ContributionItem) => {
-    if (item.type === 'Story') navigate(Screen.STORY_DETAIL);
-    if (item.type === 'Word') navigate(Screen.WORD_DETAIL);
-    if (item.type === 'Proverb') navigate(Screen.PROVERB_DETAIL);
   };
 
   return (

@@ -5,35 +5,22 @@ import { PollComponent } from '@/components/social/PollComponent';
 import {
   ArrowLeft,
   MoreVertical,
-  Heart,
-  MessageCircle,
-  HandMetal,
-  Share2,
   Send,
   Image as ImageIcon,
   MapPin,
-  Sparkles,
-  Bookmark,
-  MoreHorizontal,
-  VolumeX,
-  Ban,
-  Flag,
   Globe,
   CheckCircle2,
   Star,
   MessageSquare,
   Reply,
   Smile,
-  Users,
-  ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
-import { cn, copyToClipboard } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 
 interface Props {
   navigate: (screen: Screen) => void;
@@ -44,25 +31,15 @@ interface Props {
   autoFocusReply?: boolean;
 }
 
-const PostThreadScreen: React.FC<Props> = ({ goBack, post, onLike, onRepost, autoFocusReply }) => {
+const PostThreadScreen: React.FC<Props> = ({ goBack, post, autoFocusReply }) => {
   const [replyText, setReplyText] = useState('');
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   // Local state for UI interactions
   const [isContentExpanded, setIsContentExpanded] = useState(!post?.cw);
   const [showAltText, setShowAltText] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = () => setActiveMenuId(null);
-    if (activeMenuId) {
-      document.addEventListener('click', handleClickOutside);
-    }
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [activeMenuId]);
 
   useEffect(() => {
     if (autoFocusReply && replyInputRef.current) {
@@ -72,38 +49,9 @@ const PostThreadScreen: React.FC<Props> = ({ goBack, post, onLike, onRepost, aut
     }
   }, [autoFocusReply]);
 
-  const toggleMenu = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setActiveMenuId((prev) => (prev === id ? null : id));
-  };
-
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 2000);
-  };
-
-  const handleMenuAction = (e: React.MouseEvent, action: string) => {
-    e.stopPropagation();
-    setActiveMenuId(null);
-    if (action === 'share') {
-      copyToClipboard(`https://samiati.app/post/${post.id}`);
-      showToast('Link copied to clipboard');
-    } else if (action === 'mute') {
-      showToast(`Muted @${post.author.handle}`);
-    } else if (action === 'block') {
-      showToast(`Blocked @${post.author.handle}`);
-    } else if (action === 'report') {
-      showToast('Report submitted');
-    }
-  };
-
-  const handleBookmark = () => {
-    setIsBookmarked(!isBookmarked);
-    showToast(isBookmarked ? 'Removed from Bookmarks' : 'Post Bookmarked');
-  };
-
-  const handleCommentClick = () => {
-    replyInputRef.current?.focus();
   };
 
   const handlePublishReply = () => {
@@ -132,44 +80,6 @@ const PostThreadScreen: React.FC<Props> = ({ goBack, post, onLike, onRepost, aut
       return part;
     });
   };
-
-  const MenuDropdownContent = () => (
-    <div className="flex flex-col p-1.5">
-      <Button
-        variant="ghost"
-        onClick={(e) => handleMenuAction(e, 'share')}
-        className="w-full justify-start gap-4 h-11 px-4 text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-muted"
-      >
-        <Share2 className="w-4 h-4 text-muted-foreground" />
-        Share Post
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={(e) => handleMenuAction(e, 'mute')}
-        className="w-full justify-start gap-4 h-11 px-4 text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-muted"
-      >
-        <VolumeX className="w-4 h-4 text-muted-foreground" />
-        Mute user
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={(e) => handleMenuAction(e, 'block')}
-        className="w-full justify-start gap-4 h-11 px-4 text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-muted"
-      >
-        <Ban className="w-4 h-4 text-muted-foreground" />
-        Block user
-      </Button>
-      <Separator className="my-1.5 opacity-50" />
-      <Button
-        variant="ghost"
-        onClick={(e) => handleMenuAction(e, 'report')}
-        className="w-full justify-start gap-4 h-11 px-4 text-xs font-bold uppercase tracking-widest rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
-      >
-        <Flag className="w-4 h-4" />
-        Report Post
-      </Button>
-    </div>
-  );
 
   if (!post) return null;
 

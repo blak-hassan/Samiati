@@ -24,6 +24,7 @@ function sanitizeInput(input: string, maxLength: number): string {
 // Update profile
 export const updateProfile = mutation({
     args: {
+        expectedClerkId: v.optional(v.string()),
         name: v.optional(v.string()),
         bio: v.optional(v.string()),
         avatar: v.optional(v.string()),
@@ -40,7 +41,7 @@ export const updateProfile = mutation({
     },
     handler: async (ctx, args) => {
         const user = await getCurrentUser(ctx);
-        if (!user) throw new Error("Unauthorized");
+        if (!user || (args.expectedClerkId !== undefined && user.clerkId !== args.expectedClerkId)) throw new Error("Unauthorized");
         
         // Guests cannot update their profile
         if (isGuestUser(user)) {
@@ -65,7 +66,7 @@ export const updateProfile = mutation({
         }
         
         if (args.avatar !== undefined) {
-            if (!isValidAvatarUrl(args.avatar)) {
+            if (args.avatar !== "" && !isValidAvatarUrl(args.avatar)) {
                 throw new Error("Avatar must be a valid http(s) image URL");
             }
             updates.avatar = args.avatar;

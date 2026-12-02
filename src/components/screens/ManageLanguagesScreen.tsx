@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Save, Undo2 } from 'lucide-react';
+import { Check, Save, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NotificationBell } from '@/components/shared/NotificationBell';
 import SettingsSection from '@/components/settings/SettingsSection';
+import AccountPageHeader from '@/components/settings/AccountPageHeader';
 import LanguageEditor from '@/components/profile/LanguageEditor';
 import { NavigateFn, LanguageSkill } from '@/types';
 
@@ -13,6 +14,7 @@ interface Props {
   goBack: () => void;
   unreadCount?: number;
   languages: LanguageSkill[];
+  deviceOnly?: boolean;
   /** Persists the language list. Rejects with a message when the save fails. */
   onSave: (languages: LanguageSkill[]) => Promise<void>;
 }
@@ -30,6 +32,7 @@ const ManageLanguagesScreen: React.FC<Props> = ({
   goBack,
   unreadCount = 0,
   languages,
+  deviceOnly = false,
   onSave,
 }) => {
   const [saved, setSaved] = useState<LanguageSkill[]>(languages);
@@ -56,29 +59,27 @@ const ManageLanguagesScreen: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-background transition-colors duration-300">
-      <header className="flex items-center px-4 h-14 sticky top-0 bg-background/95 backdrop-blur-md z-30 border-b border-border/50">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goBack}
-          className="rounded-full"
-          aria-label="Go back"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </Button>
-        <h1 className="text-lg font-bold text-foreground ml-2 tracking-tight">Languages</h1>
-        <div className="ml-auto flex items-center gap-2">
-          {isDirty ? (
-            <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-1 rounded-full">
-              Unsaved
-            </span>
-          ) : null}
-          <NotificationBell unreadCount={unreadCount} onNavigate={navigate} />
-        </div>
-      </header>
+    <div className="min-h-dvh bg-background text-foreground">
+      <AccountPageHeader
+        title="Languages"
+        onBack={goBack}
+        actions={
+          <>
+            {isDirty && (
+              <span className="rounded-full border border-primary/25 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                Unsaved
+              </span>
+            )}
+            <NotificationBell unreadCount={unreadCount} onNavigate={navigate} />
+          </>
+        }
+      />
 
-      <main className="flex-1 overflow-y-auto pb-32 px-4 sm:px-6 py-6 max-w-3xl w-full mx-auto space-y-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-4xl space-y-5 px-4 pt-6 pb-32 sm:px-8"
+      >
         {error ? (
           <div
             role="alert"
@@ -94,13 +95,21 @@ const ManageLanguagesScreen: React.FC<Props> = ({
             className="flex items-center gap-3 rounded-2xl border border-rasta-green/30 bg-rasta-green/5 p-4"
           >
             <Check className="w-5 h-5 text-rasta-green shrink-0" />
-            <p className="text-sm font-bold text-foreground">Your languages have been updated.</p>
+            <p className="text-sm font-bold text-foreground">
+              {deviceOnly
+                ? 'Your demo languages have been updated.'
+                : 'Your languages have been updated.'}
+            </p>
           </div>
         ) : null}
 
         <SettingsSection
           title="Your languages"
-          description="Add the languages you speak and set your level in each. These appear on your profile and drive the translation suggestions you get."
+          description={
+            deviceOnly
+              ? 'Add your languages and proficiency. Changes apply to this demo profile in this browser.'
+              : 'Add the languages you speak and set your level in each. These appear on your profile.'
+          }
         >
           <div className="p-4">
             <LanguageEditor languages={draft} onChange={setDraft} />
@@ -109,11 +118,11 @@ const ManageLanguagesScreen: React.FC<Props> = ({
       </main>
 
       <div className="fixed bottom-0 inset-x-0 bg-background/95 backdrop-blur-md border-t border-border z-40 px-4 sm:px-6 py-4">
-        <div className="max-w-3xl mx-auto flex gap-3">
+        <div className="mx-auto flex max-w-4xl gap-3 sm:px-4">
           <Button
             onClick={handleSave}
             disabled={!isDirty || isSaving}
-            className="flex-1 h-12 rounded-2xl font-bold gap-2 disabled:opacity-50"
+            className="min-h-11 flex-1 rounded-xl"
           >
             <Save className="w-4 h-4" />
             {isSaving ? 'Saving…' : 'Save Languages'}
@@ -122,7 +131,7 @@ const ManageLanguagesScreen: React.FC<Props> = ({
             variant="ghost"
             onClick={() => setDraft(saved)}
             disabled={!isDirty || isSaving}
-            className="h-12 rounded-2xl px-5 font-bold gap-2 text-muted-foreground disabled:opacity-50"
+            className="min-h-11 rounded-xl px-5 text-muted-foreground"
           >
             <Undo2 className="w-4 h-4" />
             Discard

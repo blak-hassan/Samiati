@@ -56,6 +56,30 @@ describe('profile account-history integration review', () => {
     expect(state.convexAuth).not.toHaveBeenCalled();
   });
 
+  it.each(['https://example.convex.cloud', ''])(
+    'lets the demo profile manage local languages with Convex URL %s',
+    (convexUrl) => {
+      state.demo = true;
+      vi.stubEnv('NEXT_PUBLIC_CONVEX_URL', convexUrl);
+
+      render();
+
+      expect(props()).toMatchObject({ canManageLanguages: true, isOwnProfile: false });
+      expect(state.query).not.toHaveBeenCalled();
+      expect(state.stats).not.toHaveBeenCalled();
+      expect(state.convexAuth).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps the language management action off the guest profile', () => {
+    state.user = null;
+
+    render();
+
+    expect(props().canManageLanguages).not.toBe(true);
+    expect(props().isOwnProfile).toBe(false);
+  });
+
   it('keeps unknown counts unknown and binds both query families to the current account', () => {
     render();
     expect(state.query.mock.calls[0][1]).toEqual({ expectedClerkId: 'clerk_a' });

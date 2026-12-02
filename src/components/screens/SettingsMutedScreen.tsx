@@ -45,7 +45,7 @@ const SettingsMutedScreen: React.FC = () => {
             }}
             placeholder="Add word or phrase…"
             aria-label="Word or phrase to mute"
-            className="flex-1 h-11 px-4 rounded-xl bg-muted/40 border border-border/60 text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 transition-colors"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-4 text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 transition-colors"
           />
           <Button
             onClick={handleAddWord}
@@ -66,7 +66,7 @@ const SettingsMutedScreen: React.FC = () => {
                   type="button"
                   onClick={() => handleDelete(word)}
                   aria-label={`Unmute ${word}`}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                  className="flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                 >
                   <VolumeX className="w-4 h-4" />
                 </button>

@@ -30,33 +30,61 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: 'linear-gradient(135deg, #1c1917, #292524)',
-          color: '#fafaf9',
+          background: 'var(--background, #2b1e19)',
+          color: 'var(--foreground, #faf9f6)',
           fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
         }}
       >
-        <div style={{ width: '100%', maxWidth: 480, padding: '0 24px', textAlign: 'center' }}>
-          <h1 style={{ fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Something went wrong</h1>
-          <p style={{ color: '#a8a29e', margin: 0, lineHeight: 1.6, fontSize: 14 }}>
+        <main
+          id="main-content"
+          style={{
+            width: 'min(100% - 32px, 32rem)',
+            boxSizing: 'border-box',
+            padding: 24,
+            border: '1px solid var(--border, #654f42)',
+            borderRadius: 18,
+            background: 'var(--card, #42342b)',
+          }}
+        >
+          <h1
+            style={{
+              fontFamily: 'Georgia, serif',
+              fontSize: 36,
+              fontWeight: 400,
+              margin: '0 0 12px',
+            }}
+          >
+            Something went wrong
+          </h1>
+          <p
+            style={{
+              color: 'var(--muted-foreground, #d6c4b6)',
+              margin: 0,
+              lineHeight: 1.6,
+              fontSize: 14,
+            }}
+          >
             The app hit an unexpected error while loading. Reload the page or try again.
           </p>
           <button
+            type="button"
             onClick={retry}
             style={{
               marginTop: 24,
-              background: '#ea580c',
-              color: '#ffffff',
-              fontWeight: 700,
+              background: 'var(--primary, #a94f1d)',
+              color: 'var(--primary-foreground, #ffffff)',
+              fontWeight: 600,
               fontSize: 14,
               border: 'none',
               borderRadius: 12,
-              padding: '12px 28px',
+              minHeight: 44,
+              padding: '8px 16px',
               cursor: 'pointer',
             }}
           >
             Try again
           </button>
-        </div>
+        </main>
       </body>
     </html>
   );

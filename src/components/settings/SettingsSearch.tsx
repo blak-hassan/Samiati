@@ -8,14 +8,14 @@ import {
   VISIBLE_SETTINGS_CATALOG,
   SETTINGS_SECTIONS,
   VISIBLE_SETTINGS_SECTIONS,
-  SettingsCatalogEntry,
+  SettingsSearchEntry,
 } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 export interface SettingsSearchProps {
   className?: string;
   /** Called after a result is chosen — defaults to client-side navigation. */
-  onNavigate?: (entry: SettingsCatalogEntry) => void;
+  onNavigate?: (entry: SettingsSearchEntry) => void;
 }
 
 /**
@@ -41,14 +41,14 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
   const sectionTitle = (sectionId: string) =>
     SETTINGS_SECTIONS.find((section) => section.id === sectionId)?.title ?? sectionId;
 
-  const handleSelect = (entry: SettingsCatalogEntry) => {
+  const handleSelect = (entry: SettingsSearchEntry) => {
     setQuery('');
     inputRef.current?.blur();
     if (onNavigate) {
       onNavigate(entry);
       return;
     }
-    router.push(entry.path);
+    router.push(entry.section === 'general' ? `${entry.path}#${entry.id}` : entry.path);
   };
 
   const totalCount = VISIBLE_SETTINGS_CATALOG.length;
@@ -68,7 +68,7 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
           }}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="w-full h-11 pl-10 pr-10 rounded-2xl bg-muted/40 border border-border/50 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:bg-muted/60 transition-colors [&::-webkit-search-cancel-button]:hidden"
+          className="min-h-11 w-full rounded-xl border border-input bg-background px-10 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {query ? (
           <button
@@ -90,7 +90,7 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({ className, onNavigate }
       ) : null}
 
       {query ? (
-        <div className="mt-2 rounded-2xl border border-border/50 bg-card overflow-hidden shadow-lg">
+        <div className="mt-2 overflow-hidden rounded-2xl border border-border/70 bg-card">
           {results.length > 0 ? (
             <ul className="max-h-80 overflow-y-auto divide-y divide-border/30">
               {results.map((entry) => (

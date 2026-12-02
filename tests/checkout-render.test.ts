@@ -28,8 +28,8 @@ describe('checkout availability', () => {
   ])('keeps the purchase form unmounted for the URL plan %s', (requested) => {
     navigation.plan = requested;
     const markup = renderToStaticMarkup(React.createElement(CheckoutPage));
-    expect(markup).toContain('Not available in this beta yet');
-    expect(markup).toContain('Billing and checkout');
+    expect(markup).toContain('Billing and checkout are unavailable in this beta');
+    expect(markup).toContain('Email billing support');
     expect(markup).not.toContain('Complete Your Purchase');
     expect(markup).not.toContain('data-plan=');
   });

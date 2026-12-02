@@ -1,5 +1,5 @@
 import React from 'react';
-import { Hourglass, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 export const HistoryCard = ({
   year,

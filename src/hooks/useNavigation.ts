@@ -180,9 +180,6 @@ export const useNavigation = () => {
       case Screen.IDEA_SUBMITTED:
         go('/dashboard/idea-submitted' + queryString);
         break;
-      case Screen.PASSWORD_CHANGED:
-        go('/dashboard/password-changed' + queryString);
-        break;
       case Screen.CHANGE_PASSWORD:
         go('/dashboard/change-password' + queryString);
         break;

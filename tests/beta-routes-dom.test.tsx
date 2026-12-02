@@ -26,6 +26,12 @@ vi.mock('../src/lib/changaPilotUi', async (importOriginal) => ({
     return layoutMocks.changaPilot;
   },
 }));
+vi.mock('../src/lib/appMode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/appMode')>()),
+  get isDemoMode() {
+    return process.env.NEXT_PUBLIC_APP_MODE === 'demo';
+  },
+}));
 vi.mock('../config/betaScope', async (importOriginal) => {
   const scope = await importOriginal<typeof import('../config/betaScope')>();
   return {
@@ -132,6 +138,7 @@ describe('dashboard route availability mount boundary', () => {
     '/dashboard/edit-profile/',
     '/dashboard/settings/languages/',
   ])('keeps the connected editor unmounted without a provider: %s', (path) => {
+    process.env.NEXT_PUBLIC_APP_MODE = 'live';
     delete process.env.NEXT_PUBLIC_CONVEX_URL;
     pathname.current = path;
     const childMount = vi.fn();
@@ -149,6 +156,13 @@ describe('dashboard route availability mount boundary', () => {
     );
     expect(childMount).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid="disconnected-account"]')).not.toBeNull();
+  });
+
+  it('allows the demo language editor to mount without a provider', () => {
+    process.env.NEXT_PUBLIC_APP_MODE = 'demo';
+    delete process.env.NEXT_PUBLIC_CONVEX_URL;
+    const { childMount } = mountDashboard('/dashboard/settings/languages');
+    expect(childMount).toHaveBeenCalledOnce();
   });
 
   it('has a reviewed policy entry for every current dashboard page', () => {
@@ -198,10 +212,12 @@ describe('dashboard route availability mount boundary', () => {
       '/dashboard/review-entry',
       '/dashboard/saved-conversations',
       '/dashboard/settings',
+      '/dashboard/settings/all',
       '/dashboard/settings/account',
       '/dashboard/settings/appearance',
       '/dashboard/settings/blocked',
       '/dashboard/settings/data',
+      '/dashboard/settings/feedback',
       '/dashboard/settings/help',
       '/dashboard/settings/languages',
       '/dashboard/settings/muted',
@@ -370,18 +386,21 @@ describe('billing and checkout route gates', () => {
     );
     expect(childMount).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid="billing-child"]')).toBeNull();
-    expect(container.querySelector('a[href="/waitlist"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/pricing?from=settings"]')).not.toBeNull();
+    expect(container.querySelector('a[href^="mailto:"]')?.textContent).toContain(
+      'Email billing support'
+    );
   });
 
   it('gates actual checkout and billing pages before their child hooks mount', () => {
     process.env.NEXT_PUBLIC_APP_MODE = 'live';
     process.env.NEXT_PUBLIC_CONVEX_URL = 'https://example.invalid';
     act(() => root.render(<CheckoutPage />));
-    expect(container.textContent).toContain('Not available in this beta yet');
+    expect(container.textContent).toContain('Billing and checkout are unavailable in this beta');
     expect(container.textContent).not.toContain('Complete Your Purchase');
 
     act(() => root.render(<BillingPage />));
-    expect(container.textContent).toContain('Not available in this beta yet');
+    expect(container.textContent).toContain('Billing help');
     expect(container.textContent).not.toContain('Billing & Subscription');
   });
 });

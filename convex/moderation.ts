@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getCurrentUser, isAdmin, isModerator } from "./users/utils";
+import { getCurrentUser, isAdmin } from "./users/utils";
 
 // Apply to become a moderator
 export const applyForModerator = mutation({

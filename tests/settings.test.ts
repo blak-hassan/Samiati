@@ -8,9 +8,7 @@ import {
   scoreCatalogEntry,
   searchSettingsCatalog,
 } from '../src/lib/settings';
-import {
-  ACCOUNT_SETTINGS_STORAGE_KEY,
-} from '../src/lib/accountSettings';
+import { ACCOUNT_SETTINGS_STORAGE_KEY } from '../src/lib/accountSettings';
 import { PROFILE_FIELDS } from '../src/lib/profile';
 import {
   AVAILABLE_LANGUAGES,
@@ -121,12 +119,27 @@ describe('settings search', () => {
 describe('account settings mirror', () => {
   it('starts new local preferences private without replacing explicit stored choices', async () => {
     const accountSettings = await import('../src/lib/accountSettings');
-    expect(Object.values(accountSettings.DEFAULT_PRIVACY_PREFERENCES)).toEqual([false, false, false, false]);
+    expect(Object.values(accountSettings.DEFAULT_PRIVACY_PREFERENCES)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
     accountSettings.applyServerSnapshot({
       notificationPreferences: accountSettings.DEFAULT_NOTIFICATION_PREFERENCES,
-      privacy: { profileVisible: true, showChanga: true, voiceDataAllowed: true, culturalDataAllowed: true },
+      privacy: {
+        profileVisible: true,
+        showChanga: true,
+        voiceDataAllowed: true,
+        culturalDataAllowed: true,
+      },
     });
-    expect(accountSettings.getAccountSettingsSnapshot().privacy).toEqual({ profileVisible: true, showChanga: true, voiceDataAllowed: true, culturalDataAllowed: true });
+    expect(accountSettings.getAccountSettingsSnapshot().privacy).toEqual({
+      profileVisible: true,
+      showChanga: true,
+      voiceDataAllowed: true,
+      culturalDataAllowed: true,
+    });
   });
   it('returns a stable server snapshot for React hydration', async () => {
     const accountSettings = await import('../src/lib/accountSettings');

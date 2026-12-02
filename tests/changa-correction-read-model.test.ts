@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
 import schema from '../convex/schema';
+import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import type { QueryCtx } from '../convex/_generated/server';
 import { getCorrectionWriteContext } from '../convex/changa/corrections';
@@ -178,6 +179,19 @@ afterEach(() => {
 });
 
 describe('correction read model', () => {
+  it('shows recorded training permission only for the signed-in history owner', async () => {
+    const { t, ids, owner } = await fixture();
+    await t.run((ctx) => ctx.db.patch(ids.grantId, { scopes: ['collection_storage', 'training'] }));
+    const args = { expectedClerkId: ownerSubject, paginationOpts: { numItems: 10, cursor: null } };
+    const result = await owner.query(api.changa.activity.profileHistory, args);
+    expect(result.page).toMatchObject([
+      { id: ids.submissionId, status: 'needs_fix', training: true },
+    ]);
+    await expect(
+      t.withIdentity({ subject: foreignSubject }).query(api.changa.activity.profileHistory, args)
+    ).rejects.toThrow();
+  });
+
   it.each(['changaConsentRecords', 'changaTaskClaims', 'changaConsentPolicies'] as const)(
     'propagates an unexpected read failure from %s',
     async (tableName) => {

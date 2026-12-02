@@ -3,6 +3,7 @@
 import { useAuth } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { useEffect, ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
 import { AuthProvider } from '@/hooks/useCurrentUser';
 import { isDemoMode } from '@/lib/appMode';
 
@@ -11,19 +12,25 @@ interface AuthGuardProps {
   fallback?: ReactNode;
 }
 
+function LoadingAccount() {
+  return (
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="grid min-h-dvh place-items-center bg-background px-4"
+    >
+      <p role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+        <Loader2 className="size-5 text-primary-ink motion-safe:animate-spin" aria-hidden="true" />
+        Loading…
+      </p>
+    </main>
+  );
+}
+
 function ClerkAuthGuard({ children }: AuthGuardProps) {
   const { isLoaded } = useAuth();
 
-  if (!isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background-dark">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-stone-400 text-sm">Loading...</p>
-        </div>
-      </div>
-    );
-  }
+  if (!isLoaded) return <LoadingAccount />;
 
   return <AuthProvider>{children}</AuthProvider>;
 }
@@ -49,16 +56,7 @@ function ClerkGuestGuard({ children }: GuestGuardProps) {
     }
   }, [isLoaded, userId, router]);
 
-  if (!isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background-dark">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-stone-400 text-sm">Loading...</p>
-        </div>
-      </div>
-    );
-  }
+  if (!isLoaded) return <LoadingAccount />;
 
   if (userId) {
     return null;

@@ -40,8 +40,8 @@ const SettingsAccountScreen: React.FC<Props> = ({
     <SettingsShell title="Account" activeSection="account">
       <div className="space-y-8">
         {/* Profile */}
-        <div className="bg-muted/20 rounded-2xl border border-border/50 p-4 flex flex-col items-center gap-3">
-          <Avatar className="w-20 h-20 border-4 border-background shadow-lg">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/70 bg-card p-5">
+          <Avatar className="size-20 border border-border/70">
             <AvatarImage src={user.avatar} className="object-cover" />
             <AvatarFallback>{user.name[0]}</AvatarFallback>
           </Avatar>

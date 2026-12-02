@@ -1,11 +1,37 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Mail } from 'lucide-react';
 import { isBetaSurfaceDeferred } from '../../../config/betaScope';
+import { BILLING_SUPPORT_HREF, PLANS_FROM_SETTINGS_HREF } from '@/lib/pricing';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { WorkspaceHeading, WorkspaceShell } from './WorkspaceShell';
 
 export function BillingAvailability({ children }: { children: ReactNode }) {
   if (!isBetaSurfaceDeferred('billing')) return children;
-  return <BetaFeatureUnavailable feature="Billing and checkout" />;
+  return (
+    <WorkspaceShell>
+      <Button asChild variant="ghost" className="-ml-3">
+        <Link href={PLANS_FROM_SETTINGS_HREF}>
+          <ArrowLeft aria-hidden="true" />
+          Back to plans
+        </Link>
+      </Button>
+      <WorkspaceHeading title="Billing help" />
+      <Card className="items-start gap-4 p-5 sm:p-6">
+        <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
+          Billing and checkout are unavailable in this beta. Email support for help with an existing
+          payment or subscription.
+        </p>
+        <Button asChild>
+          <a href={BILLING_SUPPORT_HREF}>
+            <Mail className="size-4" aria-hidden="true" />
+            Email billing support
+          </a>
+        </Button>
+      </Card>
+    </WorkspaceShell>
+  );
 }
 
 export function BetaFeatureUnavailable({
@@ -16,41 +42,34 @@ export function BetaFeatureUnavailable({
   unknown?: boolean;
 }) {
   return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-5 px-6 py-16 text-foreground"
-    >
-      <p className="text-sm font-semibold text-primary">Samiati beta</p>
-      <h1 className="font-display text-3xl font-bold tracking-tight">
-        {unknown ? 'This page is unavailable' : 'Not available in this beta yet'}
-      </h1>
-      <p className="max-w-2xl leading-relaxed text-muted-foreground">
-        {unknown
-          ? 'This page is not part of the current Samiati beta.'
-          : `The ${feature} feature is not part of the current Samiati beta. No live activity or successful action is shown here.`}
-      </p>
-      <nav aria-label="Available pages" className="flex flex-wrap gap-3">
-        <Link
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-primary-foreground"
-          href="/dashboard"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
+    <WorkspaceShell>
+      <Button asChild variant="ghost" className="-ml-3">
+        <Link href="/dashboard">
+          <ArrowLeft aria-hidden="true" />
           Back to chat
         </Link>
-        <Link
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4"
-          href="/languages"
-        >
-          Explore languages <ArrowUpRight className="size-4" aria-hidden="true" />
-        </Link>
-        <Link
-          className="inline-flex min-h-11 items-center rounded-xl border border-border px-4"
-          href="/waitlist"
-        >
-          Register account interest
-        </Link>
-      </nav>
-    </main>
+      </Button>
+      <p className="text-sm font-semibold text-primary-ink">Samiati beta</p>
+      <WorkspaceHeading
+        title={unknown ? 'This page is unavailable' : 'Not available in this beta yet'}
+      />
+      <Card className="gap-4 p-5 sm:p-6">
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          {unknown
+            ? 'This page is not part of the current Samiati beta.'
+            : `The ${feature} feature is not part of the current Samiati beta. No live activity or successful action is shown here.`}
+        </p>
+        <nav aria-label="Available pages" className="flex flex-wrap gap-3">
+          <Button asChild>
+            <Link href="/languages">
+              Explore languages <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/waitlist">Register account interest</Link>
+          </Button>
+        </nav>
+      </Card>
+    </WorkspaceShell>
   );
 }

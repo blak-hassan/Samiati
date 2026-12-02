@@ -13,7 +13,9 @@ import { useUser as useClerkUser } from '@clerk/nextjs';
 import { useUser as useMockUser } from '../../app/MockProviders';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Button } from '@/components/ui/button';
 import HomeSearchScreen from '../screens/HomeSearchScreen';
+import { ConversationLoading } from './ConversationLoading';
 import type { ConversationId } from '../../lib/conversationRecords';
 import type { Language } from './LanguageSelector';
 import { useNavigation } from '../../hooks/useNavigation';
@@ -68,13 +70,24 @@ class ThreadErrorBoundary extends Component<
   render() {
     if (this.state.failed) {
       return (
-        <section role="alert" className="mx-auto max-w-3xl p-6 text-sm text-destructive">
-          This conversation is unavailable. It may have been deleted, belong to another account, or
-          contain invalid history data.
-          <button className="ml-3 min-h-11 rounded-lg border px-3" onClick={this.props.onNewChat}>
-            Start a new chat
-          </button>
-        </section>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-h-dvh bg-background px-4 py-6 sm:px-8 sm:py-10"
+        >
+          <section
+            role="alert"
+            className="mx-auto max-w-4xl space-y-3 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 text-sm"
+          >
+            <p>
+              This conversation is unavailable. It may have been deleted, belong to another account,
+              or contain invalid history data.
+            </p>
+            <Button type="button" variant="outline" onClick={this.props.onNewChat}>
+              Start a new chat
+            </Button>
+          </section>
+        </main>
       );
     }
     return this.props.children;
@@ -135,17 +148,7 @@ export default function DashboardContent() {
     router.replace(cleanDashboardUrl, { scroll: false });
   }, [hasHandoffParam, isLoaded, user, handoffId, cleanDashboardUrl, router]);
 
-  if (!isLoaded) {
-    return (
-      <div
-        role="status"
-        aria-label="Loading your conversations"
-        className="min-h-screen flex items-center justify-center bg-background"
-      >
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  if (!isLoaded) return <ConversationLoading>Loading your conversations…</ConversationLoading>;
 
   if (!user) {
     return (
@@ -159,11 +162,7 @@ export default function DashboardContent() {
   }
 
   if (!hasAccountHistoryProvider && !isDemoMode && hasHandoffParam && !fallbackHandoffHandled) {
-    return (
-      <div role="status" className="min-h-screen flex items-center justify-center bg-background">
-        Restoring your draft…
-      </div>
-    );
+    return <ConversationLoading>Restoring your draft…</ConversationLoading>;
   }
 
   const appUser = {
@@ -498,7 +497,12 @@ function AccountWorkspace({
         />
       ) : null}
       {(!accountReady || (chatId && !view.ready)) && (
-        <section className="mx-auto max-w-3xl space-y-3 p-6" aria-label="Conversation recovery">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-4 my-6 max-w-4xl space-y-3 rounded-2xl border border-border/70 bg-card p-5 sm:mx-8 sm:my-10 sm:p-6 lg:mx-auto"
+          aria-label="Conversation recovery"
+        >
           <p role="status" className="text-sm text-muted-foreground">
             {!accountReady || !thread.authenticated
               ? authStalled
@@ -508,32 +512,33 @@ function AccountWorkspace({
                 ? 'Loading saved conversation…'
                 : 'This conversation is unavailable or its saved history is incomplete.'}
           </p>
-          {authStalled && !accountReady && (
-            <Link
-              href="/sign-in"
-              className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground"
-            >
-              Sign in again
-            </Link>
-          )}
-          <button className="min-h-11 rounded-lg border px-4" onClick={handleNewChat}>
-            Start a new chat
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {authStalled && !accountReady && (
+              <Button asChild>
+                <Link href="/sign-in">Sign in again</Link>
+              </Button>
+            )}
+            <Button type="button" variant="outline" onClick={handleNewChat}>
+              Start a new chat
+            </Button>
+          </div>
           {conversations.length > 0 && (
             <div className="space-y-2" aria-label="Saved sessions">
               <p className="text-sm font-medium">Open a saved session</p>
               {conversations.map((conversation) => (
-                <button
+                <Button
                   key={conversation.id}
-                  className="block min-h-11 w-full rounded-lg border px-3 text-left"
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-11 w-full justify-start text-left whitespace-normal wrap-anywhere"
                   onClick={() => handleSelectChat(Screen.HOME_CHAT, { chatId: conversation.id })}
                 >
                   {conversation.title}
-                </button>
+                </Button>
               ))}
             </div>
           )}
-        </section>
+        </main>
       )}
       {chatId &&
         view.ready &&
@@ -551,7 +556,7 @@ function AccountWorkspace({
       {chatId && threadLoading && !activeConversation && (
         <p
           role="status"
-          className="fixed bottom-4 right-4 z-40 rounded-lg border bg-background px-3 py-2 text-sm shadow"
+          className="fixed bottom-4 right-4 z-40 rounded-xl border border-border/70 bg-card px-4 py-2 text-sm shadow-sm"
         >
           Loading saved conversation…
         </p>
@@ -559,7 +564,7 @@ function AccountWorkspace({
       {(feedback.status === 'saving' || feedback.status === 'saved') && (
         <p
           role="status"
-          className="fixed bottom-4 right-4 z-40 rounded-lg border bg-background px-3 py-2 text-sm shadow"
+          className="fixed bottom-4 right-4 z-40 rounded-xl border border-border/70 bg-card px-4 py-2 text-sm shadow-sm"
         >
           {feedback.status === 'saving' ? 'Saving conversation…' : 'Conversation saved.'}
         </p>
@@ -567,16 +572,13 @@ function AccountWorkspace({
       {feedback.status === 'error' && (
         <div
           role="alert"
-          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-background p-3 shadow-lg"
+          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card p-4 shadow-sm"
         >
           <p className="text-sm">Your answer is here, but saving failed: {feedback.message}</p>
           {feedback.retryAvailable && (
-            <button
-              className="min-h-11 rounded-lg px-3 font-semibold text-primary"
-              onClick={() => coordinator.retry()}
-            >
+            <Button type="button" variant="outline" onClick={() => coordinator.retry()}>
               Retry save
-            </button>
+            </Button>
           )}
         </div>
       )}

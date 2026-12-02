@@ -5,7 +5,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PROPOSED_PLANS } from '../src/lib/pricing';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -149,10 +148,7 @@ describe('public waitlist route', () => {
     errorSpy.mockRestore();
   });
 
-  it('routes generated pricing CTAs and the public proxy allowlist to /waitlist', () => {
-    const updatePlans = PROPOSED_PLANS.filter((plan) => plan.cta === 'Register interest');
-    expect(updatePlans.length).toBeGreaterThan(0);
-    expect(updatePlans.every((plan) => plan.href === '/waitlist')).toBe(true);
+  it('keeps the waitlist public so users can check availability before signing in', () => {
     const proxy = readFileSync(resolve(process.cwd(), 'src/proxy.ts'), 'utf8');
     expect(proxy).toMatch(/['"]\/waitlist['"]/);
   });

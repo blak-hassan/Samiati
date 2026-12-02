@@ -1,6 +1,5 @@
 import { v } from 'convex/values';
 import { query, mutation, internalMutation } from '../_generated/server';
-import { internal } from '../_generated/api';
 
 export const list = query({
   args: { limit: v.optional(v.number()) },

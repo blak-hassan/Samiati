@@ -39,7 +39,7 @@ function SettingsSelect<T extends string>({
         aria-label={label}
         value={value}
         onChange={(event) => onValueChange(event.target.value as T)}
-        className="appearance-none min-h-11 w-full min-w-[9rem] pl-3 pr-8 rounded-xl bg-muted/50 border border-border text-sm font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 transition-colors cursor-pointer"
+        className="min-h-11 w-full min-w-[9rem] cursor-pointer appearance-none rounded-xl border border-input bg-background pr-8 pl-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

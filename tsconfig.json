@@ -38,6 +38,8 @@
   ],
   "exclude": [
     "node_modules",
-    "convex"
+    "convex",
+    ".97-work",
+    ".fix-work"
   ]
 }

@@ -84,6 +84,7 @@ import type * as posts_queries from "../posts/queries.js";
 import type * as presence_cron from "../presence/cron.js";
 import type * as presence_mutations from "../presence/mutations.js";
 import type * as presence_queries from "../presence/queries.js";
+import type * as productFeedback from "../productFeedback.js";
 import type * as profile_queries from "../profile/queries.js";
 import type * as reports from "../reports.js";
 import type * as reposts_mutations from "../reposts/mutations.js";
@@ -184,6 +185,7 @@ declare const fullApi: ApiFromModules<{
   "presence/cron": typeof presence_cron;
   "presence/mutations": typeof presence_mutations;
   "presence/queries": typeof presence_queries;
+  productFeedback: typeof productFeedback;
   "profile/queries": typeof profile_queries;
   reports: typeof reports;
   "reposts/mutations": typeof reposts_mutations;

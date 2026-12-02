@@ -44,7 +44,7 @@ const SettingsBlockedScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleUnblock(user.id)}
-                  className="shrink-0 px-3 py-1.5 bg-muted/60 hover:bg-muted text-foreground text-xs font-bold rounded-lg transition-colors"
+                  className="min-h-11 shrink-0 rounded-xl bg-muted/60 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                 >
                   Unblock
                 </button>

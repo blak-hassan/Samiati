@@ -1,5 +1,5 @@
 ﻿import React, { useState } from 'react';
-import { Challenge, NavigateFn, Screen, User } from '@/types';
+import { Challenge, NavigateFn, User } from '@/types';
 import { ProjectHero } from '@/components/changa/ProjectHero';
 import { SquadList } from '@/components/changa/SquadList';
 import { AccentRecorder } from '@/components/changa/inputs/AccentRecorder';
@@ -31,7 +31,7 @@ const DEFAULT_CHALLENGE: Challenge = {
   ],
 };
 
-const ChallengeDetailsScreen: React.FC<Props> = ({ navigate, goBack, challenge }) => {
+const ChallengeDetailsScreen: React.FC<Props> = ({ goBack, challenge }) => {
   const activeChallenge = challenge || DEFAULT_CHALLENGE;
   const [activeTab, setActiveTab] = useState<'board' | 'squad' | 'discussion'>('board');
   const tabs: Array<{ label: string; key: 'board' | 'squad' | 'discussion' }> = [

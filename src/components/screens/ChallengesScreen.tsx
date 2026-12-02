@@ -1,11 +1,10 @@
 'use client';
 
 import React from 'react';
-import { NavigateFn, Screen, ContributionItem } from '@/types';
+import { NavigateFn, ContributionItem } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { IconRenderer } from '@/components/shared/IconRenderer';
-import type { changaCampaignStatusValidator } from '../../../convex/changa/validators';
 
 export interface CampaignItem {
   _id: string;
@@ -29,7 +28,6 @@ interface Props {
 }
 
 const ChallengesScreen: React.FC<Props> = ({
-  navigate,
   goBack,
   tasks = [],
   campaigns = [],

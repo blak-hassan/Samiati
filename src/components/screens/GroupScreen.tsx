@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import React, { useState } from 'react';
-import { Community, NavigateFn, Post, Screen } from '@/types';
+import { Community, NavigateFn, Post } from '@/types';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, MoreHorizontal, Bell, Search, Users, Info } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -14,9 +14,9 @@ interface Props {
   community: Community;
 }
 
-const GroupScreen: React.FC<Props> = ({ navigate, goBack, community }) => {
+const GroupScreen: React.FC<Props> = ({ goBack, community }) => {
   // In a real app, fetch posts for this group
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [posts] = useState<Post[]>([]);
 
   return (
     <div className="flex flex-col min-h-screen bg-background pb-12">

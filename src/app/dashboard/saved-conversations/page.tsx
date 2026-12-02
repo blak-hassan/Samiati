@@ -4,6 +4,10 @@ import React, { Component, type ReactNode } from 'react';
 import { useUser } from '@clerk/nextjs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { WorkspaceHeading, WorkspaceShell } from '@/components/shared/WorkspaceShell';
 import SavedConversationsScreen from '../../../components/screens/SavedConversationsScreen';
 import { useConversationActions, useConversationList } from '../../../hooks/useConversationHistory';
 import type { ConversationId } from '../../../lib/conversationRecords';
@@ -27,22 +31,30 @@ class SavedHistoryErrorBoundary extends Component<
 
 function UnavailableState({ signIn = false }: { signIn?: boolean }) {
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16 text-center">
-      <h1 className="text-2xl font-bold">Saved sessions</h1>
-      <p className="mt-3 text-muted-foreground">
-        {signIn
-          ? 'Sign in to view saved sessions for your account.'
-          : 'Saved sessions are unavailable because the account history service is not connected.'}
-      </p>
-      {signIn && (
-        <Link
-          className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-primary-foreground"
-          href="/sign-in"
-        >
-          Sign in
-        </Link>
-      )}
-    </main>
+    <WorkspaceShell>
+      <WorkspaceHeading
+        title="Saved sessions"
+        back={
+          <Button asChild variant="ghost" size="icon" className="rounded-full">
+            <Link href="/dashboard" aria-label="Back to chat">
+              <ArrowLeft className="size-5" aria-hidden="true" />
+            </Link>
+          </Button>
+        }
+      />
+      <Card className="items-start gap-4 p-5 sm:p-6">
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {signIn
+            ? 'Sign in to view saved sessions for your account.'
+            : 'Saved sessions are unavailable because the account history service is not connected.'}
+        </p>
+        {signIn && (
+          <Button asChild>
+            <Link href="/sign-in">Sign in</Link>
+          </Button>
+        )}
+      </Card>
+    </WorkspaceShell>
   );
 }
 

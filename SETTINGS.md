@@ -7,36 +7,35 @@
 
 The settings area is working correctly. All screens are wired to real data sources:
 
-| Area | Persistence | Source of truth |
-|------|-------------|-----------------|
-| Device settings (theme, accent, text size, chat width, accessibility, muted, blocked, data) | `localStorage` + `useSyncExternalStore` | `src/hooks/useSettings.ts` |
-| Account settings (notifications, privacy, consent flags) | Convex `users` row, mirrored locally then pushed | `src/hooks/useAccountSettings.ts` + `AccountSettingsSync.tsx` |
-| Appearance (theme/accent/type-scale/accessibility) | Applied to `<html>` globally | `SettingsApplier.tsx` (mounted in root layout) |
-| Profile fields (name, bio, avatar, location, cultural background, languages) | Convex `updateProfile` | `EditProfileScreen.tsx` |
-| Password / 2FA / sessions / delete | Delegated to Clerk identity provider | `SettingsAccountScreen.tsx` |
+| Area                                                                                        | Persistence                                      | Source of truth                                               |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| Device settings (theme, accent, text size, chat width, accessibility, muted, blocked, data) | `localStorage` + `useSyncExternalStore`          | `src/hooks/useSettings.ts`                                    |
+| Account settings (notifications, privacy, consent flags)                                    | Convex `users` row, mirrored locally then pushed | `src/hooks/useAccountSettings.ts` + `AccountSettingsSync.tsx` |
+| Appearance (theme/accent/type-scale/accessibility)                                          | Applied to `<html>` globally                     | `SettingsApplier.tsx` (mounted in root layout)                |
+| Profile fields (name, bio, avatar, location, cultural background, languages)                | Convex `updateProfile`                           | `EditProfileScreen.tsx`                                       |
+| Password / 2FA / sessions / delete                                                          | Delegated to Clerk identity provider             | `SettingsAccountScreen.tsx`                                   |
 
 ## Two scopes
 
-| Scope | Where it lives | Which settings |
-|-------|---------------|----------------|
-| **Device** | `localStorage` key `samiati:settings:v1` | Appearance, chat behaviour, data usage, muted words, blocked accounts |
-| **Account** | Convex `users` row (`notificationPreferences`, `profileVisible`, `showChanga`, `voiceDataAllowed`, `culturalDataAllowed`) | Notification preferences, privacy and consent flags |
+| Scope       | Where it lives                                                                                                            | Which settings                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **Device**  | `localStorage` key `samiati:settings:v1`                                                                                  | Appearance, chat behaviour, data usage, muted words, blocked accounts |
+| **Account** | Convex `users` row (`notificationPreferences`, `profileVisible`, `showChanga`, `voiceDataAllowed`, `culturalDataAllowed`) | Notification preferences, privacy and consent flags                   |
 
 Device settings are read through `useSettings()` (a `useSyncExternalStore` store, so writes from other tabs and the reset button stay in sync). Account settings are mirrored locally by `AccountSettingsSync` so the UI is instant, then pushed to Convex with the existing `updateNotificationPreferences` and `updatePrivacy` mutations.
-
 
 ## Appearance settings
 
 Driven from `useApplySettings` (`src/hooks/useSettings.ts`), which writes to `<html>` so choices apply on every screen and survive navigation.
 
-| Setting | Effect |
-|---------|--------|
-| `theme` | `system` / `light` / `dark` — `system` follows `prefers-color-scheme` live |
-| `accent` | Rewrites `--active-accent` / `--active-accent-hover` |
-| `textSize` | `html[data-text-size]` → `--app-font-scale` |
-| `chatWidth` | `html[data-chat-width]` → `--app-content-width`, used by the chat column |
-| `reduceMotion` | `html.reduce-motion` |
-| `highContrast` | `html.high-contrast` |
+| Setting        | Effect                                                                     |
+| -------------- | -------------------------------------------------------------------------- |
+| `theme`        | `system` / `light` / `dark` — `system` follows `prefers-color-scheme` live |
+| `accent`       | Rewrites `--active-accent` / `--active-accent-hover`                       |
+| `textSize`     | `html[data-text-size]` → `--app-font-scale`                                |
+| `chatWidth`    | `html[data-chat-width]` → `--app-content-width`, used by the chat column   |
+| `reduceMotion` | `html.reduce-motion`                                                       |
+| `highContrast` | `html.high-contrast`                                                       |
 
 ## Account management
 
@@ -58,6 +57,19 @@ Password, two-factor authentication, active sessions and account deletion are ow
 ## Layout
 
 `SettingsShell` owns the sticky header and the section rail. On phones the rail is hidden — every settings screen shows only the back button and title, matching the legal pages. From `lg` up the rail is a sticky left column. The settings index (`hideRail`) relies on `SettingsSearch` instead.
+
+## Feedback board
+
+`/dashboard/settings/feedback` is a T3 Chat-style feedback board: Board / Roadmap / Following views, a New post composer (category, optional tag, title, details), search with category/tag/status/sort filters, votes, threaded comments, share link, and a moderation bar (status, pin, merge, hide) for staff.
+
+| Mode                               | Source of truth                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Demo (`NEXT_PUBLIC_APP_MODE=demo`) | `localStorage`, one entry per action, cross-tab events — `src/lib/demoProductFeedback.ts`        |
+| Live (Convex configured)           | Convex `productFeedback` table — `convex/productFeedback.ts` + `src/hooks/useProductFeedback.ts` |
+
+The shared vocabulary, limits and routes live in `src/lib/productFeedback.ts`. Signed-out visitors are sent to sign-in with a validated `redirect_url` that returns them to the board (`src/lib/signInReturnUrl.ts`); with no Convex URL configured the page falls back to the support email link.
+
+Tests: `tests/product-feedback-backend.test.ts` (Convex permissions and mutations) and `tests/product-feedback-demo.test.ts` (browser-storage board actions).
 
 ## Known minor items
 

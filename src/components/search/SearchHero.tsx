@@ -76,7 +76,7 @@ export default function SearchHero({
     >
       <div
         className={cn(
-          'rounded-[24px] border border-border/40 bg-background px-3 py-2 transition-shadow duration-200 focus-within:ring-1 focus-within:ring-primary/30',
+          'rounded-2xl border border-border/70 bg-card px-3 py-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/40',
           !compact && 'sm:px-3.5 sm:py-3'
         )}
       >
@@ -110,7 +110,7 @@ export default function SearchHero({
             {attachments.map((attachment) => (
               <li
                 key={attachment.id}
-                className="flex max-w-full items-center rounded-lg border border-border bg-secondary pl-3 text-xs"
+                className="flex max-w-full items-center rounded-xl border border-border/70 bg-secondary pl-3 text-xs"
               >
                 <FileText className="mr-2 size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="max-w-40 truncate">{attachment.name}</span>
@@ -148,7 +148,7 @@ export default function SearchHero({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-muted-foreground"
+                className="size-11 rounded-full text-muted-foreground"
                 aria-label="Attach a text document (up to 2 MB)"
                 title="Attach a text document"
                 onClick={onAttachDocument}
@@ -163,7 +163,7 @@ export default function SearchHero({
                 variant="ghost"
                 size="icon"
                 className={cn(
-                  'size-9 rounded-full bg-muted/50 text-muted-foreground',
+                  'size-11 rounded-full bg-muted/50 text-muted-foreground',
                   isRecording && 'text-destructive'
                 )}
                 disabled={Boolean(voiceDisabledReason) || isSearching || isTranscribing}
@@ -185,7 +185,7 @@ export default function SearchHero({
             <Button
               type="submit"
               size="icon"
-              className="size-9 rounded-full bg-primary text-white disabled:bg-muted disabled:text-muted-foreground"
+              className="size-11 rounded-full disabled:bg-muted disabled:text-muted-foreground"
               disabled={!query.trim() || busy}
               aria-label={isSearching ? 'Waiting for Samiati' : 'Send message'}
             >

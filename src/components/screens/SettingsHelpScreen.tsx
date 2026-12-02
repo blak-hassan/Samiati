@@ -96,6 +96,12 @@ const SettingsHelpScreen: React.FC = () => {
   return (
     <SettingsShell title="Help & Support" backHref="/dashboard/settings">
       <div className="space-y-8">
+        <a
+          className="block p-4 text-sm font-semibold text-foreground underline"
+          href="mailto:hasb8882@gmail.com?subject=Samiati%20language%20issue&body=Language%3A%20%0AWhat%20happened%3A%20%0AExpected%20wording%3A%20"
+        >
+          Report a language issue
+        </a>
         {/* Top Input Bar */}
         <SettingsSection title="Ask about Samiati" description="Get help from the AI assistant.">
           <div className="relative">
@@ -109,12 +115,12 @@ const SettingsHelpScreen: React.FC = () => {
                 conversation.length === 0 ? 'Ask about Samiati...' : 'Type your message...'
               }
               disabled={isLoading}
-              className="w-full h-12 pl-10 pr-10 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors disabled:opacity-70 text-base"
+              className="min-h-12 w-full rounded-xl border border-input bg-background pr-14 pl-10 text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors disabled:opacity-70 text-base"
             />
             <button
               onClick={handleAsk}
               disabled={!query.trim() || isLoading}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
+              className="absolute top-1/2 right-0.5 size-11 -translate-y-1/2 rounded-xl flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary-hover transition-colors disabled:opacity-0 disabled:pointer-events-none"
               aria-label="Send"
             >
               <Send className="w-4 h-4" />
@@ -180,10 +186,10 @@ const SettingsHelpScreen: React.FC = () => {
               )}
               <div
                 className={cn(
-                  'p-3.5 rounded-2xl max-w-[85%] text-sm leading-relaxed shadow-sm',
+                  'p-3.5 rounded-2xl max-w-[85%] text-sm leading-relaxed',
                   msg.sender === 'user'
                     ? 'bg-primary text-primary-foreground rounded-br-none'
-                    : 'bg-card text-card-foreground border border-border rounded-bl-none'
+                    : 'bg-card text-card-foreground border border-border/70 rounded-bl-none'
                 )}
               >
                 {msg.text}
@@ -196,7 +202,7 @@ const SettingsHelpScreen: React.FC = () => {
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 border border-primary/20 self-end mb-1">
                 <Sparkles className="size-4 text-primary" aria-hidden />
               </div>
-              <div className="bg-card border border-border p-4 rounded-2xl rounded-bl-none shadow-sm">
+              <div className="rounded-2xl rounded-bl-none border border-border/70 bg-card p-4">
                 <div className="flex gap-1.5">
                   <span className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-typing-dot"></span>
                   <span

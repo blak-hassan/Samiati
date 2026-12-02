@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavigateFn, Screen, ChallengeType, InputType, ChallengeInputField } from '@/types';
+import { NavigateFn, ChallengeType, InputType, ChallengeInputField } from '@/types';
 import { useAppUser } from '@/hooks/useAppUser';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   isSubmitting?: boolean;
 }
 
-const AddChallengeScreen: React.FC<Props> = ({ navigate, goBack, onLaunch, isSubmitting }) => {
+const AddChallengeScreen: React.FC<Props> = ({ goBack, onLaunch, isSubmitting }) => {
   const { addChallenge } = useAppUser();
   const [step, setStep] = useState(1);
   const [selectedType, setSelectedType] = useState<ChallengeType | null>(null);

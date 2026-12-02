@@ -8,6 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Component, useState, type ReactNode } from 'react';
 import { api } from '../../../convex/_generated/api';
 import { ServiceUnavailable } from '@/components/shared/ServiceUnavailable';
+import { WorkspaceHeading, WorkspaceShell } from '@/components/shared/WorkspaceShell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { isDemoMode } from '@/lib/appMode';
@@ -37,35 +38,25 @@ export function ChangaPilotHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start gap-3">
-      <Button asChild variant="ghost" size="icon" className="size-11 rounded-full">
-        <Link
-          href={backHref}
-          aria-label={backHref === '/dashboard' ? 'Back to Samiati' : 'Back to Changa'}
-        >
-          <ArrowLeft className="size-5" />
-        </Link>
-      </Button>
-      <div className="min-w-44 flex-1">
-        <h1 className="font-editorial text-4xl tracking-tight">{title}</h1>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
-      </div>
-      {actions}
-    </header>
+    <WorkspaceHeading
+      title={title}
+      description={description}
+      actions={actions}
+      back={
+        <Button asChild variant="ghost" size="icon" className="rounded-full">
+          <Link
+            href={backHref}
+            aria-label={backHref === '/dashboard' ? 'Back to Samiati' : 'Back to Changa'}
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </Link>
+        </Button>
+      }
+    />
   );
 }
 
-export function ChangaPilotShell({ children }: { children: ReactNode }) {
-  return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="min-h-dvh bg-background px-4 py-6 sm:px-8 sm:py-10"
-    >
-      <div className="mx-auto max-w-4xl space-y-5">{children}</div>
-    </main>
-  );
-}
+export const ChangaPilotShell = WorkspaceShell;
 
 export class ChangaQueryBoundary extends Component<
   { children: ReactNode; fallback: (retry: () => void) => ReactNode },

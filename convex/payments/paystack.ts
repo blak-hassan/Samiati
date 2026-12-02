@@ -211,7 +211,7 @@ export const verifyTransaction = internalAction({
         const data = await res.json();
         if (!data.status) throw new Error(`Paystack verify failed: ${data.message}`);
 
-        const { metadata, amount, id: paystackId } = data.data;
+        const { metadata, amount } = data.data;
         const userId = metadata.userId;
         const subscriptionId = metadata.subscriptionId;
 

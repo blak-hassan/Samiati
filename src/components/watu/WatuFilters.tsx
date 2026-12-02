@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { REGIONS, ROLES, ACTIVITY_LEVELS, SORT_OPTIONS } from '@/hooks/useWatuFilters';
+import React, { useState } from 'react';
+import { REGIONS, ROLES, SORT_OPTIONS } from '@/hooks/useWatuFilters';
 import { SlidersHorizontal, ChevronDown } from 'lucide-react';
 
 interface WatuFiltersProps {

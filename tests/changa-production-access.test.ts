@@ -30,7 +30,7 @@ describe('Changa production route availability', () => {
     ]) {
       expect(getDashboardRouteDecision(path).kind, path).toBe('core');
     }
-    expect(getDashboardRouteDecision('/dashboard/feed').kind).toBe('deferred');
+    expect(getDashboardRouteDecision('/dashboard/feed').kind).toBe('core');
     expect(getDashboardRouteDecision('/dashboard/video-call').kind).toBe('deferred');
   });
 

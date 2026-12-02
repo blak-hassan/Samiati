@@ -28,13 +28,7 @@ export function UsageBar({
     <div className={cn('space-y-2', className)}>
       <div className="flex items-center justify-between text-sm">
         <span className="font-medium">{label}</span>
-        <span
-          className={cn(
-            'text-muted-foreground',
-            isWarning && !isExhausted && 'text-amber-500',
-            isExhausted && 'text-red-500'
-          )}
-        >
+        <span className={cn('tabular-nums text-muted-foreground', isWarning && 'font-semibold')}>
           {current}
           {unit} / {limit}
           {unit}
@@ -44,13 +38,15 @@ export function UsageBar({
         <div
           className={cn(
             'h-full rounded-full transition-all duration-500',
-            isExhausted ? 'bg-red-500' : isWarning ? 'bg-amber-500' : 'bg-primary'
+            isExhausted ? 'bg-destructive' : isWarning ? 'bg-warning' : 'bg-primary'
           )}
           style={{ width: `${percent}%` }}
         />
       </div>
       {isExhausted && (
-        <p className="text-xs text-red-500">Limit reached. Resets next billing period.</p>
+        <p className="text-xs font-semibold text-foreground">
+          Limit reached. Resets next billing period.
+        </p>
       )}
     </div>
   );

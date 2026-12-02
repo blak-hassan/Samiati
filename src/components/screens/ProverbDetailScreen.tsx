@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, memo } from 'react';
 import { NavigateFn, Screen } from '@/types';
-import { NotificationBell } from '@/components/shared/NotificationBell';
 import { copyToClipboard } from '@/lib/utils';
 
 interface Props {
@@ -133,7 +132,7 @@ const AudioPlayer = memo(function AudioPlayer({ totalTime = 143 }: { totalTime?:
   );
 });
 
-const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 0 }) => {
+const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
   const [isBookmarked, setIsBookmarked] = useState(true); // Default true to match screenshot color
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -542,7 +541,7 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate, unreadCount = 
             </button>
           </div>
           <div className="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
-            {RELATED_CONTENT.map((item, i) => (
+            {RELATED_CONTENT.map((item) => (
               <div
                 key={item.id}
                 onClick={() => handleRelatedClick(item.type)}

@@ -3,15 +3,16 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 const cardVariants = cva(
   'rounded-2xl border bg-card text-card-foreground transition-all duration-300',
   {
     variants: {
       variant: {
-        default: 'border-border',
-        featured: 'border-primary shadow-lg scale-[1.02]',
-        muted: 'border-border/50 bg-muted/50',
+        default: 'border-border/70',
+        featured: 'border-primary/50',
+        muted: 'border-border/70 bg-muted/35',
       },
     },
     defaultVariants: {
@@ -58,7 +59,7 @@ const PricingCard = React.forwardRef<HTMLDivElement, PricingCardProps>(
         ref={ref}
         className={cn(
           cardVariants({ variant: popular ? 'featured' : variant }),
-          'flex flex-col p-6',
+          'flex flex-col p-5 sm:p-6',
           current && 'ring-2 ring-primary',
           className
         )}
@@ -73,13 +74,13 @@ const PricingCard = React.forwardRef<HTMLDivElement, PricingCardProps>(
         )}
 
         <div className="mb-4">
-          <h3 className="text-xl font-bold">{title}</h3>
+          <h3 className="font-display text-xl font-semibold">{title}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
 
         <div className="mb-6">
           <div className="flex items-baseline gap-1">
-            <span className="text-4xl font-bold">{price}</span>
+            <span className="font-display text-4xl font-semibold tracking-tight">{price}</span>
             {priceSuffix && <span className="text-sm text-muted-foreground">/{priceSuffix}</span>}
           </div>
         </div>
@@ -88,7 +89,8 @@ const PricingCard = React.forwardRef<HTMLDivElement, PricingCardProps>(
           {features.map((feature) => (
             <li key={feature} className="flex items-start gap-2 text-sm">
               <svg
-                className="mt-0.5 h-4 w-4 shrink-0 text-green-500"
+                className="mt-0.5 size-4 shrink-0 text-primary-ink"
+                aria-hidden="true"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -101,20 +103,15 @@ const PricingCard = React.forwardRef<HTMLDivElement, PricingCardProps>(
           ))}
         </ul>
 
-        <button
+        <Button
+          type="button"
+          variant={popular ? 'default' : 'outline'}
           onClick={onSelect}
           disabled={loading || current}
-          className={cn(
-            'w-full rounded-lg px-4 py-3 text-sm font-medium transition-colors',
-            current
-              ? 'bg-muted text-muted-foreground cursor-not-allowed'
-              : popular
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
-          )}
+          className="min-h-11 w-full rounded-xl"
         >
           {loading ? 'Loading...' : current ? 'Current Plan' : cta}
-        </button>
+        </Button>
       </div>
     );
   }

@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { NavigateFn, Screen, User } from '@/types';
+import { NavigateFn, User } from '@/types';
 import {
   X,
   Send,
@@ -48,7 +48,7 @@ interface PostPayload {
   };
 }
 
-const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) => {
+const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<Blob | null>(null);
   const [showCw, setShowCw] = useState(false);
@@ -59,14 +59,7 @@ const ComposePostScreen: React.FC<Props> = ({ navigate, goBack, onPost, user }) 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const firstPollInputRef = useRef<HTMLInputElement>(null);
 
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    control,
-    formState: { errors },
-  } = useForm<ComposeFormData>({
+  const { register, watch, setValue, control } = useForm<ComposeFormData>({
     resolver: zodResolver(composePostSchema),
     defaultValues: {
       text: '',

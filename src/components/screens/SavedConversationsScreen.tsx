@@ -22,6 +22,7 @@ import { cn } from '../../lib/utils';
 import { runSavedConversationMutation } from '../../lib/savedConversationActions';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { WorkspaceHeading, WorkspaceShell } from '../shared/WorkspaceShell';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -144,42 +145,44 @@ const SavedConversationsScreen: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-background relative overflow-hidden font-body">
-      {/* Abstract Background Shapes */}
-      <div className="absolute top-[-5%] left-[-5%] w-[50%] h-[30%] bg-primary/5 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-5%] right-[-5%] w-[50%] h-[30%] bg-primary/10 blur-[100px] rounded-full pointer-events-none" />
-
-      {/* Header */}
-      <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-lg px-4 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    <WorkspaceShell>
+      <WorkspaceHeading
+        title="Sessions"
+        actions={
+          <span className="self-center rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+            {loadedCount} Loaded
+          </span>
+        }
+        back={
           <Button
+            type="button"
             variant="ghost"
             size="icon"
             onClick={goBack}
-            className="rounded-full hover:bg-muted/50 transition-colors"
+            aria-label="Back to chat"
+            className="rounded-full"
           >
-            <ArrowLeft className="w-6 h-6" />
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </Button>
-          <h1 className="text-xl font-black tracking-tight text-foreground">Sessions</h1>
-        </div>
-        <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground bg-muted/50 px-3 py-1 rounded-full border border-border/30">
-          {loadedCount} Loaded
-        </div>
-      </header>
+        }
+      />
 
-      {/* Main Content */}
-      <main className="flex-1 relative z-10 p-4 max-w-2xl mx-auto w-full space-y-6 overflow-y-auto no-scrollbar pb-24">
+      <div className="space-y-5">
         {/* Search Bar */}
-        <div className="relative group animate-in fade-in slide-in-from-top-4 duration-500 delay-400">
-          <Search className="absolute left-4 top-3.5 h-5 w-5 text-muted-foreground group-focus-within:text-primary transition-colors" />
+        <div className="group relative">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary-ink"
+            aria-hidden="true"
+          />
           <Input
             type="text"
+            aria-label="Search sessions"
             placeholder={
               metadataOnly ? 'Search titles, languages, and categories…' : 'Find a conversation...'
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-12 pl-12 rounded-2xl bg-card/50 backdrop-blur-xl border-border/50 focus:bg-background transition-all shadow-sm"
+            className="pl-10"
           />
         </div>
 
@@ -211,20 +214,17 @@ const SavedConversationsScreen: React.FC<Props> = ({
         )}
 
         {/* Categories / Tabs */}
-        <div className="flex gap-2 animate-in fade-in slide-in-from-top-4 duration-500 delay-500">
+        <div className="flex flex-wrap gap-2">
           {['All', 'Pinned', 'Recent'].map((tab) => (
-            <button
+            <Button
+              type="button"
               key={tab}
+              variant={activeTab === tab ? 'default' : 'outline'}
+              aria-pressed={activeTab === tab}
               onClick={() => setActiveTab(tab as 'All' | 'Pinned' | 'Recent')}
-              className={cn(
-                'px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 border',
-                activeTab === tab
-                  ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 scale-105'
-                  : 'bg-card/50 text-muted-foreground border-border/50 hover:bg-muted/50'
-              )}
             >
               {tab}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -237,14 +237,14 @@ const SavedConversationsScreen: React.FC<Props> = ({
           )}
           {/* Pinned Section */}
           {activeTab !== 'Recent' && pinned.length > 0 && (
-            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="space-y-3">
               <div className="flex items-center gap-2 px-1">
-                <Pin className="w-4 h-4 text-primary fill-primary" />
+                <Pin className="w-4 h-4 text-primary-ink fill-primary" />
                 <h2 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
                   Pinned
                 </h2>
               </div>
-              {pinned.map((c, idx) => (
+              {pinned.map((c) => (
                 <ConversationCard
                   key={c.id}
                   conversation={c}
@@ -254,14 +254,13 @@ const SavedConversationsScreen: React.FC<Props> = ({
                   onRename={onRename ? handleRename : undefined}
                   metadataOnly={metadataOnly}
                   pending={pendingOperation !== null}
-                  index={idx}
                 />
               ))}
             </div>
           )}
 
           {/* Regular Section */}
-          <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <div className="space-y-3">
             {others.length > 0 && (activeTab === 'All' || activeTab === 'Recent') && (
               <>
                 <div className="flex items-center gap-2 px-1 mt-6">
@@ -270,7 +269,7 @@ const SavedConversationsScreen: React.FC<Props> = ({
                     {activeTab === 'Recent' ? 'Most Recent' : 'All Conversations'}
                   </h2>
                 </div>
-                {others.map((c, idx) => (
+                {others.map((c) => (
                   <ConversationCard
                     key={c.id}
                     conversation={c}
@@ -280,7 +279,6 @@ const SavedConversationsScreen: React.FC<Props> = ({
                     onRename={onRename ? handleRename : undefined}
                     metadataOnly={metadataOnly}
                     pending={pendingOperation !== null}
-                    index={idx}
                   />
                 ))}
               </>
@@ -289,12 +287,12 @@ const SavedConversationsScreen: React.FC<Props> = ({
 
           {/* Empty State */}
           {!loading && displayedConversations.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-20 px-6 text-center animate-in zoom-in duration-500">
-              <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6">
-                <MessageSquare className="w-10 h-10 text-primary" />
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/70 bg-card px-5 py-10 text-center sm:px-6">
+              <div className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary-ink">
+                <MessageSquare className="size-5" aria-hidden="true" />
               </div>
-              <h3 className="text-xl font-black text-foreground mb-2">Start Preserving Heritage</h3>
-              <p className="text-muted-foreground text-sm max-w-[280px] mb-6">
+              <h2 className="font-display text-lg font-semibold">Start Preserving Heritage</h2>
+              <p className="max-w-sm text-sm text-muted-foreground">
                 {searchQuery
                   ? 'No conversations match your search. Try different keywords.'
                   : 'Saved conversations from your account will appear here.'}
@@ -302,7 +300,7 @@ const SavedConversationsScreen: React.FC<Props> = ({
               {!searchQuery && (
                 <Button
                   onClick={() => (onStartChat ? onStartChat() : navigate(Screen.HOME_CHAT))}
-                  className="rounded-xl font-bold"
+                  className="mt-2"
                 >
                   Start a conversation
                 </Button>
@@ -311,9 +309,8 @@ const SavedConversationsScreen: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="flex flex-col items-center gap-2 pb-6 text-center">
-          <p className="text-xs text-muted-foreground">{loadedCount} sessions loaded</p>
-          {hasMore && onLoadMore && (
+        {hasMore && onLoadMore && (
+          <div className="flex justify-center">
             <Button
               variant="outline"
               onClick={onLoadMore}
@@ -322,10 +319,10 @@ const SavedConversationsScreen: React.FC<Props> = ({
             >
               {loadingMore ? 'Loading more…' : 'Load more sessions'}
             </Button>
-          )}
-        </div>
-      </main>
-    </div>
+          </div>
+        )}
+      </div>
+    </WorkspaceShell>
   );
 };
 
@@ -337,7 +334,6 @@ interface CardProps {
   onRename?: (id: string, newTitle: string) => void | Promise<unknown>;
   metadataOnly: boolean;
   pending: boolean;
-  index: number;
 }
 
 const ConversationCard: React.FC<CardProps> = ({
@@ -348,7 +344,6 @@ const ConversationCard: React.FC<CardProps> = ({
   onRename,
   metadataOnly,
   pending,
-  index,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(conversation.title);
@@ -409,7 +404,7 @@ const ConversationCard: React.FC<CardProps> = ({
       case 'word':
         return 'bg-rasta-green/10 text-rasta-green';
       default:
-        return 'bg-primary/10 text-primary';
+        return 'bg-primary/10 text-primary-ink';
     }
   };
 
@@ -428,19 +423,15 @@ const ConversationCard: React.FC<CardProps> = ({
     <div
       onClick={!isEditing ? onClick : undefined}
       className={cn(
-        'group relative bg-card/40 backdrop-blur-xl border border-border/50 rounded-2xl p-4 transition-all duration-300',
-        !isEditing &&
-          'hover:bg-card/70 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/5 active:scale-[0.99] cursor-pointer',
-        'animate-in fade-in slide-in-from-bottom-4 duration-500'
+        'group relative rounded-2xl border border-border/70 bg-card p-4 transition-colors sm:px-5',
+        !isEditing && 'cursor-pointer hover:border-primary/35'
       )}
-      style={{ animationDelay: `${index * 50}ms` }}
     >
       <div className="flex items-center gap-4">
         {/* Avatar / Icon */}
         <div
           className={cn(
-            'w-12 h-12 rounded-xl flex items-center justify-center transition-transform duration-300',
-            !isEditing && 'group-hover:scale-110',
+            'flex size-11 shrink-0 items-center justify-center rounded-xl',
             getCategoryColor(conversation.category)
           )}
         >
@@ -466,11 +457,11 @@ const ConversationCard: React.FC<CardProps> = ({
               </div>
             ) : (
               <>
-                <h3 className="text-base font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                <h3 className="text-base font-bold text-foreground truncate group-hover:text-primary-ink transition-colors">
                   {conversation.title}
                 </h3>
                 {conversation.language && (
-                  <span className="text-[9px] font-black uppercase tracking-wider bg-primary/10 text-primary px-2 py-0.5 rounded-md shrink-0">
+                  <span className="text-[9px] font-black uppercase tracking-wider bg-primary/10 text-primary-ink px-2 py-0.5 rounded-md shrink-0">
                     {conversation.language}
                   </span>
                 )}
@@ -499,7 +490,7 @@ const ConversationCard: React.FC<CardProps> = ({
               <button
                 onClick={handleSaveRename}
                 disabled={pending}
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-primary/10 text-primary-ink hover:bg-primary hover:text-white transition-colors"
               >
                 <Check className="w-4 h-4" />
               </button>
@@ -544,7 +535,7 @@ const ConversationCard: React.FC<CardProps> = ({
                   <Pin
                     className={cn(
                       'mr-2 h-4 w-4',
-                      conversation.isPinned && 'fill-primary text-primary'
+                      conversation.isPinned && 'fill-primary text-primary-ink'
                     )}
                   />
                   <span>{conversation.isPinned ? 'Unpin' : 'Pin'}</span>

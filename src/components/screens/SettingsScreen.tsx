@@ -7,8 +7,12 @@ import {
   Bell,
   ChevronRight,
   Database,
+  Globe,
   HelpCircle,
+  Image,
   LogOut,
+  MessageCircle,
+  MessageSquarePlus,
   Palette,
   Scale,
   Shield,
@@ -17,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import {
   AlertDialog,
@@ -36,6 +41,11 @@ import RestoreDefaultsButton, {
   useChangedLabels,
 } from '@/components/settings/RestoreDefaultsButton';
 import { useSettings } from '@/hooks/useSettings';
+import { PLANS_FROM_SETTINGS_HREF } from '@/lib/pricing';
+import { GENERAL_TOGGLES } from '@/lib/settings';
+import { FEEDBACK_PATH } from '@/lib/productFeedback';
+
+const generalIcons = { visualAnswers: Image, homepageSuggestions: MessageCircle, webSearch: Globe };
 
 interface Props {
   navigate: (screen: Screen) => void;
@@ -46,7 +56,7 @@ interface Props {
 /** Settings retain their persisted values within the original Samiati shell. */
 const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
-  const { resetAll } = useSettings();
+  const { settings, updateSetting, resetSetting, isChanged, resetAll } = useSettings();
   const changedLabels = useChangedLabels();
   const router = useRouter();
 
@@ -54,7 +64,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
     <SettingsShell
       title="Settings"
       hideRail
-      backHref="/dashboard"
+      backHref="/dashboard/settings"
       headerAction={
         <RestoreDefaultsButton changedLabels={changedLabels} onRestore={() => resetAll()} />
       }
@@ -62,9 +72,9 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
       <div className="space-y-6">
         <Link
           href="/dashboard/profile"
-          className="group flex w-full items-center gap-4 rounded-2xl border border-border/50 bg-muted/20 p-5 transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="group flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-card p-5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <Avatar className="w-14 h-14 rounded-full border-2 border-background shadow-lg">
+          <Avatar className="size-14 rounded-full border border-border/70">
             <AvatarImage src={user.avatar} alt="" className="object-cover" />
             <AvatarFallback>{user.name[0]}</AvatarFallback>
           </Avatar>
@@ -73,39 +83,58 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
               {user.name}
             </h2>
             <p className="text-xs text-muted-foreground font-medium truncate">{user.handle}</p>
-            <p className="mt-1 text-sm font-semibold text-primary">View profile</p>
+            <p className="mt-1 text-sm font-semibold text-primary-ink">View profile</p>
           </div>
           <ChevronRight
             aria-hidden="true"
-            className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0"
+            className="w-5 h-5 text-muted-foreground group-hover:text-primary-ink transition-colors shrink-0"
           />
         </Link>
 
-        <Card className="space-y-3 rounded-2xl border border-primary/20 bg-primary/10 p-5">
-          <div className="flex items-center gap-2 text-primary">
+        <Card className="gap-3 border-primary/25 bg-primary/5 p-5">
+          <div className="flex items-center gap-2 text-primary-ink">
             <Zap className="size-5" />
             <h3 className="text-lg font-bold">Samiati+</h3>
           </div>
           <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Explore the proposed Samiati plans. Pricing and included features are being finalized;
-            your existing subscription can be managed in Billing.
+            Explore the free beta and proposed paid plans.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" className="min-h-11" onClick={() => router.push('/pricing')}>
-              Explore proposed plans
-            </Button>
-            <Button
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => router.push('/settings/billing')}
-            >
-              Billing &amp; subscription
-            </Button>
-          </div>
+          <Button asChild variant="outline" className="min-h-11 self-start">
+            <Link href={PLANS_FROM_SETTINGS_HREF}>Compare plans</Link>
+          </Button>
         </Card>
 
         {/* Search — jumps to any individual setting, like T3Chat */}
         <SettingsSearch />
+
+        <SettingsSection title="General">
+          {GENERAL_TOGGLES.map(({ key, title, description }) => {
+            const Icon = generalIcons[key];
+            return (
+              <SettingsRow
+                key={key}
+                id={`general.${key}`}
+                title={title}
+                description={
+                  key === 'homepageSuggestions'
+                    ? description
+                    : `${description} Related content is paused in this beta.`
+                }
+                icon={<Icon className="size-5" />}
+                className="scroll-mt-16"
+                changed={isChanged(key)}
+                onReset={() => resetSetting(key)}
+                control={
+                  <Switch
+                    aria-label={title}
+                    checked={settings[key]}
+                    onCheckedChange={(checked) => updateSetting(key, checked)}
+                  />
+                }
+              />
+            );
+          })}
+        </SettingsSection>
 
         {/* Account */}
         <SettingsSection title="Account">
@@ -116,7 +145,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<User className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_ACCOUNT)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
           <SettingsRow
@@ -126,7 +155,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<Bell className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_NOTIFICATIONS)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
           <SettingsRow
@@ -136,7 +165,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<Shield className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_PRIVACY)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
         </SettingsSection>
@@ -150,7 +179,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<Palette className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_APPEARANCE)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
           <SettingsRow
@@ -160,7 +189,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<Database className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_DATA)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
         </SettingsSection>
@@ -170,12 +199,20 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
           <SettingsRow
             id="section.help"
             title="Help & Support"
-            description="FAQ, contact and feedback"
+            description="Frequently asked questions and contact options"
             icon={<HelpCircle className="w-5 h-5" />}
             onClick={() => navigate(Screen.SETTINGS_HELP)}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
+          />
+          <SettingsRow
+            id="section.feedback"
+            title="Feedback"
+            description="Report a bug, suggest a feature, or vote on requests"
+            icon={<MessageSquarePlus className="size-5" />}
+            onClick={() => router.push(FEEDBACK_PATH)}
+            control={<ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
           />
           <SettingsRow
             id="section.privacy-policy"
@@ -184,7 +221,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
             icon={<Scale className="w-5 h-5" />}
             onClick={() => router.push('/dashboard/privacy-policy')}
             control={
-              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary-ink transition-colors" />
             }
           />
         </SettingsSection>
@@ -194,7 +231,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
           <Button
             variant="ghost"
             onClick={() => setShowSignOutDialog(true)}
-            className="w-full h-12 rounded-2xl bg-destructive/5 text-destructive font-bold text-sm hover:bg-destructive/10 transition-all border border-destructive/10 active:scale-95 gap-2"
+            className="w-full min-h-11 rounded-xl bg-destructive/5 text-destructive font-bold text-sm hover:bg-destructive/10 transition-all border border-destructive/10 active:scale-95 gap-2"
           >
             <LogOut className="w-4 h-4" />
             Log Out

@@ -1,11 +1,13 @@
 'use client';
+import Link from 'next/link';
+import { ContributionHistory } from '@/components/profile/ContributionHistory';
 import React, { useState } from 'react';
 import { NavigateFn, Screen, User, LanguageSkill, ProfileDashboard } from '@/types';
 import { useAccountSettings } from '@/hooks/useAccountSettings';
 import { MyCorrections } from '@/components/feedback/MyCorrections';
 import { NotificationBell } from '@/components/shared/NotificationBell';
+import AccountPageHeader from '@/components/settings/AccountPageHeader';
 import {
-  ArrowLeft,
   Globe,
   MapPin,
   Share2,
@@ -40,11 +42,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
 interface Props {
+  ownerAccountId?: string;
   user: User;
   navigate: NavigateFn;
   goBack: () => void;
   unreadCount?: number;
   isOwnProfile?: boolean;
+  canManageLanguages?: boolean;
   languages: LanguageSkill[];
   dashboard?: ProfileDashboard | null;
   loading?: boolean;
@@ -57,31 +61,34 @@ interface Props {
 const STATUS_META: Record<string, { label: string; className: string }> = {
   draft: {
     label: 'Draft saved',
-    className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+    className: 'bg-muted text-muted-foreground',
   },
   submitted: {
     label: 'Quality checks',
-    className: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
+    className: 'bg-primary/10 text-foreground',
   },
   in_validation: {
     label: 'Community review',
-    className: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
+    className: 'bg-primary/10 text-foreground',
   },
   validated: {
     label: 'Accepted',
-    className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+    className: 'bg-success/15 text-foreground',
   },
   curated: {
     label: 'Accepted',
-    className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+    className: 'bg-success/15 text-foreground',
   },
   needs_fix: {
     label: 'Needs a fix',
-    className: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200',
+    className: 'bg-warning/15 text-foreground',
   },
   rejected: { label: 'Not accepted', className: 'bg-destructive/10 text-destructive' },
   withdrawn: { label: 'Withdrawn', className: 'bg-muted text-muted-foreground' },
 };
+
+const tabClass =
+  'min-h-11 rounded-b-none rounded-t-lg sm:flex-none border-x-0 border-t-0 border-b-2 border-transparent px-3 text-sm font-semibold text-muted-foreground hover:bg-muted/40 hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent';
 
 function relativeTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -156,7 +163,9 @@ const ProfileScreen: React.FC<Props> = ({
   navigate,
   goBack,
   unreadCount = 0,
+  ownerAccountId,
   isOwnProfile = true,
+  canManageLanguages = isOwnProfile,
   languages,
   dashboard,
   loading = false,
@@ -204,17 +213,17 @@ const ProfileScreen: React.FC<Props> = ({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-full bg-background">
-        <header className="flex items-center px-4 h-16 bg-background sticky top-0 z-10 shrink-0 border-b">
-          <Button variant="ghost" size="icon" onClick={goBack} className="-ml-2 rounded-full">
-            <ArrowLeft className="w-6 h-6" />
-          </Button>
-          <h1 className="flex-1 text-center text-lg font-bold text-foreground tracking-tight ml-8">
-            Profile
-          </h1>
-          <NotificationBell unreadCount={0} onNavigate={navigate} />
-        </header>
-        <main className="flex-1 p-4 space-y-6">
+      <div className="min-h-dvh bg-background text-foreground">
+        <AccountPageHeader
+          title="Profile"
+          onBack={goBack}
+          actions={<NotificationBell unreadCount={0} onNavigate={navigate} />}
+        />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-8"
+        >
           <div className="flex flex-col items-center gap-4 animate-pulse">
             <div className="w-24 h-24 rounded-full bg-muted" />
             <div className="h-8 w-48 bg-muted rounded-lg" />
@@ -222,7 +231,7 @@ const ProfileScreen: React.FC<Props> = ({
           </div>
           <div className="space-y-3">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-20 bg-muted rounded-xl" />
+              <div key={i} className="h-20 rounded-2xl border border-border/70 bg-muted/50" />
             ))}
           </div>
         </main>
@@ -238,50 +247,61 @@ const ProfileScreen: React.FC<Props> = ({
     .slice(0, 3);
 
   return (
-    <div className="flex flex-col h-full bg-background transition-colors duration-300">
-      <header className="flex items-center px-4 h-16 bg-background sticky top-0 z-30 shrink-0 border-b">
-        <Button variant="ghost" size="icon" onClick={goBack} className="-ml-2 rounded-full">
-          <ArrowLeft className="w-6 h-6" />
-        </Button>
-        <h1 className="flex-1 text-center text-lg font-black text-foreground tracking-tight ml-8">
-          Profile
-        </h1>
-        <div className="flex items-center gap-2">
-          {isOwnProfile ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate(Screen.EDIT_PROFILE)}
-              className="rounded-full"
-            >
-              <Edit3 className="w-5 h-5" />
-            </Button>
-          ) : (
-            <Button variant="ghost" size="icon" onClick={handleShare} className="rounded-full">
-              <Share2 className="w-5 h-5" />
-            </Button>
-          )}
-          <NotificationBell unreadCount={unreadCount} onNavigate={navigate} />
-        </div>
-      </header>
+    <div className="min-h-dvh bg-background text-foreground">
+      <AccountPageHeader
+        title="Profile"
+        onBack={goBack}
+        actions={
+          <>
+            {isOwnProfile ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate(Screen.EDIT_PROFILE)}
+                className="size-11 rounded-full"
+                aria-label="Edit profile"
+              >
+                <Edit3 className="size-5" aria-hidden="true" />
+              </Button>
+            ) : canManageLanguages ? null : (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleShare}
+                className="size-11 rounded-full"
+                aria-label="Share profile"
+              >
+                <Share2 className="size-5" aria-hidden="true" />
+              </Button>
+            )}
+            <NotificationBell unreadCount={unreadCount} onNavigate={navigate} />
+          </>
+        }
+      />
 
-      <main className="flex-1 overflow-y-auto pb-24">
-        <div className="p-4 space-y-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-4xl space-y-6 px-4 pt-6 pb-12 sm:px-8"
+      >
+        <div className="space-y-5">
           {/* Profile Header */}
-          <div className="flex flex-col sm:flex-row items-center gap-6">
+          <div className="flex flex-col items-center gap-5 rounded-2xl border border-border/70 bg-card p-5 sm:flex-row sm:p-6">
             <div className="relative">
-              <Avatar className="w-24 h-24 sm:w-32 sm:h-32 border-4 border-background shadow-xl ring-1 ring-border">
+              <Avatar className="size-24 border border-border/70 sm:size-28">
                 <AvatarImage src={user.avatar} alt={user.name} className="object-cover" />
                 <AvatarFallback className="text-4xl">{user.name[0]}</AvatarFallback>
               </Avatar>
               {user.role === 'moderator' && (
                 <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-primary rounded-full flex items-center justify-center border-2 border-background">
-                  <ShieldCheck className="w-4 h-4 text-white" />
+                  <ShieldCheck className="size-4 text-primary-foreground" />
                 </div>
               )}
             </div>
             <div className="text-center sm:text-left flex flex-col gap-1.5 flex-1">
-              <h2 className="text-2xl font-black text-foreground tracking-tight">{user.name}</h2>
+              <h2 className="font-editorial text-3xl tracking-tight text-card-foreground">
+                {user.name}
+              </h2>
               <p className="text-sm font-bold text-muted-foreground">{user.handle}</p>
               {user.culturalBackground && (
                 <div className="flex items-center justify-center sm:justify-start gap-1.5 text-sm font-bold text-primary uppercase tracking-wider">
@@ -308,6 +328,47 @@ const ProfileScreen: React.FC<Props> = ({
               )}
             </div>
           </div>
+
+          {isOwnProfile && dashboard && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge variant="outline">
+                  {dashboard.privacy.profileVisible ? 'Public profile' : 'Private profile'}
+                </Badge>
+                <Link href="/dashboard/settings/privacy" className="text-sm underline">
+                  Privacy &amp; Safety
+                </Link>
+              </div>
+              <details className="rounded-2xl border border-border/70 bg-card p-5">
+                <summary className="cursor-pointer font-semibold">Preview public profile</summary>
+                {dashboard.privacy.profileVisible ? (
+                  <div className="mt-3 space-y-2">
+                    <Avatar>
+                      <AvatarImage src={user.avatar} alt="" />
+                      <AvatarFallback>{user.name[0]}</AvatarFallback>
+                    </Avatar>
+                    <p className="font-bold">
+                      {user.name} <span className="font-normal">{user.handle}</span>
+                    </p>
+                    {user.bio && <p>{user.bio}</p>}
+                    <p>{[user.location, user.culturalBackground].filter(Boolean).join(' · ')}</p>
+                    <p>
+                      {languagesForDisplay
+                        .map((skill) => skill.name + ' · ' + skill.level)
+                        .join(', ')}
+                    </p>
+                    <p>
+                      {dashboard.privacy.showChanga
+                        ? 'Accepted Changa activity is visible.'
+                        : 'Changa activity is hidden.'}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-2">Other people cannot view your profile.</p>
+                )}
+              </details>
+            </div>
+          )}
 
           {/* Language identity chips (spec §5) */}
           {languagesForDisplay.length > 0 && (
@@ -352,7 +413,7 @@ const ProfileScreen: React.FC<Props> = ({
           </div>
 
           {user.bio && (
-            <Card className="p-4 bg-muted/30 border-none italic relative">
+            <Card className="relative bg-card p-5 italic">
               <div className="absolute top-2 left-2 text-primary opacity-20">
                 <StickyNote className="w-8 h-8 rotate-12" />
               </div>
@@ -362,7 +423,7 @@ const ProfileScreen: React.FC<Props> = ({
             </Card>
           )}
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {isOwnProfile ? (
               <Button
                 onClick={() => navigate(Screen.EDIT_PROFILE)}
@@ -371,7 +432,7 @@ const ProfileScreen: React.FC<Props> = ({
                 <Edit3 className="w-4 h-4" />
                 Edit Profile
               </Button>
-            ) : (
+            ) : canManageLanguages ? null : (
               <Button
                 onClick={() => setIsFollowing(!isFollowing)}
                 variant={isFollowing ? 'outline' : 'default'}
@@ -384,39 +445,40 @@ const ProfileScreen: React.FC<Props> = ({
                 {isFollowing ? 'Following' : 'Follow'}
               </Button>
             )}
+            {canManageLanguages && (
+              <Button
+                variant="outline"
+                onClick={() => navigate(Screen.MANAGE_LANGUAGES)}
+                className="h-12 flex-1 rounded-xl gap-2 font-bold"
+              >
+                <Languages className="w-4 h-4" aria-hidden="true" />
+                {languagesForDisplay.length ? 'Manage languages' : 'Add languages'}
+              </Button>
+            )}
           </div>
         </div>
 
         {/* Tabs */}
         <Tabs defaultValue="overview" className="w-full">
-          <TabsList className="w-full bg-transparent border-b h-12 px-4 justify-start gap-6">
-            <TabsTrigger
-              value="overview"
-              className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:shadow-none rounded-none font-black text-xs uppercase tracking-widest"
-            >
+          <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-none border-b border-border/70 bg-transparent p-0 sm:flex [&>span]:hidden sm:justify-start sm:gap-3">
+            <TabsTrigger value="overview" className={tabClass}>
               Overview
             </TabsTrigger>
-            <TabsTrigger
-              value="languages"
-              className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:shadow-none rounded-none font-black text-xs uppercase tracking-widest"
-            >
+            <TabsTrigger value="languages" className={tabClass}>
               Languages
             </TabsTrigger>
-            <TabsTrigger
-              value="changa"
-              className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:shadow-none rounded-none font-black text-xs uppercase tracking-widest"
-            >
+            <TabsTrigger value="changa" className={tabClass}>
               Changa
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="p-4 space-y-6 mt-0">
+          <TabsContent value="overview" className="mt-0 space-y-6 pt-4">
             {/* Contributor level (spec §17) */}
             {dashboard && (
               <section className="space-y-3">
                 <div className="flex justify-between items-end">
                   <div>
-                    <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+                    <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                       Contributor Level
                     </h3>
                     <p className="text-lg font-bold text-foreground">
@@ -446,29 +508,29 @@ const ProfileScreen: React.FC<Props> = ({
 
             {/* Samiati activity (spec §9) */}
             <section className="space-y-3">
-              <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+              <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                 Your Samiati
               </h3>
               <div className="grid grid-cols-3 gap-3">
-                <Card className="p-4 text-center border-border/50 shadow-sm">
+                <Card className="gap-2 p-4 text-center">
                   <MessageCircle className="w-5 h-5 text-primary mx-auto mb-1.5" />
-                  <p className="text-2xl font-black text-foreground">
+                  <p className="font-display text-2xl font-semibold text-foreground">
                     {formatConversationCount(conversationCount, conversationStatsComplete)}
                   </p>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                     Chats
                   </p>
                 </Card>
-                <Card className="p-4 text-center border-border/50 shadow-sm">
+                <Card className="gap-2 p-4 text-center">
                   <MessagesSquare className="w-5 h-5 text-primary mx-auto mb-1.5" />
-                  <p className="text-2xl font-black text-foreground">
+                  <p className="font-display text-2xl font-semibold text-foreground">
                     {formatConversationCount(messageCount, conversationStatsComplete)}
                   </p>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                     Messages
                   </p>
                 </Card>
-                <Card className="p-4 text-center border-border/50 shadow-sm">
+                <Card className="gap-2 p-4 text-center">
                   <Flame
                     className={cn(
                       'w-5 h-5 mx-auto mb-1.5',
@@ -477,7 +539,7 @@ const ProfileScreen: React.FC<Props> = ({
                         : 'text-muted-foreground'
                     )}
                   />
-                  <p className="text-2xl font-black text-foreground">
+                  <p className="font-display text-2xl font-semibold text-foreground">
                     {contribution?.streakDays ?? 0}
                   </p>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -495,36 +557,42 @@ const ProfileScreen: React.FC<Props> = ({
 
             {/* Contribution status (spec §13) */}
             <section className="space-y-3">
-              <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+              <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                 Your Contribution
               </h3>
               {contribution && contribution.total > 0 ? (
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
-                    <Card className="p-4 text-center border-border/50 shadow-sm">
+                    <Card className="gap-2 p-4 text-center">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mx-auto mb-1.5" />
-                      <p className="text-2xl font-black text-foreground">{contribution.accepted}</p>
+                      <p className="font-display text-2xl font-semibold text-foreground">
+                        {contribution.accepted}
+                      </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                         Accepted
                       </p>
                     </Card>
-                    <Card className="p-4 text-center border-border/50 shadow-sm">
+                    <Card className="gap-2 p-4 text-center">
                       <Clock3 className="w-5 h-5 text-violet-500 dark:text-violet-400 mx-auto mb-1.5" />
-                      <p className="text-2xl font-black text-foreground">{contribution.inReview}</p>
+                      <p className="font-display text-2xl font-semibold text-foreground">
+                        {contribution.inReview}
+                      </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                         In Review
                       </p>
                     </Card>
-                    <Card className="p-4 text-center border-border/50 shadow-sm">
+                    <Card className="gap-2 p-4 text-center">
                       <PenLine className="w-5 h-5 text-amber-500 dark:text-amber-400 mx-auto mb-1.5" />
-                      <p className="text-2xl font-black text-foreground">{contribution.drafts}</p>
+                      <p className="font-display text-2xl font-semibold text-foreground">
+                        {contribution.drafts}
+                      </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                         Drafts
                       </p>
                     </Card>
-                    <Card className="p-4 text-center border-border/50 shadow-sm">
+                    <Card className="gap-2 p-4 text-center">
                       <Mic className="w-5 h-5 text-rose-500 dark:text-rose-400 mx-auto mb-1.5" />
-                      <p className="text-2xl font-black text-foreground">
+                      <p className="font-display text-2xl font-semibold text-foreground">
                         {contribution.voiceRecordings}
                       </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -555,7 +623,7 @@ const ProfileScreen: React.FC<Props> = ({
                   )}
 
                   {Object.keys(contribution.byType).length > 0 && (
-                    <Card className="divide-y divide-border/60 border-border/50 shadow-sm">
+                    <Card className="divide-y divide-border/70 gap-0 py-0">
                       {Object.entries(contribution.byType)
                         .sort((a, b) => b[1].total - a[1].total)
                         .map(([type, counts]) => (
@@ -572,7 +640,7 @@ const ProfileScreen: React.FC<Props> = ({
                   )}
                 </div>
               ) : (
-                <Card className="p-6 text-center border-border/50 shadow-sm">
+                <Card className="gap-3 p-5 text-center sm:p-6">
                   <Target className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm font-bold text-foreground">No contributions yet</p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -595,13 +663,13 @@ const ProfileScreen: React.FC<Props> = ({
             {/* Impact (spec §18) */}
             {dashboard && (
               <section className="space-y-3">
-                <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+                <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                   Your Impact
                 </h3>
-                <Card className="p-4 border-border/50 shadow-sm">
+                <Card className="gap-3 p-5">
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div>
-                      <p className="text-2xl font-black text-foreground">
+                      <p className="font-display text-2xl font-semibold text-foreground">
                         {contribution?.topLanguages.length ?? 0}
                       </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -609,7 +677,7 @@ const ProfileScreen: React.FC<Props> = ({
                       </p>
                     </div>
                     <div>
-                      <p className="text-2xl font-black text-foreground">
+                      <p className="font-display text-2xl font-semibold text-foreground">
                         {contribution?.accepted ?? 0}
                       </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -617,7 +685,7 @@ const ProfileScreen: React.FC<Props> = ({
                       </p>
                     </div>
                     <div>
-                      <p className="text-2xl font-black text-foreground">
+                      <p className="font-display text-2xl font-semibold text-foreground">
                         {contribution?.validationCount ?? 0}
                       </p>
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -643,92 +711,78 @@ const ProfileScreen: React.FC<Props> = ({
             {/* Achievements (spec §21) — derived only from real milestones */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+                <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                   Achievements
                 </h3>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => navigate(Screen.ALL_ACHIEVEMENTS)}
-                  className="text-xs font-bold text-primary gap-1"
+                  className="min-h-11 gap-1 text-xs font-semibold text-primary"
                 >
                   View all <ChevronRight className="w-3.5 h-3.5" />
                 </Button>
               </div>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   {
                     earned: knownThreshold(conversationCount, conversationStatsComplete, 1),
                     icon: <MessageCircle className="w-5 h-5" />,
                     label: 'First Chat',
-                    color: 'bg-primary/10 text-primary',
                   },
                   {
                     earned: knownThreshold(messageCount, conversationStatsComplete, 50),
                     icon: <MessagesSquare className="w-5 h-5" />,
                     label: 'Conversationalist',
-                    color: 'bg-sky-100 text-sky-600 dark:bg-sky-900/40 dark:text-sky-300',
                   },
                   {
                     earned: (contribution?.accepted ?? 0) >= 1,
                     icon: <FileCheck2 className="w-5 h-5" />,
                     label: 'First Verified',
-                    color:
-                      'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300',
                   },
                   {
                     earned: (contribution?.accepted ?? 0) >= 100,
                     icon: <Languages className="w-5 h-5" />,
                     label: '100 Verified',
-                    color: 'bg-primary/10 text-primary',
                   },
                   {
                     earned: (contribution?.streakDays ?? 0) >= 7,
                     icon: <Flame className="w-5 h-5" />,
                     label: '7-Day Streak',
-                    color:
-                      'bg-orange-100 text-orange-600 dark:bg-orange-900/40 dark:text-orange-300',
                   },
                   {
                     earned: (contribution?.streakDays ?? 0) >= 30,
                     icon: <Flame className="w-5 h-5" />,
                     label: '30-Day Streak',
-                    color:
-                      'bg-orange-100 text-orange-600 dark:bg-orange-900/40 dark:text-orange-300',
                   },
                   {
                     earned: languagesForDisplay.length >= 2,
                     icon: <Globe className="w-5 h-5" />,
                     label: 'Multi-Language',
-                    color: 'bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-300',
                   },
                   {
                     earned: (contribution?.validationCount ?? 0) >= 10,
                     icon: <ShieldCheck className="w-5 h-5" />,
                     label: 'Validator',
-                    color:
-                      'bg-violet-100 text-violet-600 dark:bg-violet-900/40 dark:text-violet-300',
                   },
                 ].map((achievement) => (
                   <div
                     key={achievement.label}
                     className={cn(
-                      'rounded-xl p-3 text-center border transition-all',
+                      'rounded-2xl border p-3 text-center',
                       achievement.earned === null
                         ? 'border-border/50'
                         : achievement.earned
-                          ? 'border-border/50 shadow-sm'
+                          ? 'border-primary/25 bg-card'
                           : 'border-dashed border-border/60 opacity-50'
                     )}
                   >
                     <div
                       className={cn(
                         'w-10 h-10 rounded-xl flex items-center justify-center mx-auto mb-1.5',
-                        achievement.earned === null
-                          ? 'bg-muted text-muted-foreground'
-                          : achievement.earned
-                            ? achievement.color
-                            : 'bg-muted text-muted-foreground'
+                        achievement.earned
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-muted text-muted-foreground'
                       )}
                     >
                       {achievement.icon}
@@ -744,10 +798,10 @@ const ProfileScreen: React.FC<Props> = ({
             {/* Recent activity timeline (spec §10) */}
             {(recentContributions.length > 0 || recentValidation.length > 0) && (
               <section className="space-y-3">
-                <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+                <h3 className="font-display text-lg font-semibold tracking-tight text-foreground">
                   Recent Activity
                 </h3>
-                <Card className="divide-y divide-border/60 overflow-hidden border-border/50 shadow-sm">
+                <Card className="divide-y divide-border/70 gap-0 overflow-hidden py-0">
                   {recentContributions.map((event) => {
                     const meta = event.status
                       ? (STATUS_META[event.status] ?? STATUS_META.submitted)
@@ -794,7 +848,7 @@ const ProfileScreen: React.FC<Props> = ({
                       className="flex items-center gap-4 p-4 hover:bg-muted/30 transition-colors cursor-pointer"
                       onClick={() => navigate(Screen.CHANGA_ACTIVITY)}
                     >
-                      <div className="w-10 h-10 rounded-full bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center text-violet-600 dark:text-violet-300 shrink-0">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
                         <ShieldCheck className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -818,7 +872,7 @@ const ProfileScreen: React.FC<Props> = ({
             )}
           </TabsContent>
 
-          <TabsContent value="languages" className="p-4 space-y-4 mt-0">
+          <TabsContent value="languages" className="mt-0 space-y-5 pt-4">
             {languagesForDisplay.length > 0 ? (
               <div className="grid gap-3">
                 {languagesForDisplay.map((skill) => {
@@ -826,12 +880,9 @@ const ProfileScreen: React.FC<Props> = ({
                     ? contributionCountForLanguage(contribution.byLanguage, skill.name)
                     : null;
                   return (
-                    <Card
-                      key={skill.id}
-                      className="p-4 transition-all hover:bg-muted/30 border-border/50 group"
-                    >
+                    <Card key={skill.id} className="gap-3 p-5">
                       <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center text-2xl shadow-inner shrink-0 group-hover:scale-110 transition-transform">
+                        <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center text-2xl shrink-0">
                           {getSkillIcon(skill.level)}
                         </div>
                         <div className="flex-1 min-w-0">
@@ -860,7 +911,7 @@ const ProfileScreen: React.FC<Props> = ({
                 })}
               </div>
             ) : (
-              <Card className="p-6 text-center border-border/50 shadow-sm">
+              <Card className="gap-3 p-5 text-center sm:p-6">
                 <Globe className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
                 <p className="text-sm font-bold text-foreground">No languages yet</p>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -868,19 +919,19 @@ const ProfileScreen: React.FC<Props> = ({
                 </p>
               </Card>
             )}
-            {isOwnProfile && (
+            {canManageLanguages && (
               <Button
                 variant="secondary"
                 onClick={() => navigate(Screen.MANAGE_LANGUAGES)}
                 className="w-full h-12 rounded-xl gap-2 font-bold"
               >
-                <Edit3 className="w-4 h-4" />
-                Update Skills
+                <Languages className="w-4 h-4" aria-hidden="true" />
+                {languagesForDisplay.length ? 'Manage languages' : 'Add languages'}
               </Button>
             )}
           </TabsContent>
 
-          <TabsContent value="changa" className="p-4 space-y-4 mt-0">
+          <TabsContent value="changa" className="mt-0 space-y-5 pt-4">
             <div className="flex gap-3">
               <Button
                 onClick={() => navigate(Screen.CHANGA)}
@@ -898,8 +949,10 @@ const ProfileScreen: React.FC<Props> = ({
                 <ChevronRight className="w-4 h-4" />
               </Button>
             </div>
-            {recentContributions.length > 0 ? (
-              <Card className="divide-y divide-border/60 overflow-hidden border-border/50 shadow-sm">
+            {isOwnProfile && ownerAccountId ? (
+              <ContributionHistory key={ownerAccountId} accountId={ownerAccountId} />
+            ) : recentContributions.length > 0 ? (
+              <Card className="divide-y divide-border/70 gap-0 overflow-hidden py-0">
                 {recentContributions.map((event) => {
                   const meta = event.status
                     ? (STATUS_META[event.status] ?? STATUS_META.submitted)
@@ -940,7 +993,7 @@ const ProfileScreen: React.FC<Props> = ({
                 })}
               </Card>
             ) : (
-              <Card className="p-6 text-center border-border/50 shadow-sm">
+              <Card className="gap-3 p-5 text-center sm:p-6">
                 <PenLine className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
                 <p className="text-sm font-bold text-foreground">
                   Your Changa history will appear here

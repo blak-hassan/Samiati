@@ -56,7 +56,7 @@ export function LanguageSelector({
         <Button
           variant="ghost"
           disabled={disabled || !hasCapabilities || selectableLanguages.length === 0}
-          className="h-9 max-w-full gap-1.5 rounded-full px-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground"
+          className="max-w-full gap-1.5 px-2 text-xs text-muted-foreground"
           aria-label={
             hasCapabilities && selectableLanguages.length
               ? `Conversation language: ${effectiveLanguage?.name}. Choose a language`
@@ -75,10 +75,10 @@ export function LanguageSelector({
       <PopoverContent
         side="top"
         align="start"
-        className="w-[min(21rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border-border bg-popover p-0 shadow-xl"
+        className="w-[min(21rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border-border/70 bg-popover p-0 shadow-md"
       >
-        <div className="border-b border-border p-4">
-          <p className="mb-1 font-semibold">Make yourself understood.</p>
+        <div className="border-b border-border/70 p-4">
+          <p className="mb-1 font-display font-semibold">Make yourself understood.</p>
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
             {!hasCapabilities || selectableLanguages.length === 0
               ? 'No text languages are currently available for this account.'
@@ -128,7 +128,7 @@ export function LanguageSelector({
                   <span className="text-xs text-muted-foreground">Text chat · experimental</span>
                 </span>
                 {effectiveLanguage?.code === language.code && (
-                  <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
                 )}
               </button>
             ))
@@ -141,7 +141,7 @@ export function LanguageSelector({
         </div>
         <Link
           href="/languages"
-          className="flex min-h-11 items-center border-t border-border px-4 text-sm font-medium text-primary hover:underline"
+          className="flex min-h-11 items-center border-t border-border/70 px-4 text-sm font-medium text-primary-ink hover:underline"
         >
           Explore all languages and availability →
         </Link>

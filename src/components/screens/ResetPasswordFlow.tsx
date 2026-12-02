@@ -1,7 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import React from 'react';
+import { AccountNotice, AccountPage } from '@/components/auth/AccountPage';
+import { Button } from '@/components/ui/button';
 import { isDemoMode } from '../../lib/appMode';
 import { Screen } from '../../types';
 
@@ -32,27 +33,22 @@ const ResetPasswordFlow: React.FC<Props> = ({ screen, navigate }) => {
         : liveMessage;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-6">
-      <section className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-8 text-center shadow-sm">
-        <h1 className="text-2xl font-bold">{title}</h1>
-        <p className="text-sm text-muted-foreground">{message}</p>
-        <Link
-          href={isDemo ? '/dashboard' : '/forgot-password'}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground"
-        >
-          {isDemo ? 'Back to Samiati' : 'Open account recovery'}
-        </Link>
+    <AccountPage>
+      <AccountNotice
+        title={title}
+        description={message}
+        href={isDemo ? '/dashboard' : '/forgot-password'}
+        action={isDemo ? 'Back to Samiati' : 'Open account recovery'}
+      >
         {screen !== Screen.FORGOT_PASSWORD && (
-          <button
-            type="button"
-            onClick={() => navigate(Screen.SIGN_IN)}
-            className="block w-full text-sm font-medium text-primary hover:underline"
-          >
-            Return to sign in
-          </button>
+          <div>
+            <Button type="button" variant="ghost" onClick={() => navigate(Screen.SIGN_IN)}>
+              Return to sign in
+            </Button>
+          </div>
         )}
-      </section>
-    </main>
+      </AccountNotice>
+    </AccountPage>
   );
 };
 

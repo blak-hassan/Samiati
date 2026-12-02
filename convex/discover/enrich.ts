@@ -1,46 +1,10 @@
 import { v } from 'convex/values';
 import { internalAction, internalMutation, internalQuery } from '../_generated/server';
 import { internal } from '../_generated/api';
-import { requireLegacyAi } from '../lib/capabilities';
 
 // =============================================================================
 // AI ENRICHMENT — Summary Generation, Trend Scoring
 // =============================================================================
-
-const SUNFLOWER_URL = 'https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B';
-
-async function callSunflower(
-  messages: { role: string; content: string }[],
-  maxTokens = 512,
-  temperature = 0.3
-): Promise<string> {
-  requireLegacyAi();
-  const apiKey = process.env.HUGGINGFACE_API_KEY;
-  if (!apiKey) throw new Error('HUGGINGFACE_API_KEY not configured');
-
-  const response = await fetch(SUNFLOWER_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'BlakHasan/Sunflower-Gemma4-E2B',
-      messages,
-      max_tokens: maxTokens,
-      temperature,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`[Discover Enrich] API Error (${response.status}):`, errorText);
-    throw new Error(`API error: ${response.status}`);
-  }
-
-  const result = await response.json();
-  return result?.choices?.[0]?.message?.content?.trim() || '';
-}
 
 // Enrich clusters with AI-generated summaries
 export const enrichClusters = internalAction({

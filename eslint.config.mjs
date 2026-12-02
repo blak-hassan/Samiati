@@ -19,7 +19,10 @@ const eslintConfig = defineConfig([
     ".turbo/**",
     "coverage/**",
     "dist/**",
+    "convex/_generated/**",
     // Agent worktrees and bundled coding-agent tools are not application code.
+    ".97-work/**",
+    ".fix-work/**",
     "**/.worktrees/**",
     "**/worktrees/**",
     "**/.agent/**",

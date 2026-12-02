@@ -1,7 +1,7 @@
 'use client';
 
 import { useUser as useClerkUser } from '@clerk/nextjs';
-import { useUser as useMockUser } from '@/app/MockProviders';
+import { useUser as useMockUser, type DemoProfile } from '@/app/MockProviders';
 import { isDemoMode } from '@/lib/appMode';
 import {
   Challenge,
@@ -30,10 +30,13 @@ export function useAppUser() {
     const mock = data as ReturnType<typeof useMockUser>;
     return {
       user: mock.user,
+      setProfileImage: undefined,
       isLoaded: mock.isLoaded,
       isSignedIn: mock.isSignedIn,
       // Real account details, used by the Account settings screen.
       email: mock.user?.primaryEmailAddress?.emailAddress ?? null,
+      demoProfile: mock.demoProfile,
+      setDemoProfile: mock.setDemoProfile,
       twoFactorEnabled: false,
       languages: mock.languages,
       setLanguages: mock.setLanguages,
@@ -58,6 +61,7 @@ export function useAppUser() {
       fullName: string | null;
       username: string | null;
       imageUrl: string;
+      setProfileImage: (params: { file: File | null }) => Promise<{ publicUrl: string | null }>;
       primaryEmailAddress?: { emailAddress: string } | null;
       twoFactorEnabled?: boolean;
     } | null;
@@ -68,10 +72,13 @@ export function useAppUser() {
   const noopState = () => {};
   return {
     user: clerk.user ?? null,
+    setProfileImage: clerk.user?.setProfileImage.bind(clerk.user),
     isLoaded: clerk.isLoaded,
     isSignedIn: !!clerk.user,
     // Real account details, used by the Account settings screen.
     email: clerk.user?.primaryEmailAddress?.emailAddress ?? null,
+    demoProfile: null as DemoProfile | null,
+    setDemoProfile: noop as (patch: Partial<DemoProfile>) => void,
     twoFactorEnabled: clerk.user?.twoFactorEnabled ?? false,
     languages: [] as LanguageSkill[],
     setLanguages: noopState as (languages: LanguageSkill[]) => void,

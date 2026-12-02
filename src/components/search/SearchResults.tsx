@@ -54,7 +54,11 @@ export default function SearchResults({
   conversationId,
   language,
 }: SearchResultsProps) {
-  const [view, setView] = useState<'answer' | 'reading' | 'images'>('answer');
+  const [selectedView, setView] = useState<'answer' | 'reading' | 'images'>('answer');
+  const view =
+    (selectedView === 'reading' && !sources.length) || (selectedView === 'images' && !images.length)
+      ? 'answer'
+      : selectedView;
   const [actionStatus, setActionStatus] = useState('');
   const [copied, setCopied] = useState<'answer' | 'share' | null>(null);
 
@@ -74,7 +78,7 @@ export default function SearchResults({
 
   if (error)
     return (
-      <div role="alert" className="rounded-2xl border border-destructive bg-destructive/5 p-5">
+      <div role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <AlertTriangle className="size-4 text-destructive" />
           We could not finish that answer.
@@ -97,7 +101,7 @@ export default function SearchResults({
             type="button"
             variant="ghost"
             aria-pressed={view === 'answer'}
-            className={cn('min-h-11 rounded-lg text-xs', view === 'answer' && 'bg-secondary')}
+            className={cn('min-h-11 rounded-xl text-xs', view === 'answer' && 'bg-primary/10')}
             onClick={() => setView('answer')}
           >
             Answer
@@ -108,8 +112,8 @@ export default function SearchResults({
               variant="ghost"
               aria-pressed={view === 'reading'}
               className={cn(
-                'min-h-11 gap-2 rounded-lg text-xs',
-                view === 'reading' && 'bg-secondary'
+                'min-h-11 gap-2 rounded-xl text-xs',
+                view === 'reading' && 'bg-primary/10'
               )}
               onClick={() => setView('reading')}
             >
@@ -123,8 +127,8 @@ export default function SearchResults({
               variant="ghost"
               aria-pressed={view === 'images'}
               className={cn(
-                'min-h-11 gap-2 rounded-lg text-xs',
-                view === 'images' && 'bg-secondary'
+                'min-h-11 gap-2 rounded-xl text-xs',
+                view === 'images' && 'bg-primary/10'
               )}
               onClick={() => setView('images')}
             >
@@ -220,7 +224,7 @@ export default function SearchResults({
                   href={image.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-w-0 overflow-hidden rounded-xl border border-border bg-card transition-colors hover:bg-secondary"
+                  className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <div className="aspect-square overflow-hidden bg-muted">
                     <Image

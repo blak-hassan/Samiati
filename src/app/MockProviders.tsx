@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, ReactNode, useMemo, useState } from 'react';
+import React, { createContext, useContext, ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ContributionItem,
   LanguageSkill,
@@ -33,6 +33,26 @@ interface MockUser {
   };
 }
 
+/** Demo-only copy of the editable profile fields, persisted in browser storage. */
+export interface DemoProfile {
+  name: string;
+  bio: string;
+  location: string;
+  culturalBackground: string;
+  avatar: string;
+}
+
+const DEFAULT_MOCK_AVATAR =
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo';
+
+const DEFAULT_DEMO_PROFILE: DemoProfile = {
+  name: 'Mock User',
+  bio: '',
+  location: '',
+  culturalBackground: '',
+  avatar: DEFAULT_MOCK_AVATAR,
+};
+
 // --- Mock Clerk ---
 interface UserContextType {
   user: MockUser | null;
@@ -57,15 +77,19 @@ interface UserContextType {
   markAsRead: (id: string) => void;
   challenges: Challenge[];
   addChallenge: (challenge: Challenge) => void;
+  demoProfile: DemoProfile;
+  setDemoProfile: (patch: Partial<DemoProfile>) => void;
 }
 
 const MockUserContext = createContext<UserContextType | null>(null);
 
 const STORAGE_KEYS = {
+  languages: 'samiati_demo_profile_languages',
   contributions: 'samiati_my_contributions',
   moderationItems: 'samiati_moderation_items',
   notifications: 'samiati_notifications',
   challenges: 'samiati_challenges',
+  profile: 'samiati_demo_profile',
 } as const;
 
 const loadStoredState = <T,>(key: string, fallback: T): T => {
@@ -84,7 +108,6 @@ const persistStoredState = <T,>(key: string, value: T) => {
   if (typeof window === 'undefined') return;
 
   try {
-    console.log(`Persisting ${key}:`, value);
     localStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
     console.error(`Failed to persist ${key} to localStorage`, error);
@@ -97,13 +120,18 @@ let globalModerationItems: ValidationItem[] = [];
 let globalNotifications: NotificationItem[] = [];
 let globalChallenges: Challenge[] = [];
 let globalLanguages: LanguageSkill[] = [];
+let globalDemoProfile: DemoProfile = { ...DEFAULT_DEMO_PROFILE };
 let globalInitialized = false;
 
 function initializeGlobalState() {
   if (globalInitialized) return;
   globalInitialized = true;
 
-  globalLanguages = MOCK_USER_LANGUAGES;
+  globalLanguages = loadStoredState<LanguageSkill[]>(STORAGE_KEYS.languages, MOCK_USER_LANGUAGES);
+  globalDemoProfile = {
+    ...DEFAULT_DEMO_PROFILE,
+    ...loadStoredState<Partial<DemoProfile>>(STORAGE_KEYS.profile, {}),
+  };
   const storedContributions = loadStoredState<ContributionItem[]>(STORAGE_KEYS.contributions, []);
   globalMyContributions =
     storedContributions.length > 0 ? storedContributions : MOCK_MY_CONTRIBUTIONS;
@@ -120,16 +148,19 @@ function initializeGlobalState() {
 }
 
 export const ClerkProvider = ({ children }: { children: ReactNode }) => {
+  const [demoProfile, setDemoProfileInternal] = useState<DemoProfile>(() => {
+    initializeGlobalState();
+    return globalDemoProfile;
+  });
   const mockUser = useMemo(
     () => ({
       id: 'u_current',
-      fullName: 'Mock User',
+      fullName: demoProfile.name || DEFAULT_DEMO_PROFILE.name,
       username: 'you',
-      imageUrl:
-        'https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo',
+      imageUrl: demoProfile.avatar || DEFAULT_MOCK_AVATAR,
       primaryEmailAddress: { emailAddress: 'mock@example.com' },
     }),
-    []
+    [demoProfile]
   );
 
   // Lazy state initialization — restores persisted user data from localStorage
@@ -137,6 +168,11 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
     initializeGlobalState();
     return globalLanguages;
   });
+  useEffect(() => {
+    if (globalLanguages === languages) return;
+    globalLanguages = languages;
+    persistStoredState(STORAGE_KEYS.languages, languages);
+  }, [languages]);
   const [myContributions, setMyContributionsInternal] = useState<ContributionItem[]>(
     () => globalMyContributions
   );
@@ -362,6 +398,12 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
     setChallengesInternal(globalChallenges);
   };
 
+  const setDemoProfile = (patch: Partial<DemoProfile>) => {
+    globalDemoProfile = { ...globalDemoProfile, ...patch };
+    persistStoredState(STORAGE_KEYS.profile, globalDemoProfile);
+    setDemoProfileInternal(globalDemoProfile);
+  };
+
   return (
     <MockUserContext.Provider
       value={{
@@ -383,6 +425,8 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => {
         markAsRead,
         challenges,
         addChallenge,
+        demoProfile,
+        setDemoProfile,
       }}
     >
       {children}
@@ -412,39 +456,17 @@ export const useUser = () => {
       markAsRead: () => {},
       challenges: [],
       addChallenge: () => {},
+      demoProfile: { ...DEFAULT_DEMO_PROFILE },
+      setDemoProfile: () => {},
     }
   );
 };
-
-export const useAuth = () => ({
-  userId: 'u_current',
-  sessionId: 'sess_mock',
-  getToken: async () => 'mock_token',
-  isLoaded: true,
-  isSignedIn: true,
-});
 
 export const useClerk = () => ({
   signOut: (cb?: () => void) => {
     cb?.();
   },
 });
-
-// --- Mock Convex ---
-export const ConvexProviderWithClerk = ({ children }: { children: ReactNode }) => {
-  return <>{children}</>;
-};
-
-export const useQuery = (_name: string, _args?: unknown) => {
-  return null; // Return null as default for mock queries
-};
-
-export const useMutation = (_name: string) => {
-  return async (_args?: unknown) => {
-    // Mock mutation call
-    return null;
-  };
-};
 
 export const MockProviders = ({ children }: { children: ReactNode }) => {
   return <ClerkProvider>{children}</ClerkProvider>;

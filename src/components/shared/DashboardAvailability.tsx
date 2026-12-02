@@ -6,6 +6,7 @@ import { getDashboardRouteDecision } from '../../lib/betaRoutes';
 import { BetaFeatureUnavailable } from './BetaFeatureUnavailable';
 import { ServiceUnavailable } from './ServiceUnavailable';
 import LocalChangaPreview from '../changa/LocalChangaPreview';
+import { isDemoMode } from '@/lib/appMode';
 
 /** Resolve the route policy before React mounts any page-owned hooks or SDKs. */
 export function DashboardAvailability({ children }: { children: ReactNode }) {
@@ -21,11 +22,11 @@ export function DashboardAvailability({ children }: { children: ReactNode }) {
   if (decision.kind === 'unknown') {
     return <BetaFeatureUnavailable feature="This page" unknown />;
   }
-  // These two exact pages use connected profile hooks directly. Other core
-  // pages provide their own offline/account boundary before mounting SDK hooks.
+  // The demo language editor uses browser storage and needs no account SDK.
   if (
     !process.env.NEXT_PUBLIC_CONVEX_URL &&
-    (pathname === '/dashboard/edit-profile' || pathname === '/dashboard/settings/languages')
+    (pathname === '/dashboard/edit-profile' ||
+      (pathname === '/dashboard/settings/languages' && !isDemoMode))
   ) {
     return (
       <ServiceUnavailable

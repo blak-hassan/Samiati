@@ -369,36 +369,6 @@ export interface Community {
 }
 
 // Moderation Types
-export interface Report {
-  id: string;
-  type: 'comment' | 'link' | 'post';
-  targetId: string;
-  targetContent: string;
-  contextTitle: string;
-  contextId?: string;
-  reasons: string[];
-  reporter: {
-    id: string;
-    handle: string;
-    avatar: string;
-    name: string;
-  };
-  otherReporters?: number; // Count of duplicate reports
-  timestamp: number;
-  status: 'pending' | 'approved' | 'hidden' | 'deleted' | 'warned';
-  resolvedAt?: number;
-  resolvedBy?: string;
-  moderatorNotes?: string;
-}
-
-export interface ModeratorStats {
-  totalReports: number;
-  resolvedToday: number;
-  pendingReports: number;
-  avgResolutionTime: number; // in minutes
-  userResolvedCount: number; // This moderator's stats
-}
-
 export interface ValidationItem {
   id: string;
   type: 'Story' | 'Word' | 'Proverb' | 'Song' | 'Phrases' | 'Translation';
@@ -455,23 +425,6 @@ export interface LanguageHealth {
   healthPercent: number; // 0-100
   targetContributions: number;
   isUserModerator: boolean;
-}
-
-export interface ModeratorRoleDetails {
-  userId: string;
-  languages: string[]; // Language codes they can moderate
-  assignedAt: number;
-  level: 'junior' | 'senior' | 'lead';
-}
-
-export enum ReportReason {
-  SPAM = 'Spam',
-  HATE_SPEECH = 'Hate Speech',
-  MISINFORMATION = 'Misinformation',
-  INAPPROPRIATE = 'Inappropriate',
-  MALICIOUS_LINK = 'Malicious Link',
-  HARASSMENT = 'Harassment',
-  OTHER = 'Other',
 }
 
 export type UserRole = 'admin' | 'moderator' | 'member' | 'guest';

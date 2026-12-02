@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import LegalLinks from '@/components/legal/LegalLinks';
+import { Button } from '@/components/ui/button';
 
 interface CheckoutFormProps {
   plan: 'free' | 'learner' | 'fluent';
@@ -59,21 +60,25 @@ export function CheckoutForm({ plan, onSuccess, onCancel }: CheckoutFormProps) {
   if (plan === 'free') {
     return (
       <div className="space-y-6">
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+        <div className="rounded-xl border border-border/70 bg-muted/35 p-3 text-sm text-muted-foreground">
           Start using Samiati for free with basic features.
         </div>
         <LegalLinks />
 
-        <button
+        <Button
+          type="button"
           onClick={handleCheckout}
           disabled={loading}
-          className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          className="min-h-11 w-full rounded-xl"
         >
           {loading ? 'Processing...' : 'Get Started Free'}
-        </button>
+        </Button>
 
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-foreground"
+          >
             {error}
           </div>
         )}
@@ -83,7 +88,7 @@ export function CheckoutForm({ plan, onSuccess, onCancel }: CheckoutFormProps) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+      <div className="rounded-xl border border-border/70 bg-muted/35 p-3 text-sm text-muted-foreground">
         You will be redirected to Paystack to complete your payment securely.
       </div>
       <LegalLinks />
@@ -99,26 +104,32 @@ export function CheckoutForm({ plan, onSuccess, onCancel }: CheckoutFormProps) {
         . Statutory rights are unaffected.
       </p>
 
-      <button
+      <Button
+        type="button"
         onClick={handleCheckout}
         disabled={loading}
-        className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        className="min-h-11 w-full rounded-xl"
       >
         {loading ? 'Processing...' : `Pay ${prices[plan].display}/month`}
-      </button>
+      </Button>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-foreground"
+        >
           {error}
         </div>
       )}
 
-      <button
+      <Button
+        type="button"
+        variant="ghost"
         onClick={onCancel}
-        className="w-full text-sm text-muted-foreground hover:text-foreground"
+        className="min-h-11 w-full rounded-xl"
       >
         Cancel
-      </button>
+      </Button>
     </div>
   );
 }

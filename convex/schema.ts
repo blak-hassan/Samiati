@@ -27,6 +27,21 @@ import {
   changaValidationVoteValidator,
 } from './changa/validators';
 
+export const productFeedbackKind = v.union(v.literal('feature'), v.literal('bug'));
+export const productFeedbackStatus = v.union(
+  v.literal('open'),
+  v.literal('gathering-interest'),
+  v.literal('investigating'),
+  v.literal('planned'),
+  v.literal('in-progress'),
+  v.literal('completed'),
+  v.literal('declined')
+);
+export const productFeedbackTag = v.union(
+  v.literal('chat'), v.literal('languages'), v.literal('accessibility'),
+  v.literal('mobile'), v.literal('account'), v.literal('other')
+);
+
 export default defineSchema({
   users: defineTable({
     name: v.string(),
@@ -98,6 +113,49 @@ export default defineSchema({
     .index('by_handle', ['handle'])
     .index('by_role', ['role'])
     .index('by_isOnline', ['isOnline']),
+
+  productFeedbackPosts: defineTable({
+    authorId: v.id('users'),
+    kind: productFeedbackKind,
+    status: productFeedbackStatus,
+    tag: v.optional(productFeedbackTag),
+    title: v.string(),
+    body: v.string(),
+    searchText: v.string(),
+    createdAt: v.number(),
+    votes: v.number(),
+    commentCount: v.number(),
+    trendingScore: v.number(),
+    visibility: v.union(v.literal('listed'), v.literal('merged'), v.literal('hidden')),
+    mergedInto: v.optional(v.id('productFeedbackPosts')),
+  })
+    .index('by_new', ['visibility', 'createdAt'])
+    .index('by_top', ['visibility', 'votes', 'createdAt'])
+    .index('by_trending', ['visibility', 'trendingScore', 'createdAt'])
+    .searchIndex('search_text', {
+      searchField: 'searchText',
+      filterFields: ['visibility', 'kind', 'status', 'tag'],
+    }),
+
+  productFeedbackComments: defineTable({
+    postId: v.id('productFeedbackPosts'),
+    parentId: v.optional(v.id('productFeedbackComments')),
+    authorId: v.id('users'),
+    body: v.string(),
+    votes: v.number(),
+    pinned: v.boolean(),
+    hidden: v.boolean(),
+  }).index('by_post', ['postId']),
+
+  productFeedbackVotes: defineTable({
+    target: v.union(v.id('productFeedbackPosts'), v.id('productFeedbackComments')),
+    userId: v.id('users'),
+  }).index('by_target_user', ['target', 'userId']),
+
+  productFeedbackFollows: defineTable({
+    postId: v.id('productFeedbackPosts'),
+    userId: v.id('users'),
+  }).index('by_post_user', ['postId', 'userId']),
 
   conversations: defineTable({
     title: v.string(),
@@ -1162,7 +1220,11 @@ export default defineSchema({
     .index('by_clerkId', ['clerkId'])
     .index('by_visitorId', ['visitorId']),
 
-  // Singleton row (key: "global") — O(1) live counter for the waitlist UI.
+  musheneeWaitlist: defineTable({
+    memberKey: v.string(),
+  }).index('by_memberKey', ['memberKey']),
+
+  // One row per waitlist for a live total without scanning registrations.
   waitlistStats: defineTable({
     key: v.string(),
     count: v.number(),

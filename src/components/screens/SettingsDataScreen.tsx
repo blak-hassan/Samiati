@@ -325,6 +325,12 @@ const SettingsDataContent: React.FC<Props> = ({
               </span>
             }
           />
+          <a
+            className="block p-4 text-sm font-semibold text-foreground underline"
+            href="mailto:hasb8882@gmail.com?subject=Samiati%20data%20deletion%20request"
+          >
+            Request data deletion
+          </a>
           {onManageAccount ? (
             <SettingsRow
               id="data.manageAccount"

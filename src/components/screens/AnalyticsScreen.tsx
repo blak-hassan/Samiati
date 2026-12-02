@@ -59,7 +59,6 @@ const StatCard: React.FC<{
 const ProgressBar: React.FC<{ label: string; value: number; max?: number; color: string }> = ({
   label,
   value,
-  max = 100,
   color,
 }) => (
   <div className="space-y-1">

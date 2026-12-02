@@ -8,8 +8,11 @@ import { type Language } from '@/components/chat/LanguageSelector';
 import SamiatiLogo from '@/components/SamiatiLogo';
 import SearchHero from '@/components/search/SearchHero';
 import SearchPhaseIndicator from '@/components/search/SearchPhaseIndicator';
+import SuggestionSentences from '@/components/search/SuggestionSentences';
 import {
-  searchWithRelatedContent,
+  fetchCommonsImages,
+  fetchWikipediaLinks,
+  getWikiLangCode,
   type SearchImage,
   type SearchAttachment,
 } from '@/services/sunflowerService';
@@ -95,7 +98,7 @@ function ThreadMessage({
       className={cn('min-w-0 py-2', msg.sender === 'user' && 'flex justify-end')}
     >
       {msg.sender === 'user' ? (
-        <div className="max-w-[90%] rounded-2xl rounded-br-md border border-border bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
+        <div className="max-w-[90%] rounded-2xl rounded-br-md border border-border/70 bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
           <p className="whitespace-pre-wrap">{msg.text}</p>
           {settings.showTimestamps && validTimestamp && (
             <time
@@ -108,7 +111,7 @@ function ThreadMessage({
         </div>
       ) : (
         <div className="min-w-0">
-          <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary">
+          <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-foreground">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-ai" />
             Samiati
           </p>
@@ -116,7 +119,7 @@ function ThreadMessage({
             <>
               <p className="whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">{msg.text}</p>
               {msg.translatedText && (
-                <details className="mt-3 rounded-xl border border-border p-3">
+                <details className="mt-3 rounded-xl border border-border/70 bg-card p-3">
                   <summary className="cursor-pointer text-sm font-medium">
                     View saved translation
                   </summary>
@@ -194,6 +197,8 @@ function ChatSurface({
   managedGeneration,
 }: Props) {
   const { settings, updateSetting } = useSettings();
+  const showRelatedReading = settings.webSearch;
+  const showRelatedImages = settings.visualAnswers && !settings.dataSaver;
   const initialLanguageCode =
     getSavedLanguageCode(activeConversation) ?? settings.preferredLanguage;
   const [selectedLanguageCode, setSelectedLanguageCode] = useState(initialLanguageCode);
@@ -303,7 +308,7 @@ function ChatSurface({
     () => () => {
       relatedContentRef.current?.abort();
     },
-    []
+    [showRelatedReading, showRelatedImages]
   );
 
   const beginSignIn = useCallback(
@@ -383,16 +388,29 @@ function ChatSurface({
           ...(documentText ? { document: documentText } : {}),
         });
         setAttachments([]);
-        void searchWithRelatedContent({
-          query: searchQuery,
-          language: submittedLanguage.code,
-          dataSaver: settings.dataSaver,
-          signal: relatedContent.signal,
-          // Related material is loaded independently; it is never sent as generation grounding.
-          search: async () => null,
-          onSources: setSources,
-          onImages: setImages,
-        }).catch(() => {});
+        const { signal } = relatedContent;
+        if (signal.aborted) return;
+        // These helpers return empty results while enrichment is deferred.
+        // Neither preference changes the text generation request.
+        if (showRelatedReading) {
+          void fetchWikipediaLinks(
+            searchQuery,
+            getWikiLangCode(submittedLanguage.code),
+            undefined,
+            signal
+          )
+            .then((results) => {
+              if (!signal.aborted) setSources(results);
+            })
+            .catch(() => {});
+        }
+        if (showRelatedImages) {
+          void fetchCommonsImages(searchQuery, undefined, signal)
+            .then((results) => {
+              if (!signal.aborted) setImages(results);
+            })
+            .catch(() => {});
+        }
       } catch {
         setStatus(
           'The request could not be confirmed. Check this conversation before sending a new question.'
@@ -408,7 +426,8 @@ function ChatSurface({
       managedGeneration,
       selectedLanguage,
       attachments,
-      settings.dataSaver,
+      showRelatedReading,
+      showRelatedImages,
       languageFallback,
       initialLanguageCode,
       serverMessages,
@@ -507,12 +526,12 @@ function ChatSurface({
         onChatSelect={(id) => navigate(Screen.HOME_CHAT, { chatId: id })}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-1 px-4 sm:px-8">
+        <header className="z-20 flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/35 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              className="size-11 lg:hidden"
+              className="size-11 rounded-full lg:hidden"
               onClick={() => setIsNavOpen(true)}
               aria-label="Open conversation history"
               aria-expanded={isNavOpen}
@@ -524,25 +543,25 @@ function ChatSurface({
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full"
+              className="size-11 rounded-full"
               onClick={() => navigate(Screen.DISCOVER)}
               aria-label="Rada..."
               title="Rada..."
             >
-              <Compass className="size-4" />
+              <Compass className="size-5" />
             </Button>
             {user && !welcomeMode ? (
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-11"
+                className="size-11 rounded-full"
                 onClick={handleNewChat}
                 aria-label="Start a new chat"
               >
                 <SquarePen className="size-4" />
               </Button>
             ) : !user ? (
-              <Button variant="outline" className="h-11 px-3 text-xs" onClick={handleSignIn}>
+              <Button variant="outline" className="min-h-11 rounded-xl" onClick={handleSignIn}>
                 Sign in
               </Button>
             ) : null}
@@ -562,12 +581,20 @@ function ChatSurface({
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           {welcomeMode ? (
-            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+3rem)] flex-col items-center justify-center px-4 py-8 sm:px-6">
-              <div className="mb-4 flex shrink-0 justify-center">
-                <h1 className="sr-only">Samiati — Experience Your Culture</h1>
-                <SamiatiLogo size={72} />
+            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+4rem)] flex-col items-center justify-center px-4 py-6 sm:px-8 sm:py-10">
+              <div className="w-full rounded-3xl border border-primary/25 bg-linear-to-br from-primary/15 via-card/70 to-card/40 p-4 sm:p-6">
+                <div className="mb-4 flex justify-center">
+                  <h1 className="sr-only">Samiati — Experience Your Culture</h1>
+                  <SamiatiLogo size={72} />
+                </div>
+                <SearchHero {...composerProps} />
               </div>
-              <SearchHero {...composerProps} />
+              {settings.homepageSuggestions && (
+                <SuggestionSentences
+                  selectedLanguage={selectedLanguage ?? undefined}
+                  onSelect={setQuery}
+                />
+              )}
               <div
                 role="status"
                 aria-live="polite"
@@ -578,7 +605,7 @@ function ChatSurface({
               {managedGeneration?.unresolved && (
                 <Button
                   variant="outline"
-                  className="mt-2 min-h-11"
+                  className="mt-2 min-h-11 rounded-xl"
                   onClick={() => {
                     managedGeneration.confirmUnresolved();
                     setStatus('You may now send a new question.');
@@ -590,7 +617,7 @@ function ChatSurface({
             </div>
           ) : (
             <div
-              className="mx-auto w-full max-w-[var(--app-content-width)] space-y-5 px-4 py-8 sm:px-6"
+              className="mx-auto w-full max-w-[calc(var(--app-content-width)+4rem)] space-y-5 px-4 py-6 sm:px-8 sm:py-10"
               aria-busy={isSearching}
             >
               <p className="mb-5 text-xs text-muted-foreground">
@@ -607,9 +634,9 @@ function ChatSurface({
                   {message.id === latestMessageId ? (
                     <SearchResults
                       answer={message.text}
-                      sources={sources}
+                      sources={showRelatedReading ? sources : []}
                       followUps={[]}
-                      images={images}
+                      images={showRelatedImages ? images : []}
                       onFollowUpSelect={setQuery}
                       audioDisabledReason={voiceDisabledReason}
                       contextType="search"
@@ -635,7 +662,7 @@ function ChatSurface({
                   {request?.status === 'unknown' && managedGeneration?.recover && (
                     <Button
                       variant="outline"
-                      className="min-h-11"
+                      className="min-h-11 rounded-xl"
                       onClick={() => void managedGeneration.recover()}
                     >
                       Check status
@@ -647,7 +674,7 @@ function ChatSurface({
           )}
         </main>
         {!welcomeMode && (
-          <div className="relative shrink-0 border-t border-border bg-background px-3 pt-3 pb-2 sm:px-6">
+          <div className="relative shrink-0 border-t border-border/70 bg-card/35 px-4 pt-3 pb-2 sm:px-8">
             {showScrollBtn && (
               <Button
                 variant="outline"
@@ -677,7 +704,7 @@ function ChatSurface({
               {managedGeneration?.unresolved && (
                 <Button
                   variant="outline"
-                  className="mx-auto mt-2 flex min-h-11"
+                  className="mx-auto mt-2 flex min-h-11 rounded-xl"
                   onClick={() => {
                     managedGeneration.confirmUnresolved();
                     setStatus('You may now send a new question.');

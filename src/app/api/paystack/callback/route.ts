@@ -15,11 +15,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    await request.json();
 
     // Paystack sends webhook events here
     // Verify the webhook signature in production
-    console.log('Paystack webhook:', body);
 
     return NextResponse.json({ status: 'ok' });
   } catch (error) {

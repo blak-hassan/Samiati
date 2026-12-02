@@ -2,15 +2,7 @@
 
 import React, { useState } from 'react';
 import { Screen } from '@/types';
-import {
-  FileText,
-  Filter,
-  Download,
-  ArrowLeft,
-  ChevronDown,
-  StickyNote,
-  SearchX,
-} from 'lucide-react';
+import { Filter, ArrowLeft, ChevronDown, StickyNote, SearchX } from 'lucide-react';
 
 interface Props {
   navigate: (screen: Screen) => void;
@@ -205,7 +197,7 @@ export const ModerationLogContent: React.FC<{ isEmbedded?: boolean }> = ({
   );
 };
 
-const ModerationLogScreen: React.FC<Props> = ({ navigate, goBack }) => {
+const ModerationLogScreen: React.FC<Props> = ({ goBack }) => {
   return (
     <div className="flex flex-col min-h-screen bg-background-light dark:bg-background-dark transition-colors duration-300">
       <header className="flex items-center p-4 sticky top-0 bg-background-light dark:bg-background-dark z-10 border-b border-black/5 dark:border-transparent">

@@ -1,18 +1,14 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { NavigateFn, Screen, Message } from '@/types';
+import { NavigateFn, Message } from '@/types';
 import { cn } from '@/lib/utils';
 import {
   ArrowLeft,
-  Phone,
-  MoreVertical,
   Plus,
   Smile,
   Send,
   Mic,
-  Check,
-  CheckCheck,
   Image as ImageIcon,
   FileText,
   Camera,
@@ -33,19 +29,15 @@ interface Props {
 }
 
 const DirectMessageScreen: React.FC<Props> = ({
-  navigate,
   goBack,
-  chatId,
   chatUser,
   initialMessages,
   onSendMessage,
 }) => {
-  const [activeChatId, setActiveChatId] = useState<string | null>(chatId || null);
   const [messages, setMessages] = useState<Message[]>(() => initialMessages || []);
   const [inputText, setInputText] = useState('');
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isAttachmentOpen, setIsAttachmentOpen] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
+  const [isTyping] = useState(false);
   const { upload, isUploading } = useUploadFile();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -54,16 +46,8 @@ const DirectMessageScreen: React.FC<Props> = ({
   const [recordingDuration, setRecordingDuration] = useState(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const attachmentRef = useRef<HTMLDivElement>(null);
   const recordingInterval = useRef<NodeJS.Timeout | null>(null);
-
-  /* Mock Init logic removed - reliance on parent for data */
-  /*
-  useEffect(() => {
-    // ...
-  }, [chatId, chatUser, activeChatId]);
-  */
 
   // Scroll to bottom
   useEffect(() => {
@@ -74,9 +58,6 @@ const DirectMessageScreen: React.FC<Props> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsMenuOpen(false);
-      }
       if (attachmentRef.current && !attachmentRef.current.contains(event.target as Node)) {
         setIsAttachmentOpen(false);
       }
@@ -87,8 +68,7 @@ const DirectMessageScreen: React.FC<Props> = ({
 
   const handleSend = async (
     type: 'text' | 'image' | 'voice' = 'text',
-    content: string = inputText,
-    duration?: string
+    content: string = inputText
   ) => {
     if (type === 'text' && !content.trim()) return;
 
@@ -100,7 +80,6 @@ const DirectMessageScreen: React.FC<Props> = ({
       return;
     } else {
       // Voice note fallback
-      console.log('Voice sending not fully wired yet', type, content);
       setMessages((prev) => [
         ...prev,
         {
@@ -137,11 +116,7 @@ const DirectMessageScreen: React.FC<Props> = ({
     if (isRecording) {
       // Stop & Send
       if (recordingInterval.current) clearInterval(recordingInterval.current);
-      const mins = Math.floor(recordingDuration / 60);
-      const secs = recordingDuration % 60;
-      const durationStr = `${mins}:${secs.toString().padStart(2, '0')}`;
-
-      handleSend('voice', 'Voice Message', durationStr);
+      handleSend('voice', 'Voice Message');
       setIsRecording(false);
       setRecordingDuration(0);
     } else {
@@ -158,19 +133,6 @@ const DirectMessageScreen: React.FC<Props> = ({
     const mins = Math.floor(recordingDuration / 60);
     const secs = recordingDuration % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'read':
-        return <CheckCheck className="w-3 h-3 text-rasta-green" />;
-      case 'delivered':
-        return <CheckCheck className="w-3 h-3 text-muted-foreground/50" />;
-      case 'sent':
-        return <Check className="w-3 h-3 text-muted-foreground/50" />;
-      default:
-        return null;
-    }
   };
 
   const user = chatUser || { name: 'Chat', avatar: '', isOnline: false };

@@ -1,6 +1,5 @@
 ﻿'use client';
 import React, { useState, useEffect } from 'react';
-import { Screen } from '@/types';
 import {
   Lock,
   ChevronUp,
@@ -13,7 +12,6 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 
 interface Props {

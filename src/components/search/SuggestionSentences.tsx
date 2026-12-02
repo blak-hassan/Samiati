@@ -28,7 +28,7 @@ export default function SuggestionSentences({
   selectedLanguage,
   onSelect,
 }: {
-  selectedLanguage: Language;
+  selectedLanguage?: Language;
   onSelect: (query: string) => void;
 }) {
   return (
@@ -43,9 +43,9 @@ export default function SuggestionSentences({
             key={title}
             type="button"
             onClick={() => onSelect(query)}
-            className="group flex min-h-28 items-start gap-3 rounded-xl border border-border bg-card/40 p-4 text-left transition-colors duration-200 hover:bg-card"
+            className="group flex min-h-28 items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
-            <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <Icon className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">{title}</span>
               <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
@@ -56,10 +56,11 @@ export default function SuggestionSentences({
           </button>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-        Write your own question in {selectedLanguage.name}. Examples in more languages will follow
-        community review.
-      </p>
+      {selectedLanguage && (
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          You can also write your own question in {selectedLanguage.name}.
+        </p>
+      )}
     </section>
   );
 }

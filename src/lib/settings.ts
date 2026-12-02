@@ -12,6 +12,8 @@
  *   - `account` -> persisted on the Convex `users` row, shared across devices.
  */
 
+import { FEEDBACK_PATH } from './productFeedback';
+
 export const SETTINGS_STORAGE_KEY = 'samiati:settings:v1';
 
 export type SettingsScope = 'device' | 'account' | 'profile';
@@ -41,6 +43,9 @@ export interface DeviceSettings {
   chatWidth: ChatWidth;
   reduceMotion: boolean;
   highContrast: boolean;
+  visualAnswers: boolean;
+  homepageSuggestions: boolean;
+  webSearch: boolean;
   // Chat
   preferredLanguage: string;
   showTimestamps: boolean;
@@ -85,6 +90,9 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   chatWidth: 'default',
   reduceMotion: false,
   highContrast: false,
+  visualAnswers: false,
+  homepageSuggestions: true,
+  webSearch: false,
   preferredLanguage: 'sw',
   showTimestamps: true,
   timeFormat: '24h',
@@ -120,13 +128,6 @@ export const THEME_LABELS: Record<ThemeMode, string> = {
   dark: 'Dark',
 };
 
-export const ACCENT_LABELS: Record<AccentColor, string> = {
-  heritage: 'Heritage Brown',
-  'rasta-red': 'Rasta Red',
-  'rasta-green': 'Rasta Green',
-  'rasta-gold': 'Rasta Gold',
-};
-
 export const TEXT_SIZE_LABELS: Record<TextSize, string> = {
   sm: 'Small',
   md: 'Default',
@@ -155,6 +156,7 @@ export const ACCENT_VARS: Record<AccentColor, { accent: string; accentHover: str
 
 /** Top-level groups used by the settings navigation rail and the search. */
 export type SettingsSectionId =
+  | 'general'
   | 'appearance'
   | 'profile'
   | 'account'
@@ -164,6 +166,7 @@ export type SettingsSectionId =
   | 'moderation'
   | 'languages'
   | 'support'
+  | 'feedback'
   | 'legal';
 
 export interface SettingsSectionMeta {
@@ -226,14 +229,26 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   {
     id: 'support',
     title: 'Help & Support',
-    description: 'FAQ, contact and feedback',
+    description: 'Frequently asked questions and contact options',
     path: '/dashboard/settings/help',
+  },
+  {
+    id: 'feedback',
+    title: 'Feedback',
+    description: 'Report a bug, suggest a feature, or vote on requests',
+    path: FEEDBACK_PATH,
   },
   {
     id: 'legal',
     title: 'Legal',
     description: 'Privacy policy and terms of service',
     path: '/dashboard/privacy-policy',
+  },
+  {
+    id: 'general',
+    title: 'General',
+    description: 'Homepage suggestions and related content in chat',
+    path: '/dashboard/settings',
   },
 ];
 
@@ -247,6 +262,7 @@ export const VISIBLE_SETTINGS_SECTIONS = SETTINGS_SECTIONS.filter((section) => !
  */
 export const SETTINGS_ROUTES: string[] = [
   '/languages',
+  '/dashboard/settings',
   '/dashboard/settings/appearance',
   '/dashboard/settings/account',
   '/dashboard/settings/notifications',
@@ -256,13 +272,14 @@ export const SETTINGS_ROUTES: string[] = [
   '/dashboard/settings/blocked',
   '/dashboard/settings/languages',
   '/dashboard/settings/help',
+  FEEDBACK_PATH,
   '/dashboard/edit-profile',
   '/dashboard/profile',
   '/dashboard/privacy-policy',
   '/dashboard/terms-of-service',
 ];
 
-export interface SettingsCatalogEntry {
+export interface SettingsSearchEntry {
   /** Stable id — also the DOM hook used to focus a row from search. */
   id: string;
   section: SettingsSectionId;
@@ -270,14 +287,42 @@ export interface SettingsCatalogEntry {
   description: string;
   /** Extra terms the settings search should match on. */
   keywords: string[];
-  scope: SettingsScope;
-  /** Key inside `DeviceSettings` (device scope) or the account settings group. */
-  key: string;
   /** Route that owns this setting. */
   path: string;
   /** Retired for now: kept for the data model, hidden from search. */
   hidden?: boolean;
 }
+
+export interface SettingsCatalogEntry extends SettingsSearchEntry {
+  scope: SettingsScope;
+  key: string;
+}
+
+export const GENERAL_TOGGLES = [
+  {
+    key: 'visualAnswers',
+    title: 'Visual answers',
+    description: 'Show related images with answers when available.',
+    keywords: ['images', 'pictures', 'media'],
+  },
+  {
+    key: 'homepageSuggestions',
+    title: 'Homepage suggestions',
+    description: 'Show example prompts when you start a new chat.',
+    keywords: ['home', 'suggested prompts', 'ideas', 'new chat'],
+  },
+  {
+    key: 'webSearch',
+    title: 'Web search',
+    description: 'Show related web results for your question when available.',
+    keywords: ['internet', 'wikipedia', 'sources'],
+  },
+] satisfies ReadonlyArray<{
+  key: 'visualAnswers' | 'homepageSuggestions' | 'webSearch';
+  title: string;
+  description: string;
+  keywords: string[];
+}>;
 
 /**
  * Every individual setting, in one searchable list. T3Chat keeps the same
@@ -285,6 +330,13 @@ export interface SettingsCatalogEntry {
  * "changed" indicators key off.
  */
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
+  ...GENERAL_TOGGLES.map((setting): SettingsCatalogEntry => ({
+    ...setting,
+    id: `general.${setting.key}`,
+    section: 'general',
+    scope: 'device',
+    path: '/dashboard/settings',
+  })),
   {
     id: 'languages.preferredLanguage',
     section: 'languages',
@@ -648,7 +700,7 @@ export function normalizeSearchText(value: string): string {
  * Score a catalogue entry against a search query. Higher is a better match;
  * 0 means "no match". Title matches beat description matches beat keywords.
  */
-export function scoreCatalogEntry(entry: SettingsCatalogEntry, query: string): number {
+export function scoreCatalogEntry(entry: SettingsSearchEntry, query: string): number {
   const q = normalizeSearchText(query);
   if (!q) return 1;
 
@@ -667,12 +719,22 @@ export function scoreCatalogEntry(entry: SettingsCatalogEntry, query: string): n
 }
 
 /** Search the catalogue, returning the best matches first. */
-export function searchSettingsCatalog(query: string): SettingsCatalogEntry[] {
+const feedbackSearchEntry: SettingsSearchEntry = {
+  id: 'section.feedback',
+  section: 'feedback',
+  title: 'Feedback',
+  description: 'Report a bug, suggest a feature, or vote on requests',
+  keywords: ['feature request', 'bug report', 'roadmap', 'suggestion', 'upvote'],
+  path: FEEDBACK_PATH,
+};
+
+export function searchSettingsCatalog(query: string): SettingsSearchEntry[] {
   if (!query.trim()) return [];
-  return SETTINGS_CATALOG.map((entry) => ({
-    entry,
-    score: entry.hidden ? -1 : scoreCatalogEntry(entry, query),
-  }))
+  return [feedbackSearchEntry, ...SETTINGS_CATALOG]
+    .map((entry) => ({
+      entry,
+      score: entry.hidden ? -1 : scoreCatalogEntry(entry, query),
+    }))
     .filter((result) => result.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((result) => result.entry);

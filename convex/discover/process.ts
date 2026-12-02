@@ -5,7 +5,6 @@ import {
   classifyCategory,
   extractCountry,
   extractCounty,
-  getSourceReputation,
   fetchAllSources,
 } from './sources';
 

@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  ArrowLeft,
   Check,
   Globe2,
   HeartHandshake,
@@ -24,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { PRODUCT_LANGUAGES, getProductLanguage } from '@/lib/productLanguages';
 import { useSettings } from '@/hooks/useSettings';
+import { PublicPageHeader } from './PublicPageHeader';
 
 export function LanguageExplorer() {
   const { settings, updateSetting } = useSettings();
@@ -57,15 +57,15 @@ export function LanguageExplorer() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border/50 bg-background/95 px-4 backdrop-blur-md">
-        <Button asChild variant="ghost" size="icon" className="rounded-full">
-          <Link href="/dashboard" aria-label="Back to chat"><ArrowLeft className="size-5" /></Link>
-        </Button>
-        <h1 className="font-display text-lg font-bold tracking-tight">Languages</h1>
-      </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-5 outline-none sm:px-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+    <div className="min-h-dvh bg-background text-foreground">
+      <PublicPageHeader backHref="/dashboard" backLabel="Back to chat" />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-6xl px-4 py-6 outline-none sm:px-8 sm:py-10"
+      >
+        <h1 className="mb-5 font-editorial text-4xl tracking-tight sm:text-5xl">Languages</h1>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-linear-to-br from-primary/10 via-card/70 to-card/40 p-5 sm:p-6">
           <div>
             <p className="text-sm font-bold">Your default: {selected?.name ?? 'Kiswahili'}</p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -80,7 +80,7 @@ export function LanguageExplorer() {
         </div>
         <section
           aria-label="Find languages"
-          className="grid gap-3 rounded-xl border border-border/50 bg-muted/20 p-4 md:grid-cols-[1.5fr_1fr_1fr]"
+          className="grid gap-3 rounded-2xl border border-border/70 bg-card p-5 md:grid-cols-[1.5fr_1fr_1fr]"
         >
           <div>
             <label className="mb-2 block text-xs font-semibold" htmlFor="language-search">
@@ -89,7 +89,7 @@ export function LanguageExplorer() {
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               />
               <Input
                 id="language-search"
@@ -97,7 +97,7 @@ export function LanguageExplorer() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Language name or region"
-                className="h-12 bg-background pl-10"
+                className="h-11 rounded-xl bg-background pl-10"
               />
             </div>
           </div>
@@ -109,7 +109,7 @@ export function LanguageExplorer() {
               id="language-region"
               value={region}
               onChange={(event) => setRegion(event.target.value)}
-              className="h-12 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <option value="all">All regions</option>
               {regions.map((name) => (
@@ -127,7 +127,7 @@ export function LanguageExplorer() {
               id="language-availability"
               value={availability}
               onChange={(event) => setAvailability(event.target.value)}
-              className="h-12 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <option value="all">All languages</option>
               <option value="configured">Experimental text chat</option>
@@ -153,7 +153,7 @@ export function LanguageExplorer() {
               return (
                 <article
                   key={language.code}
-                  className="flex min-w-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-4"
+                  className="flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card p-5 sm:p-6"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <Globe2 aria-hidden="true" className="size-5 text-primary" />
@@ -161,7 +161,9 @@ export function LanguageExplorer() {
                       {language.text === 'configured' ? 'Experimental text chat' : 'Planned'}
                     </span>
                   </div>
-                  <h2 className="mt-3 font-display text-lg font-bold tracking-tight">{language.name}</h2>
+                  <h2 className="mt-3 font-display text-lg font-bold tracking-tight">
+                    {language.name}
+                  </h2>
                   <p className="mt-1 text-xs text-muted-foreground">{language.region}</p>
                   <p className="mt-4 flex-1 text-sm leading-relaxed text-muted-foreground">
                     {language.note ??
@@ -216,7 +218,7 @@ export function LanguageExplorer() {
         ) : (
           <div className="mt-4 rounded-2xl border border-dashed border-border py-14 text-center">
             <Search aria-hidden="true" className="mx-auto size-6 text-primary" />
-            <h2 className="mt-4 text-xl font-bold">No languages match yet.</h2>
+            <h2 className="mt-4 font-display text-xl font-semibold">No languages match yet.</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Try another name, or clear your filters.
             </p>
@@ -234,7 +236,7 @@ export function LanguageExplorer() {
             </Button>
           </div>
         )}
-        <section className="mt-6 grid gap-5 rounded-2xl border border-border/50 bg-muted/20 p-4 md:grid-cols-2">
+        <section className="mt-6 grid gap-5 rounded-2xl border border-border/70 bg-card p-5 sm:p-6 md:grid-cols-2">
           <div>
             <HeartHandshake aria-hidden="true" className="size-5 text-primary" />
             <h2 className="mt-3 font-display text-lg font-bold">Contribute your language</h2>
@@ -262,7 +264,7 @@ export function LanguageExplorer() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto flex max-w-4xl flex-wrap gap-5 border-t border-border/50 px-4 py-5 text-xs text-muted-foreground">
+      <footer className="mx-auto flex max-w-6xl flex-wrap gap-5 border-t border-border/70 px-4 py-5 text-xs text-muted-foreground sm:px-8">
         <Link href="/dashboard">Back to Samiati</Link>
         <Link href="/privacy-policy">Privacy</Link>
         <Link href="/terms-of-service">Terms</Link>
@@ -285,7 +287,7 @@ export function LanguageExplorer() {
             value={requestedLanguage}
             onChange={(event) => setRequestedLanguage(event.target.value)}
             placeholder="The language you would like to use"
-            className="h-12"
+            className="h-11 rounded-xl"
           />
           <label htmlFor="requested-variety" className="text-sm font-semibold">
             Variety or dialect <span className="font-normal text-muted-foreground">(optional)</span>
@@ -296,16 +298,16 @@ export function LanguageExplorer() {
             value={variety}
             onChange={(event) => setVariety(event.target.value)}
             placeholder="How you describe your variety"
-            className="h-12"
+            className="h-11 rounded-xl"
           />
           {requestedLanguage.trim() ? (
-            <Button asChild className="mt-2 min-h-12">
+            <Button asChild className="mt-2 min-h-11 rounded-xl">
               <a href={requestHref}>
                 Draft request email <Mail aria-hidden="true" className="size-4" />
               </a>
             </Button>
           ) : (
-            <Button disabled className="mt-2 min-h-12">
+            <Button disabled className="mt-2 min-h-11 rounded-xl">
               Enter a language name
             </Button>
           )}

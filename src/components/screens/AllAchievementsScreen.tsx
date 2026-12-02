@@ -8,9 +8,9 @@ import { useConversationStats } from '@/hooks/useConversationHistory';
 import { isDemoMode } from '@/lib/appMode';
 import Link from 'next/link';
 import { ServiceUnavailable } from '@/components/shared/ServiceUnavailable';
+import AccountPageHeader from '@/components/settings/AccountPageHeader';
 import { Button } from '@/components/ui/button';
 import {
-  ArrowLeft,
   Award,
   CheckCircle2,
   FileCheck2,
@@ -117,27 +117,16 @@ function LiveMilestones({ goBack, accountId }: Props & { accountId: string }) {
   );
 
   return (
-    <div className="min-h-dvh bg-background pb-8">
-      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border/50 bg-background/95 px-4 backdrop-blur-md">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goBack}
-          className="rounded-full"
-          aria-label="Go back"
-        >
-          <ArrowLeft className="size-5" />
-        </Button>
-        <h1 className="ml-2 text-lg font-bold tracking-tight">Achievements</h1>
-      </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl px-4 py-4 sm:px-6">
+    <div className="min-h-dvh bg-background text-foreground">
+      <AccountPageHeader title="Achievements" onBack={goBack} />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 pt-6 pb-12 sm:px-8">
         <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter milestones">
           {(['All', 'Recognized', 'In progress'] as const).map((item) => (
             <Button
               key={item}
               variant={filter === item ? 'secondary' : 'ghost'}
               aria-pressed={filter === item}
-              className="min-h-11"
+              className="min-h-11 rounded-xl"
               onClick={() => setFilter(item)}
             >
               {item}
@@ -145,15 +134,18 @@ function LiveMilestones({ goBack, accountId }: Props & { accountId: string }) {
           ))}
         </div>
         {!ready || dashboard === undefined ? (
-          <p role="status" className="rounded-2xl border bg-card p-8 text-sm text-muted-foreground">
+          <p
+            role="status"
+            className="rounded-2xl border border-border/70 bg-card p-5 text-sm text-muted-foreground sm:p-6"
+          >
             Loading your contribution milestones…
           </p>
         ) : !dashboard ? (
-          <p className="rounded-2xl border border-dashed p-8 text-sm text-muted-foreground">
+          <p className="rounded-2xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground sm:p-6">
             Sign in to see milestones from your contribution history.
           </p>
         ) : shown.length === 0 ? (
-          <p className="rounded-2xl border border-dashed p-8 text-sm text-muted-foreground">
+          <p className="rounded-2xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground sm:p-6">
             No milestones in this view yet. Your next contribution can start whenever you are ready.
           </p>
         ) : (
@@ -169,7 +161,7 @@ function LiveMilestones({ goBack, accountId }: Props & { accountId: string }) {
                 <article
                   key={title}
                   className={cn(
-                    'rounded-xl border border-border/50 bg-muted/20 p-4',
+                    'rounded-2xl border border-border/70 bg-card p-5 text-card-foreground',
                     recognized && 'border-primary/40'
                   )}
                 >
@@ -209,19 +201,18 @@ function LiveMilestones({ goBack, accountId }: Props & { accountId: string }) {
 
 function GuestMilestones({ goBack }: Props) {
   return (
-    <main className="min-h-dvh bg-background p-8">
-      <p className="text-sm text-muted-foreground">
-        Sign in to see account-owned conversation and contribution milestones.
-      </p>
-      <Link
-        className="mt-4 inline-flex min-h-11 items-center rounded-lg border px-4"
-        href="/sign-in"
-      >
-        Sign in
-      </Link>
-      <Button className="ml-2" variant="ghost" onClick={goBack}>
-        Go back
-      </Button>
-    </main>
+    <div className="min-h-dvh bg-background text-foreground">
+      <AccountPageHeader title="Achievements" onBack={goBack} />
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+        <section className="space-y-4 rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Sign in to see account-owned conversation and contribution milestones.
+          </p>
+          <Button asChild variant="outline" className="min-h-11 rounded-xl">
+            <Link href="/sign-in">Sign in</Link>
+          </Button>
+        </section>
+      </main>
+    </div>
   );
 }

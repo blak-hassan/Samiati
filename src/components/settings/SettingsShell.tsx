@@ -4,22 +4,24 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  ArrowLeft,
   Bell,
   Database,
   HelpCircle,
   Languages,
+  MessageSquarePlus,
   Palette,
   Scale,
+  Settings2,
   Shield,
   User,
   UserCog,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import AccountPageHeader from './AccountPageHeader';
 import { SETTINGS_SECTIONS, VISIBLE_SETTINGS_SECTIONS, SettingsSectionId } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ElementType> = {
+  general: Settings2,
   appearance: Palette,
   profile: UserCog,
   account: User,
@@ -29,6 +31,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ElementType> = {
   moderation: Shield,
   languages: Languages,
   support: HelpCircle,
+  feedback: MessageSquarePlus,
   legal: Scale,
 };
 
@@ -62,26 +65,30 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
 
   const resolvedActive =
     activeSection ??
-    SETTINGS_SECTIONS.find((section) => pathname.startsWith(section.path))?.id ??
-    SETTINGS_SECTIONS.find((section) => section.path === pathname)?.id;
+    SETTINGS_SECTIONS.find((section) => section.path === pathname)?.id ??
+    SETTINGS_SECTIONS.find(
+      (section) => section.id !== 'general' && pathname.startsWith(`${section.path}/`)
+    )?.id;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background transition-colors duration-200">
-      <header className="sticky top-0 z-30 flex h-14 w-full items-center gap-2 border-b border-border/40 bg-background/95 px-4 backdrop-blur-md sm:px-6">
-        <Button variant="ghost" size="icon" asChild className="size-11 rounded-full">
-          <Link href={backHref} aria-label="Back">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-        </Button>
-        <h1 className="font-display text-xl font-bold tracking-tight">{title}</h1>
-        <div className="ml-auto flex items-center gap-2">{headerAction}</div>
-      </header>
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <AccountPageHeader
+        title={title}
+        backHref={backHref}
+        actions={headerAction}
+        wide={!hideRail}
+      />
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col lg:flex-row">
+      <div
+        className={cn(
+          'mx-auto flex w-full flex-1 flex-col lg:flex-row',
+          hideRail ? 'max-w-4xl' : 'max-w-6xl'
+        )}
+      >
         {!hideRail ? (
           <nav
             aria-label="Settings sections"
-            className="hidden lg:block lg:w-64 shrink-0 lg:border-r border-border/40 px-4 py-6 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto"
+            className="hidden shrink-0 border-r border-border/70 py-6 pr-4 pl-8 lg:sticky lg:top-16 lg:block lg:max-h-[calc(100dvh-4rem)] lg:w-64 lg:overflow-y-auto"
           >
             <ul className="flex flex-col gap-1">
               {VISIBLE_SETTINGS_SECTIONS.map((section) => {
@@ -93,7 +100,7 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
                       href={section.path}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
+                        'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors',
                         isActive
                           ? 'bg-primary/10 text-primary'
                           : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
@@ -109,11 +116,7 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
           </nav>
         ) : null}
 
-        <main
-          className="min-w-0 max-w-3xl flex-1 px-4 pb-8 sm:px-6"
-          id="main-content"
-          tabIndex={-1}
-        >
+        <main className="min-w-0 flex-1 px-4 pt-6 pb-12 sm:px-8" id="main-content" tabIndex={-1}>
           {children}
         </main>
       </div>

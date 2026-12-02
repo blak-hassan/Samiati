@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckoutForm } from '../../components/CheckoutForm';
 import { Suspense } from 'react';
 import { BillingAvailability } from '../../components/shared/BetaFeatureUnavailable';
+import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 
 type Plan = 'free' | 'learner' | 'fluent';
 
@@ -30,9 +31,9 @@ function CheckoutPlan({ initialPlan }: { initialPlan: Plan }) {
   const details = planDetails[plan];
 
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-lg px-4 py-8 sm:px-8 sm:py-12">
       <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold">Complete Your Purchase</h1>
+        <h1 className="font-editorial text-4xl tracking-tight">Complete Your Purchase</h1>
         <p className="mt-2 text-muted-foreground">
           {details.name} Plan — {details.price}
           {details.period}
@@ -43,11 +44,13 @@ function CheckoutPlan({ initialPlan }: { initialPlan: Plan }) {
         {(['free', 'learner', 'fluent'] as const).map((p) => (
           <button
             key={p}
+            type="button"
+            aria-pressed={plan === p}
             onClick={() => setPlan(p)}
-            className={`flex-1 rounded-lg border p-3 text-sm font-medium transition-colors ${
+            className={`min-h-11 flex-1 rounded-xl border p-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
               plan === p
                 ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border hover:bg-muted'
+                : 'border-border/70 bg-card hover:bg-muted'
             }`}
           >
             {planDetails[p].name}
@@ -55,7 +58,7 @@ function CheckoutPlan({ initialPlan }: { initialPlan: Plan }) {
         ))}
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+      <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
         <CheckoutForm
           plan={plan}
           onSuccess={() => {
@@ -71,19 +74,25 @@ function CheckoutPlan({ initialPlan }: { initialPlan: Plan }) {
         <p>Payments secured by Paystack</p>
         <p>Cancel anytime from your account settings</p>
       </div>
-    </div>
+    </main>
   );
 }
 
 export default function CheckoutPage() {
   return (
     <BillingAvailability>
-      <div className="min-h-screen bg-background">
+      <div className="min-h-dvh bg-background text-foreground">
+        <PublicPageHeader backHref="/pricing" backLabel="Back to plans" />
         <Suspense
           fallback={
-            <div className="flex min-h-screen items-center justify-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-            </div>
+            <main id="main-content" className="mx-auto max-w-lg px-4 py-8 sm:px-8 sm:py-12">
+              <p
+                role="status"
+                className="rounded-2xl border border-border/70 bg-card p-5 text-sm text-muted-foreground"
+              >
+                Loading checkout…
+              </p>
+            </main>
           }
         >
           <CheckoutContent />

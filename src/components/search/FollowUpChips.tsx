@@ -25,7 +25,7 @@ const FollowUpChips: React.FC<FollowUpChipsProps> = ({ suggestions, onSelect }) 
             onClick={() => onSelect(suggestion)}
             className={cn(
               'h-auto min-h-11 max-w-full whitespace-normal py-2 px-3.5 rounded-xl text-xs font-medium',
-              'bg-card border border-border text-muted-foreground',
+              'bg-card border border-border/70 text-muted-foreground',
               'hover:bg-secondary hover:text-foreground',
               'transition-colors duration-200',
               'gap-2 group'

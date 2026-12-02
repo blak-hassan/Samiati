@@ -47,13 +47,13 @@ const SettingsSection: React.FC<SettingsSectionProps> = ({
 
   return (
     <section className={cn('space-y-2', className)}>
-      <div className="px-2">
-        <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-          {title}
-        </h3>
-        {description ? <p className="text-xs text-muted-foreground mt-0.5">{description}</p> : null}
+      <div>
+        <h3 className="font-display text-lg font-semibold tracking-tight">{title}</h3>
+        {description ? (
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+        ) : null}
       </div>
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-none divide-y divide-border">
+      <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground">
         {children}
       </div>
       {advanced ? (

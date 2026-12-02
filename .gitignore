@@ -49,8 +49,11 @@ test-translation.js
 # opencode config (contains API keys)
 opencode.json
 
-.vercel
-.env*
+# local worktrees & report/log artifacts
+.97-work/
+.fix-work/
+*.log*.gz
+eslint-report*.json
 
 # scratch / dev artifacts (contains local secrets)
 colab_server.py

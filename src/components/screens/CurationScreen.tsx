@@ -17,7 +17,6 @@ interface Props {
 }
 
 const CurationScreen: React.FC<Props> = ({
-  navigate,
   goBack,
   pendingItems = [],
   promotedItems = [],

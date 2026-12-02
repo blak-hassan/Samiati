@@ -1,6 +1,5 @@
 ﻿'use client';
 import React, { useState, useEffect } from 'react';
-import { Screen } from '@/types';
 import { Lock, Volume2, Video, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';

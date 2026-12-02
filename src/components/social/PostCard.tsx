@@ -8,7 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Reply, HandMetal, Star, MoreHorizontal, Link, VolumeX, Ban, Globe } from 'lucide-react';
+import { Reply, HandMetal, Star, MoreHorizontal, Link, VolumeX, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PollComponent } from './PollComponent';
 import { LinkPreview } from './LinkPreview';

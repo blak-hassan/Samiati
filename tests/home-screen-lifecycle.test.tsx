@@ -11,12 +11,20 @@ import { Screen } from '../src/types';
 import type { Conversation, Message } from '../src/types';
 import type { GenerationProjection } from '../src/lib/generationClient';
 import * as history from '../src/components/chat/history';
+import SuggestionSentences from '../src/components/search/SuggestionSentences';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
 const mocks = vi.hoisted(() => ({
   search: vi.fn(),
+  images: vi.fn(),
+  preferences: {
+    webSearch: true,
+    visualAnswers: false,
+    homepageSuggestions: true,
+    dataSaver: false,
+  },
   navigate: vi.fn(),
   action: vi.fn(),
 }));
@@ -63,7 +71,12 @@ vi.mock('../src/lib/productLanguages', () => ({
 }));
 vi.mock('../src/hooks/useSettings', () => ({
   useSettings: () => ({
-    settings: { preferredLanguage: 'sw', reduceMotion: true, dataSaver: false, timeFormat: '12h' },
+    settings: {
+      preferredLanguage: 'sw',
+      reduceMotion: true,
+      timeFormat: '12h',
+      ...mocks.preferences,
+    },
     updateSetting: vi.fn(),
   }),
 }));
@@ -109,7 +122,9 @@ vi.mock('../src/components/search/SearchHero', () => ({
     ),
 }));
 vi.mock('../src/services/sunflowerService', () => ({
-  searchWithRelatedContent: mocks.search,
+  fetchWikipediaLinks: mocks.search,
+  fetchCommonsImages: mocks.images,
+  getWikiLangCode: (code: string) => code,
 }));
 
 type HomeComponent = (props: Record<string, unknown>) => React.ReactElement;
@@ -199,7 +214,12 @@ function loadHomeScreen(): HomeComponent {
       __esModule: true,
       default: () => React.createElement('div', null, 'Searching'),
     },
-    '@/services/sunflowerService': { searchWithRelatedContent: mocks.search },
+    '@/components/search/SuggestionSentences': { __esModule: true, default: SuggestionSentences },
+    '@/services/sunflowerService': {
+      fetchWikipediaLinks: mocks.search,
+      fetchCommonsImages: mocks.images,
+      getWikiLangCode: (code: string) => code,
+    },
     '@/components/ui/button': {
       Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
         React.createElement('button', props, props.children),
@@ -211,8 +231,8 @@ function loadHomeScreen(): HomeComponent {
         settings: {
           preferredLanguage: 'sw',
           reduceMotion: true,
-          dataSaver: false,
           timeFormat: '12h',
+          ...mocks.preferences,
         },
         updateSetting: vi.fn(),
       }),
@@ -286,6 +306,14 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_CONVEX_URL', 'https://example.convex.cloud');
   HTMLElement.prototype.scrollTo = vi.fn();
   vi.clearAllMocks();
+  Object.assign(mocks.preferences, {
+    webSearch: true,
+    visualAnswers: false,
+    homepageSuggestions: true,
+    dataSaver: false,
+  });
+  mocks.search.mockResolvedValue([]);
+  mocks.images.mockResolvedValue([]);
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal('crypto', { randomUUID: () => 'b12a1f07-1f8a-4da0-a001-000000000001' });
@@ -305,6 +333,49 @@ afterEach(async () => {
 });
 
 describe('HomeSearchScreen state ownership', () => {
+  it('prefills a homepage suggestion and hides suggestions when switched off', async () => {
+    const props = { navigate: mocks.navigate, user: { isGuest: true } };
+    await render(props);
+    await act(async () =>
+      container
+        .querySelector<HTMLElement>('section[aria-label="Ideas for your first question"] button')
+        ?.click()
+    );
+    expect(container.querySelector('input[aria-label="Welcome question"]')).toHaveProperty(
+      'value',
+      'Explain how solar energy works in simple terms.'
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    mocks.preferences.homepageSuggestions = false;
+    await render(props);
+    expect(
+      container.querySelector('section[aria-label="Ideas for your first question"]')
+    ).toBeNull();
+  });
+
+  it.each([false, true])(
+    'does not look up web results with Web search off, data saver %s',
+    async (dataSaver) => {
+      Object.assign(mocks.preferences, { webSearch: false, visualAnswers: true, dataSaver });
+      const send = vi.fn().mockResolvedValue(null);
+      await render({
+        navigate: mocks.navigate,
+        user: { name: 'Ari', isGuest: false },
+        managedGeneration: managed(null, send),
+      });
+      await act(async () =>
+        container.querySelector<HTMLElement>('[data-testid="submit-lifecycle-question"]')?.click()
+      );
+      expect(send).toHaveBeenCalledExactlyOnceWith({
+        query: 'lifecycle question',
+        languageCode: 'sw',
+      });
+      expect(mocks.search).not.toHaveBeenCalled();
+      expect(mocks.images).toHaveBeenCalledTimes(dataSaver ? 0 : 1);
+    }
+  );
+
   it('keeps a completed turn when the next request arrives before history catches up', async () => {
     mocks.search.mockResolvedValue(null);
     const first: GenerationProjection = {
@@ -436,9 +507,12 @@ describe('HomeSearchScreen state ownership', () => {
     });
     expect(send).toHaveBeenCalledWith({ query: 'What is this proverb?', languageCode: 'en' });
     expect(mocks.search).toHaveBeenCalledWith(
-      expect.objectContaining({ query: 'What is this proverb?', language: 'en' })
+      'What is this proverb?',
+      'en',
+      undefined,
+      expect.any(AbortSignal)
     );
-    expect(mocks.search.mock.calls[0][0].search).toEqual(expect.any(Function));
+    expect(mocks.images).not.toHaveBeenCalled();
   });
   it('switches thread state without carrying drafts or prior messages across identities', async () => {
     const base = { navigate: mocks.navigate, user: { name: 'Ari', isGuest: false } };
@@ -573,8 +647,7 @@ describe('HomeSearchScreen state ownership', () => {
     );
     expect(container.textContent).toContain('B answer');
     expect(container.textContent).not.toContain('Late answer');
-    expect(mocks.search).toHaveBeenCalledOnce();
-    expect(mocks.search.mock.calls[0][0].signal.aborted).toBe(true);
+    expect(mocks.search).not.toHaveBeenCalled();
     expect(saves).not.toHaveBeenCalled();
   });
 
@@ -679,7 +752,7 @@ describe('HomeSearchScreen state ownership', () => {
 
   it('cancels optional related reading when the active thread changes', async () => {
     let signal: AbortSignal | undefined;
-    mocks.search.mockImplementation(({ signal: requestSignal }: { signal: AbortSignal }) => {
+    mocks.search.mockImplementation((_query, _language, _limit, requestSignal: AbortSignal) => {
       signal = requestSignal;
       return new Promise(() => {});
     });

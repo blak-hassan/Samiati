@@ -1,30 +1,39 @@
 'use client';
 
 import { useNavigation } from '@/hooks/useNavigation';
+import { WorkspaceShell } from '@/components/shared/WorkspaceShell';
 import { Button } from '@/components/ui/button';
+import MusheneeWaitlist from '@/components/waitlist/MusheneeWaitlist';
 import { ArrowLeft } from 'lucide-react';
 
 export default function FeedPage() {
   const { goBack } = useNavigation();
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-background-light dark:bg-background-dark px-6">
+    <WorkspaceShell
+      className="flex flex-col"
+      contentClassName="flex w-full flex-1 flex-col space-y-0"
+    >
       <Button
+        type="button"
         variant="ghost"
         size="icon"
         onClick={goBack}
-        className="rounded-full absolute top-4 left-4"
+        aria-label="Go back"
+        className="self-start rounded-full"
       >
-        <ArrowLeft className="w-6 h-6" />
+        <ArrowLeft className="size-5" aria-hidden="true" />
       </Button>
 
-      <div className="text-center space-y-6 max-w-md">
-        <h1 className="text-5xl font-extrabold tracking-tight text-stone-900 dark:text-white font-display">
-          Muchenee
+      <section className="mx-auto my-auto w-full max-w-2xl rounded-3xl border border-primary/25 bg-linear-to-br from-primary/15 via-card/70 to-card/40 px-4 pt-8 pb-10 text-center sm:px-8 sm:pt-12 sm:pb-14">
+        <p className="mb-12 font-editorial text-[3.375rem] leading-none tracking-tight text-primary-ink sm:mb-16 sm:text-[3.75rem]">
+          Mushenee
+        </p>
+        <h1 lang="sw" className="mb-6 font-display text-lg font-semibold text-balance sm:text-xl">
+          Wakenya mnapiganga kelele sana kwa mtandao, mnadai kyenu?
         </h1>
-
-        <p className="text-lg font-medium text-stone-700 dark:text-stone-300">Coming Soon</p>
-      </div>
-    </main>
+        <MusheneeWaitlist />
+      </section>
+    </WorkspaceShell>
   );
 }

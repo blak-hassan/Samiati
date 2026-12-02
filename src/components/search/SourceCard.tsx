@@ -33,15 +33,15 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, index, variant = 'chip'
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        'group flex items-start gap-3 p-3 rounded-xl transition-all duration-200',
-        'bg-card border border-border hover:bg-secondary',
+        'group flex items-start gap-3 rounded-2xl p-4 transition-colors',
+        'border border-border/70 bg-card hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         'cursor-pointer',
         variant === 'chip' ? 'min-w-[240px] max-w-[300px] shrink-0' : 'w-full'
       )}
     >
       {/* Number badge */}
       <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-        <span className="text-[10px] font-black text-primary">{index + 1}</span>
+        <span className="text-xs font-semibold text-primary-ink">{index + 1}</span>
       </div>
 
       <div className="flex-1 min-w-0">

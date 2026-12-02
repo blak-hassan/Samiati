@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getCurrentUser, isAdmin, isModerator } from "./users/utils";
+import { getCurrentUser, isModerator } from "./users/utils";
 
 // Get pending reports with filtering and sorting (moderator/admin only)
 export const getPendingReports = query({

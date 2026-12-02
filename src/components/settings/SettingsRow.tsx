@@ -51,7 +51,7 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
       {icon ? (
         <div
           className={cn(
-            'w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-colors duration-200',
+            'flex size-10 shrink-0 items-center justify-center rounded-xl',
             tone === 'danger' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
           )}
         >
@@ -62,7 +62,7 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
       <div className="flex-1 min-w-[min(100%,10rem)] text-left">
         <p
           className={cn(
-            'text-sm font-bold tracking-tight',
+            'text-sm font-semibold',
             tone === 'danger' ? 'text-destructive' : 'text-foreground'
           )}
         >
@@ -102,7 +102,7 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
         onClick={onClick}
         data-slot="settings-row"
         className={cn(
-          'w-full flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 hover:bg-muted/30 transition-colors duration-200 group text-left',
+          'group flex min-h-11 w-full flex-wrap items-center gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:flex-nowrap',
           className
         )}
       >

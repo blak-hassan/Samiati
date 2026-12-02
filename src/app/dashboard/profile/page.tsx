@@ -18,6 +18,7 @@ const ProfileScreen = dynamicImport(() => import('@/components/screens/ProfileSc
 });
 
 export default function ProfilePage() {
+  if (isDemoMode) return <ProfilePresentation />;
   if (!process.env.NEXT_PUBLIC_CONVEX_URL)
     return (
       <ServiceUnavailable
@@ -31,8 +32,8 @@ export default function ProfilePage() {
 
 function LiveProfilePage() {
   const { user: clerkUser } = useAppUser();
-  const realAccountId = !isDemoMode ? (clerkUser?.id ?? null) : null;
-  if (!realAccountId) return <ProfilePresentation accountId={null} />;
+  const realAccountId = clerkUser?.id;
+  if (!realAccountId) return <ProfilePresentation />;
   return <ConnectedProfilePage key={realAccountId} accountId={realAccountId} />;
 }
 
@@ -58,7 +59,7 @@ function ConnectedProfilePage({ accountId }: { accountId: string }) {
     ? {
         name: (profile.name as string) || fallbackName,
         handle: (profile.handle as string) || fallbackHandle,
-        avatar: (profile.avatar as string) || clerkUser?.imageUrl || '',
+        avatar: (profile.avatar as string | undefined) ?? clerkUser?.imageUrl ?? '',
         isGuest: !!profile.isGuest,
         bio: (profile.bio as string) || '',
         culturalBackground: profile.culturalBackground as string | undefined,
@@ -102,6 +103,7 @@ function ConnectedProfilePage({ accountId }: { accountId: string }) {
 
   return (
     <ProfileScreen
+      ownerAccountId={ready && profile?.isMe ? accountId : undefined}
       user={appUser}
       navigate={navigate}
       goBack={goBack}
@@ -116,7 +118,7 @@ function ConnectedProfilePage({ accountId }: { accountId: string }) {
   );
 }
 
-function ProfilePresentation({ accountId }: { accountId: null }) {
+function ProfilePresentation() {
   const { navigate, goBack } = useNavigation();
   const { languages, user: clerkUser } = useAppUser();
   const appUser: User = {
@@ -135,11 +137,11 @@ function ProfilePresentation({ accountId }: { accountId: null }) {
   };
   return (
     <ProfileScreen
-      key={accountId ?? 'guest'}
       user={appUser}
       navigate={navigate}
       goBack={goBack}
       isOwnProfile={false}
+      canManageLanguages={isDemoMode && Boolean(clerkUser)}
       languages={languages}
       conversationCount={null}
       messageCount={null}
