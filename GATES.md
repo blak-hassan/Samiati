@@ -48,3 +48,23 @@ Scope: Review the landing page (HomeSearchScreen + sub-components) against the p
   EVIDENCE: npm run lint — 0 warnings from SearchResults, SearchHero, SuggestionSentences, SearchPhaseIndicator, SamiatiLogo. Landing page components are lint-clean.
 
 SUMMARY: 15 of 15 gates met.
+
+---
+
+# Gates: Samiati experience review and improvement
+
+Scope: Three independent provider reviews, implemented UX improvements, and honest verification against the user's 9.7/10 target.
+
+- [x] G16: Google, OpenCode, and OpenAI independently score UI, UX, journey, feel and overall, with concrete findings and limitations.
+  EVIDENCE: docs/experience-review/google-initial.md (6.1 overall), openai-initial.md (6.5), openai-final.md (8.1) and opencode-review.md (8.0 current app; DOM/source-based, no screenshot vision). All five dimensions and specific findings are recorded independently.
+- [x] G17: Highest-impact findings are implemented without breaking existing generation, authentication, or data contracts.
+  EVIDENCE: docs/experience-review/implementation.md lists the implemented onboarding, navigation, truthful state, picker/modal, private handoff and fresh-chat fixes; focused regression checks and production build passed. Live service quality remains unverified.
+- [x] G18: Desktop and mobile journeys are inspected in the browser with evidence and any unavailable paths recorded.
+  EVIDENCE: docs/experience-review/openai-final.md and implementation.md record desktop/mobile inspection. home-mobile.png shows the complete 390px home; parent verified recovered Discover handoff consumed storage, restored draft and sent no message.
+- [x] G19: Relevant automated checks pass and any pre-existing failures are distinguished.
+  EVIDENCE: Final full run: 1,538 tests in 125 files passed. All 35 focused image/security tests passed after the host fix, including the unlisted-publisher regression. Final production build passed compilation, TypeScript and 82 route generations. Final lint: 0 errors, 1 warning. Logs under docs/experience-review/.
+- [x] G20: Independent final assessment records actual scores, remaining issues, and whether 9.7 is reached; no invented production readiness claim.
+  EVIDENCE: Fresh OpenAI review in docs/experience-review/openai-final.md scores UI 8.5, UX 8.1, feel 8.3, journey 7.8, overall 8.1. Google final recheck failed with individual quota. 9.7 is not claimed; unverified live integrations and remaining product gaps are recorded.
+
+- [x] G21: Discover opens a short editable question with explicit story context and selected language preserved, with one-shot private handoff validation and no automatic send.
+  EVIDENCE: Parent browser observed Kiswahili short draft beginning “Nisaidie kuelewa”, named Story context attachment, “Your message in Kiswahili”, clean /dashboard URL, consumed session record, and 0 message articles. Full suite and focused bounds/backcompat/auth-continuation checks passed.

@@ -24,12 +24,15 @@ import { Id } from '../../../convex/_generated/dataModel';
 import {
   DISCOVER_TOPICS,
   storyQuestion,
+  storyContext,
   storyImage,
   storyMatches,
   type DiscoverStory,
 } from '@/components/discover/discoverContent';
 import './discover.css';
 import { browserSessionStorage, createChatHandoff } from '@/lib/chatHandoff';
+import { useSettings } from '@/hooks/useSettings';
+import { isDemoMode } from '@/lib/appMode';
 
 interface DiscoverScreenProps {
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
@@ -76,6 +79,7 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
 
 function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
   const searchParams = useSearchParams();
+  const { settings } = useSettings();
   const [chosenCategory, setActiveCategory] = useState<string | null>(null);
   const [publisher, setPublisher] = useState('');
   const [handoffError, setHandoffError] = useState('');
@@ -88,15 +92,18 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
     api.discover.feed.getCluster,
     sharedId ? { clusterId: sharedId } : 'skip'
   );
-  const feed = useQuery(api.discover.feed.getFeed, {
-    category: activeCategory === 'saved' ? 'for_you' : activeCategory,
-    limit: 50,
-  });
+  const feed = useQuery(
+    api.discover.feed.getFeed,
+    activeCategory === 'saved' ? 'skip' : { category: activeCategory, limit: 24 }
+  );
   const savedTopics = useQuery(api.discover.feed.getSavedTopics, isGuest ? 'skip' : {});
   const writers = useQuery(api.discover.writers.list, { limit: 6 });
   const trackEngagement = useMutation(api.discover.feed.trackEngagement);
   const saveTopic = useMutation(api.discover.feed.saveTopic);
-  const savedIds = new Set((savedTopics ?? []).map((topic) => topic._id as string));
+  const savedIds = useMemo(
+    () => new Set((savedTopics ?? []).map((topic) => topic._id as string)),
+    [savedTopics]
+  );
   const feedWithShared =
     sharedStory && feed && !feed.some((story) => story._id === sharedStory._id)
       ? [sharedStory, ...feed]
@@ -109,9 +116,15 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
   );
   const isHome = activeCategory === 'for_you' && !publisher && !sharedId;
 
-  const openQuestion = (question: string) => {
+  const openQuestion = (question: string, story: DiscoverStory) => {
     const storage = browserSessionStorage();
-    const handoff = storage ? createChatHandoff(question, { storage }) : null;
+    const handoff = storage
+      ? createChatHandoff(question, {
+          storage,
+          document: storyContext(story),
+          languageCode: settings.preferredLanguage,
+        })
+      : null;
     if (!handoff?.ok) {
       setHandoffError(
         "Your browser couldn't prepare the question. Allow session storage and try again."
@@ -119,17 +132,29 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
       throw new Error('Question handoff unavailable');
     }
     setHandoffError('');
+    if (isGuest && !isDemoMode) {
+      navigate(Screen.SIGN_IN, { redirect_url: handoff.returnUrl });
+      return;
+    }
     navigate(Screen.HOME_CHAT, {
       handoff_id: new URL(handoff.returnUrl, window.location.origin).searchParams.get('handoff_id'),
     });
   };
 
   const handleExplore = async (question: string, clusterId: string) => {
+    const story = stories?.find((item) => item._id === clusterId);
+    if (!story) {
+      setHandoffError('This story has changed. Refresh Discover and try again.');
+      throw new Error('Story unavailable');
+    }
     void trackEngagement({
       clusterId: clusterId as Id<'discoverClusters'>,
       action: 'explore',
     }).catch(() => {});
-    openQuestion(question);
+    openQuestion(
+      settings.preferredLanguage === 'sw' ? storyQuestion(story, 'sw') : question,
+      story
+    );
   };
   const handleSave = async (clusterId: string) => {
     if (isGuest) throw new Error('Sign in to save stories to your account.');
@@ -224,9 +249,10 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
                 type="button"
                 aria-pressed={isActive}
                 className={cn(isActive && 'is-active')}
-                onClick={() => {
+                onClick={(event) => {
                   setActiveCategory(id);
                   setPublisher('');
+                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }}
               >
                 {label}
@@ -234,6 +260,9 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
             );
           })}
         </nav>
+        <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
+          Swipe the topics to explore more →
+        </p>
       </header>
       <main id="main-content" tabIndex={-1} className="discover-main">
         {handoffError && (

@@ -8,7 +8,7 @@ import { AI_SERVICE_LIMITS } from "./lib/aiQuota";
 import { admitAiAccount } from "./lib/betaAccess";
 import { isCapabilityEnabled } from "./lib/capabilities";
 import { checkRateLimit } from "./lib/rateLimit";
-import { GENERATION_CONTEXT_CHARS, GENERATION_CONTEXT_MESSAGES, GENERATION_RESERVED_MESSAGES, GENERATION_TTL_MS, safeError, type GenerationStatus, type SafeGenerationErrorCode } from "./lib/generationContracts";
+import { GENERATION_ANSWER_MAX, GENERATION_CONTEXT_CHARS, GENERATION_CONTEXT_MESSAGES, GENERATION_RESERVED_MESSAGES, GENERATION_TTL_MS, safeError, type GenerationStatus, type SafeGenerationErrorCode } from "./lib/generationContracts";
 import { configuredGenerationLanguage, configuredGenerationLanguages, generationBudgetSettings, generationConfigurationReady } from "./lib/generationPolicy";
 
 const expectedArgs = { expectedClerkId: v.string() };
@@ -20,7 +20,7 @@ async function requireOwner(ctx: QueryCtx | MutationCtx, expectedClerkId: string
 }
 
 type ProjectionInput = Pick<Doc<"generationRequests">, "requestId" | "conversationId" | "status" | "createdAt" | "languageCode" | "query" | "userMessageTimestamp">
-    & Partial<Pick<Doc<"generationRequests">, "errorCode" | "answer" | "assistantMessageTimestamp" | "usage" | "requestedModel">>;
+    & Partial<Pick<Doc<"generationRequests">, "errorCode" | "answer" | "streamingAnswer" | "assistantMessageTimestamp" | "usage" | "requestedModel">>;
 
 function projection(request: ProjectionInput) {
     const error = request.errorCode ? safeError(request.errorCode) : undefined;
@@ -37,6 +37,7 @@ function projection(request: ProjectionInput) {
             sender: "user" as const,
             targetLanguage: request.languageCode,
         },
+        ...(request.status === "running" && request.streamingAnswer ? { streamingText: request.streamingAnswer } : {}),
         ...(request.status === "succeeded" ? { assistantMessage: {
             id: `a_${request.requestId}`,
             text: request.answer,
@@ -171,8 +172,23 @@ export const claim = internalMutation({
 async function terminalize(ctx: MutationCtx, request: Doc<"generationRequests">, status: Extract<GenerationStatus, "failed" | "unknown">, errorCode: SafeGenerationErrorCode) {
     const conversation = await ctx.db.get(request.conversationId);
     if (conversation?.activeGenerationId === request._id) await ctx.db.patch(conversation._id, { activeGenerationId: undefined });
-    await ctx.db.patch(request._id, { status, document: undefined, errorCode });
+    await ctx.db.patch(request._id, { status, document: undefined, streamingAnswer: undefined, errorCode });
 }
+
+export const updateStream = internalMutation({
+    args: {
+        requestId: v.id("generationRequests"),
+        claimNonce: v.string(),
+        content: v.string(),
+    },
+    handler: async (ctx, args): Promise<null> => {
+        const request = await ctx.db.get(args.requestId);
+        if (!request || request.status !== "running" || request.attempt !== 1 || request.claimNonce !== args.claimNonce) return null;
+        if (request.expiresAt <= Date.now()) return null;
+        await ctx.db.patch(request._id, { streamingAnswer: args.content.slice(0, GENERATION_ANSWER_MAX) });
+        return null;
+    },
+});
 
 export const finish = internalMutation({
     args: {
@@ -229,7 +245,7 @@ export const finish = internalMutation({
             activeGenerationId: undefined,
         });
         await ctx.db.patch(request._id, {
-            status: "succeeded", document: undefined, answer: args.result.content, assistantMessageTimestamp: now,
+            status: "succeeded", document: undefined, streamingAnswer: undefined, answer: args.result.content, assistantMessageTimestamp: now,
             requestedModel: args.result.requestedModel, providerRequestId: args.result.requestId ?? undefined,
             usage: args.result.usage ?? undefined,
         });

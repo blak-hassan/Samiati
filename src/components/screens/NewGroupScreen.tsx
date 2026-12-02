@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useState, useRef } from 'react';
+import Image from 'next/image';
 import { ChatPreview, NavigateFn, Screen } from '@/types';
 import { useFuzzySearch } from '@/hooks/useFuzzySearch';
 
@@ -212,9 +213,11 @@ const NewGroupScreen: React.FC<Props> = ({ navigate, goBack, onCreateGroup }) =>
                   className="flex flex-col items-center gap-1 min-w-[60px] animate-in zoom-in duration-200"
                 >
                   <div className="relative">
-                    <img
+                    <Image
                       src={c.avatar}
                       alt={c.name}
+                      width={48}
+                      height={48}
                       className="w-12 h-12 rounded-full object-cover"
                       loading="lazy"
                       decoding="async"
@@ -253,9 +256,11 @@ const NewGroupScreen: React.FC<Props> = ({ navigate, goBack, onCreateGroup }) =>
                 className={`flex items-center gap-4 px-4 py-3 cursor-pointer transition-colors ${selectedContacts.has(contact.id) ? 'bg-primary/5 dark:bg-primary/10' : 'hover:bg-stone-50 dark:hover:bg-white/5'}`}
               >
                 <div className="relative">
-                  <img
+                  <Image
                     src={contact.avatar}
                     alt={contact.name}
+                    width={40}
+                    height={40}
                     className="w-10 h-10 rounded-full object-cover"
                     loading="lazy"
                     decoding="async"

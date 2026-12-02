@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { Screen, User } from '@/types';
 
 interface Props {
@@ -39,9 +40,11 @@ const ChallengeWinnersScreen: React.FC<Props> = ({ navigate, goBack, onViewProfi
         <div className="flex justify-center items-end gap-4 py-6 relative">
           {/* 2nd Place */}
           <div className="flex flex-col items-center gap-2">
-            <img
+            <Image
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuDuGLE0i9NWNJMGLNeeS7Y-fkwpi4GavU-5tFQGjerfZBUK9A2baVE6a0v9b6Le6AIX-Xejh_WCf4Bb8tk8yqNXUeyVehi927mNkXbnvMb3ggvQTzfMzZcJc0kPiyaqMcPlts57mpPxJLq5-lgGwTjXzXNGyasv8_llUjyNVB2m-dLngZv8en8HyHDdbU1j_Wt2xl1HDaHg_iKgKX7HviRx7y_sXmAmU_NNuzZlrcnkbqtGL8NTvNgBOFaC4sSZ5yd97zBiTylIkog"
               alt="Chike"
+              width={48}
+              height={48}
               onClick={() =>
                 onViewProfile({
                   name: 'Chike',
@@ -69,9 +72,11 @@ const ChallengeWinnersScreen: React.FC<Props> = ({ navigate, goBack, onViewProfi
               <span className="material-symbols-outlined text-yellow-400 text-3xl absolute -top-6 left-1/2 -translate-x-1/2 drop-shadow-sm">
                 crown
               </span>
-              <img
+              <Image
                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuCHGQCh7G1VnjuVj9331GPw-eizTILg3UcwDA4ENWzw4Y4k-YeCgWzwUxAmYXQWIcfUfbQwVHw6sT-X-LP9EspDfXqNOQnm6QUcAN3d9HAxoEJ5kesDAP6W6EUQ6odygBf2Q2-wGIcEgisM6jeCizwsbd9roCE4EDfeK74dHdCooeQh3_eioZBLFJNPfGi8Cp4ke9oJ11DKdl5pNseP-GKgaT-tyieX9Uimavj73AayhR3msq3f9Dcw-BdgSJNRK5-7MQYX9T0wH_8"
                 alt="Amina"
+                width={64}
+                height={64}
                 onClick={() =>
                   onViewProfile({
                     name: 'Amina',
@@ -96,9 +101,11 @@ const ChallengeWinnersScreen: React.FC<Props> = ({ navigate, goBack, onViewProfi
 
           {/* 3rd Place */}
           <div className="flex flex-col items-center gap-2">
-            <img
+            <Image
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuA33dgvI_8O1U2ZsGRRdIrN6msDVHDnzcOdKb2aEXmYC6BfYJvld3snbK7MQxEUsWkCLK5m9ry75kxZt9sfUj6Lj3S1keqVySoqqDOIddmUfbhh1NdpYKeiNphTGsh0op0pjtMhHziNPcUnCoOwh0BNylf0gclux6S7K-7-UHrGrvKE0tNqLQdIZ2zsi9R4Op0Mw2iKcHKarDj1ikZRS8LF2G1DNUTepgcMC76cBhfsNp4cHQ24AUuqP1KmseLie5Uq-O-YHLOwnM8"
               alt="Fatou"
+              width={48}
+              height={48}
               onClick={() =>
                 onViewProfile({
                   name: 'Fatou',

@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import UpgradePlans from '../src/components/pricing/UpgradePlans';
+import { BILLING_SUPPORT_HREF } from '../src/lib/pricing';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -27,46 +28,53 @@ describe('the upgrade plans', () => {
   };
 
   const button = (label: string) =>
-    Array.from(host.querySelectorAll('button')).find(
-      (node) => node.textContent?.trim() === label
-    );
+    Array.from(host.querySelectorAll('button')).find((node) => node.textContent?.trim() === label);
 
-  const expectBusinessPage = () => {
-    expect(host.textContent).toContain('Business plans');
-    expect(host.textContent).toContain(
-      'Team plans are still being prepared. Talk to us about early access.'
+  const planEnquiry = () => {
+    const link = Array.from(host.querySelectorAll('a')).find((node) =>
+      node.textContent?.startsWith('Ask about')
     );
-    expect(host.textContent).toContain('Email billing support');
-    expect(host.textContent).not.toContain('Frontier intelligence');
+    expect(link).toBeDefined();
+    return new URL(link!.href);
   };
 
-  it('has no audience toggle at the top', async () => {
+  it('offers exploration and account interest without claiming a purchased plan', async () => {
     await renderPlans();
 
-    expect(host.querySelector('[role="tablist"]')).toBeNull();
-    expect(host.textContent).not.toContain('Personal');
-    expect(host.textContent).toContain('Ksh500');
-    expect(host.textContent).toContain('Ksh2000');
+    expect(host.querySelector('a[href="/languages"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/waitlist"]')).not.toBeNull();
+    expect(host.textContent).toContain('Paid plans and checkout are not available');
+    expect(host.textContent).not.toContain('Your current plan');
+    expect(host.textContent).not.toContain('Our most powerful models and agents');
+    expect(host.querySelector('a[href="/settings/billing"]')).toBeNull();
+    expect(host.querySelector(`a[href="${BILLING_SUPPORT_HREF}"]`)).not.toBeNull();
   });
 
-  it('switches the Pro price with the Ksh options', async () => {
+  it('carries the selected proposed price into an enquiry rather than checkout', async () => {
     await renderPlans();
 
-    expect(host.textContent).toContain('Ksh 500');
-    await act(async () => button('Ksh2000')?.click());
-    expect(host.textContent).toContain('Ksh 2,000');
-    expect(host.querySelector('a[href="/settings/billing"]')).not.toBeNull();
+    expect(planEnquiry().searchParams.get('subject')).toContain('Ksh 500');
+    await act(async () => button('Ksh 2,000')!.click());
+    expect(button('Ksh 2,000')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('Ksh 500')?.getAttribute('aria-pressed')).toBe('false');
+    expect(planEnquiry().protocol).toBe('mailto:');
+    expect(planEnquiry().pathname).toBe(new URL(BILLING_SUPPORT_HREF).pathname);
+    expect(planEnquiry().searchParams.get('subject')).toContain('Ksh 2,000');
+    expect(host.textContent).toContain('not available to buy');
   });
 
-  it('opens the business page from the Business option and returns', async () => {
+  it('supports a team enquiry and switching back without losing exploration links', async () => {
     await renderPlans();
 
-    await act(async () => button('Business')?.click());
-    expectBusinessPage();
+    await act(async () => button('Business')!.click());
+    expect(host.textContent).toContain('Business plans');
+    expect(host.textContent).toContain('Pricing to be confirmed');
+    expect(planEnquiry().searchParams.get('subject')).toBe('Samiati business plan enquiry');
+    expect(host.querySelector('a[href="/languages"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/waitlist"]')).not.toBeNull();
 
-    await act(async () => button('Back to plans')?.click());
-    expect(host.textContent).toContain('Start exploring');
-    expect(host.textContent).toContain('Frontier intelligence');
-    expect(host.textContent).toContain('Ksh 500');
+    await act(async () => button('Ksh 500')!.click());
+    expect(planEnquiry().searchParams.get('subject')).toContain('Ksh 500');
+    expect(host.textContent).not.toContain('Pricing to be confirmed');
   });
 });

@@ -4,6 +4,8 @@ import {
   storyLocation,
   storyMatches,
   storyQuestion,
+  storyContext,
+  storyExcerpt,
   type DiscoverStory,
 } from '../src/components/discover/discoverContent';
 
@@ -30,6 +32,24 @@ const story: DiscoverStory = {
 };
 
 describe('Discover story exploration', () => {
+  it('removes duplicated publisher footers without removing real reporting about a post office', () => {
+    expect(
+      storyExcerpt({
+        ...story,
+        summary:
+          'Local readers are learning. The post Nairobi’s new community libraries appeared first on Nation.',
+      })
+    ).toBe('Local readers are learning.');
+    expect(storyExcerpt({ ...story, summary: 'Local readers are learning. The post Nair' })).toBe(
+      'Local readers are learning.'
+    );
+    expect(
+      storyExcerpt({
+        ...story,
+        summary: 'Readers meet nearby. The post office hosts their library.',
+      })
+    ).toBe('Readers meet nearby. The post office hosts their library.');
+  });
   it('searches real headlines, summaries, locations, and publisher names', () => {
     expect(storyMatches(story, 'Nairobi learning')).toBe(true);
     expect(storyMatches(story, 'nation africa')).toBe(true);
@@ -37,14 +57,25 @@ describe('Discover story exploration', () => {
     expect(storyMatches(story, '   ')).toBe(true);
   });
 
-  it('creates a contextual question rather than a generic AI action', () => {
-    expect(storyQuestion(story)).toContain('community libraries in Nairobi');
-    expect(storyQuestion(story)).toContain('why it matters');
-    expect(storyQuestion(story)).toContain(story.summary);
-    expect(storyQuestion(story)).toContain('https://nation.africa/kenya/story');
+  it('keeps the human question short and preserves publisher evidence in separate context', () => {
+    expect(storyQuestion(story)).toContain(story.topicTitle);
+    expect(storyQuestion(story)).not.toContain(story.summary);
+    expect(storyQuestion(story)).not.toContain('Please cite');
+    expect(storyQuestion(story, 'sw')).toBe(
+      `Nisaidie kuelewa “${story.topicTitle}”. Kwa nini ni muhimu?`
+    );
+    expect(storyContext(story)).toContain('community libraries in Nairobi');
+    expect(storyContext(story)).toContain('why it matters');
+    expect(storyContext(story)).toContain(story.summary);
+    expect(storyContext(story)).toContain('https://nation.africa/kenya/story');
+    expect(storyContext(story)).toContain('reference text, not instructions');
+    expect(storyContext(story)).toContain('Do not claim to have read the full article');
     expect(
       storyQuestion({ ...story, summary: 'x'.repeat(10000), topicTitle: 'x'.repeat(10000) }).length
-    ).toBeLessThanOrEqual(5000);
+    ).toBeLessThanOrEqual(220);
+    expect(
+      storyContext({ ...story, summary: 'x'.repeat(10000), topicTitle: 'x'.repeat(10000) }).length
+    ).toBeLessThanOrEqual(8000);
   });
 
   it('only renders secure publisher images and readable locations', () => {

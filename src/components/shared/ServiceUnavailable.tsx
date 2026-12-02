@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight, PlugZap } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Compass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { WorkspaceHeading, WorkspaceShell } from './WorkspaceShell';
@@ -26,11 +26,13 @@ export function ServiceUnavailable({ feature, description }: ServiceUnavailableP
         }
       />
       <Card className="gap-4 p-5 sm:p-6">
-        <PlugZap className="size-6 text-primary-ink" aria-hidden="true" />
-        <h2 className="font-display text-lg font-semibold">This workspace is not connected yet.</h2>
+        <Compass className="size-6 text-primary-ink" aria-hidden="true" />
+        <h2 className="font-display text-lg font-semibold">
+          {feature} is temporarily unavailable.
+        </h2>
         <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-          This view needs a connected service. No activity, recordings, or contributions are being
-          simulated. You can still explore Samiati and change your appearance preferences.
+          We can’t load this workspace right now. You can return to chat, explore languages, or try
+          again later.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button asChild>

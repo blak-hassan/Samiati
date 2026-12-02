@@ -44,6 +44,15 @@ describe('Discover reader journey', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps an unlisted publisher image from crashing the story card', async () => {
+    const imageUrl = 'https://unlisted-publisher.example/story.jpg';
+    await act(async () =>
+      root.render(<DiscoverCard cluster={{ ...story, imageUrl }} onExplore={vi.fn()} />)
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(imageUrl);
+    expect(container.textContent).toContain(story.topicTitle);
+  });
+
   it('opens the summary, links original reporting, and launches understanding', async () => {
     const onExplore = vi.fn();
     const onSave = vi.fn().mockResolvedValue(undefined);
@@ -61,13 +70,10 @@ describe('Discover reader journey', () => {
     expect(original?.target).toBe('_blank');
     expect(original?.rel).toContain('noopener');
     const understand = Array.from(document.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Rada...')
+      button.textContent?.includes('Explore in your language')
     )!;
     await act(async () => understand.click());
-    expect(onExplore).toHaveBeenCalledWith(
-      expect.stringContaining('independent African publishing'),
-      'story-1'
-    );
+    expect(onExplore).toHaveBeenCalledWith(expect.stringContaining(story.topicTitle), 'story-1');
   });
 
   it('supports saving and removing a story from the reading list', async () => {

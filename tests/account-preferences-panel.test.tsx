@@ -56,9 +56,13 @@ describe('the compact account preferences panel', () => {
 
     expect(container.textContent).toContain('black hassan');
     expect(container.textContent).toContain('hasb8882@gmail.com');
-    expect(container.textContent).toContain('Upgrade');
+    expect(container.textContent).toContain('View plans');
     expect(container.textContent).toContain('Usage limits');
     expect(container.textContent).toContain('Incognito mode');
+    expect(container.querySelector('main#main-content h1')?.textContent).toBe('Settings');
+    expect(container.textContent).toContain('Usage summary unavailable');
+    expect(container.textContent).not.toContain('100% left');
+    expect(container.textContent).not.toContain('Resets in');
     expect(container.querySelector('a[href="/pricing?from=settings"]')).not.toBeNull();
     expect(container.textContent).not.toContain('Default');
     expect(container.textContent).not.toContain('New profile');
@@ -76,18 +80,19 @@ describe('the compact account preferences panel', () => {
     expect(mocks.navigate).toHaveBeenCalledWith(Screen.EDIT_PROFILE);
 
     await act(async () => button('Incognito mode')?.click());
-    expect(mocks.navigate).toHaveBeenCalledWith(Screen.GUEST_PROFILE);
+    expect(button('Incognito mode')?.disabled).toBe(true);
+    expect(mocks.navigate).not.toHaveBeenCalledWith(Screen.GUEST_PROFILE);
 
     await act(async () => button('Appearance')?.click());
     expect(mocks.navigate).toHaveBeenCalledWith(Screen.SETTINGS_APPEARANCE);
 
-    await act(async () => button('Settings')?.click());
+    await act(async () => button('Chat settings')?.click());
     expect(mocks.push).toHaveBeenCalledWith('/dashboard/settings/all');
 
     await act(async () => button('Feedback')?.click());
     expect(mocks.push).toHaveBeenCalledWith('/dashboard/settings/feedback');
 
     await act(async () => button('Sign out')?.click());
-    expect(document.body.textContent).toContain('Log out of Samiati?');
+    expect(document.body.textContent).toContain('Sign out of Samiati?');
   });
 });

@@ -1,5 +1,6 @@
 ﻿'use client';
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import {
   Lock,
   ChevronUp,
@@ -57,10 +58,12 @@ const VideoCallScreen: React.FC<Props> = ({ goBack, chatUser }) => {
     <div className="flex flex-col h-screen bg-stone-900 relative overflow-hidden">
       {/* Background / Main Video Feed */}
       <div className="absolute inset-0 z-0">
-        <img
+        <Image
           src={chatUser.avatar}
           alt="Video Feed"
-          className="w-full h-full object-cover opacity-60 blur-sm scale-110"
+          fill
+          objectFit="cover"
+          className="opacity-60 blur-sm scale-110"
           loading="lazy"
           decoding="async"
         />

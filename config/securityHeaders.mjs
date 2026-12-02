@@ -1,6 +1,6 @@
 // Publisher photo hosts used by the live Discover feed (Capital FM now uses
 // capitalfm.africa). Allow them for images only.
-const DISCOVER_IMAGE_SOURCES = [
+export const DISCOVER_IMAGE_SOURCES = [
   'https://www.kbc.co.ke',
   'https://kbc.co.ke',
   'https://capitalfm.africa',
@@ -10,6 +10,8 @@ const DISCOVER_IMAGE_SOURCES = [
   'https://africanarguments.org',
   'https://techcabal.com',
   'https://brittlepaper.com',
+  'https://nation.africa',
+  'https://www.nation.africa',
 ];
 
 const BASE_DIRECTIVES = [

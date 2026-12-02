@@ -332,6 +332,8 @@ describe('dashboard DOM lifecycle', () => {
     const result = createChatHandoff('Private restored draft', {
       storage: sessionStorage,
       createId: () => 'b12a1f07-1f8a-4da0-a001-000000000001',
+      document: 'Private publisher excerpt https://example.org/report',
+      languageCode: 'luo',
     });
     if (!result.ok) throw new Error('Expected handoff creation to succeed');
     const remove = vi.spyOn(Storage.prototype, 'removeItem');
@@ -339,6 +341,8 @@ describe('dashboard DOM lifecycle', () => {
     await vi.waitFor(() => expect(domMocks.screen).toHaveBeenCalled());
     expect(domMocks.screen.mock.calls.at(-1)?.[0]).toMatchObject({
       initialDraft: 'Private restored draft',
+      initialDocument: 'Private publisher excerpt https://example.org/report',
+      initialLanguageCode: 'luo',
     });
     expect(domMocks.replace).toHaveBeenCalledWith('/dashboard', { scroll: false });
     expect(sessionStorage.getItem(CHAT_HANDOFF_STORAGE_KEY)).toBeNull();
@@ -347,6 +351,8 @@ describe('dashboard DOM lifecycle', () => {
     await typeIntoComposer('edited private draft');
     await rerender({ userId: 'clerk-b', strict: true });
     expect(domMocks.screen.mock.calls.at(-1)?.[0].initialDraft).toBeUndefined();
+    expect(domMocks.screen.mock.calls.at(-1)?.[0].initialDocument).toBeUndefined();
+    expect(domMocks.screen.mock.calls.at(-1)?.[0].initialLanguageCode).toBeUndefined();
     expect(container.querySelector('input[aria-label="Composer draft"]')).toHaveProperty(
       'value',
       ''

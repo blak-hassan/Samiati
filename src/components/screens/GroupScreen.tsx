@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Community, NavigateFn, Post } from '@/types';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, MoreHorizontal, Bell, Search, Users, Info } from 'lucide-react';
@@ -22,10 +23,12 @@ const GroupScreen: React.FC<Props> = ({ goBack, community }) => {
     <div className="flex flex-col min-h-screen bg-background pb-12">
       {/* Header Image */}
       <div className="h-32 sm:h-48 relative w-full">
-        <img
+        <Image
           src={community.coverImage}
           alt="Cover"
-          className="w-full h-full object-cover"
+          fill
+          objectFit="cover"
+          className="object-cover"
           loading="lazy"
           decoding="async"
         />

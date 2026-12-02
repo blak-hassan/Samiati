@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { NavigateFn, ContributionItem } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +35,7 @@ const ChallengesScreen: React.FC<Props> = ({
   onTaskSelect,
   onAddNew,
 }) => {
+  const router = useRouter();
   const hasTasks = tasks.length > 0;
   const hasCampaigns = campaigns.length > 0;
 
@@ -184,7 +186,7 @@ const ChallengesScreen: React.FC<Props> = ({
           Start New Task
         </Button>
         <Button
-          onClick={() => (window.location.href = '/dashboard/validate')}
+          onClick={() => router.push('/dashboard/validate')}
           variant="outline"
           className="w-full h-12 rounded-2xl font-black text-xs uppercase tracking-widest"
         >
@@ -192,7 +194,7 @@ const ChallengesScreen: React.FC<Props> = ({
           Validate
         </Button>
         <Button
-          onClick={() => (window.location.href = '/dashboard/curation')}
+          onClick={() => router.push('/dashboard/curation')}
           variant="outline"
           className="w-full h-12 rounded-2xl font-black text-xs uppercase tracking-widest"
         >
@@ -200,7 +202,7 @@ const ChallengesScreen: React.FC<Props> = ({
           Curate
         </Button>
         <Button
-          onClick={() => (window.location.href = '/dashboard/analytics')}
+          onClick={() => router.push('/dashboard/analytics')}
           variant="outline"
           className="w-full h-12 rounded-2xl font-black text-xs uppercase tracking-widest"
         >

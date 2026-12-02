@@ -81,7 +81,7 @@ const NotificationsScreen: React.FC<Props> = ({
 
   // Virtualize the list — only visible rows are mounted (bounded observers
   // and stagger animations instead of one per notification).
-  const virtualizer = useVirtualizer({
+  const virtualizer = useVirtualizer({ // eslint-disable-line react-hooks/incompatible-library -- TanStack Virtual returns an observer ref object that is not safely memoizable
     count: filteredNotifications.length,
     getScrollElement: () => mainRef.current,
     estimateSize: () => 90,

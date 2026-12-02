@@ -15,6 +15,7 @@ export interface GenerationProjection {
   createdAt: number;
   languageCode: string;
   userMessage: GenerationMessageProjection;
+  streamingText?: string;
   assistantMessage?: GenerationMessageProjection;
   errorCode?: string;
   errorMessage?: string;
@@ -90,6 +91,9 @@ export function parseGenerationProjection(value: unknown): GenerationProjection 
     createdAt: value.createdAt as number,
     languageCode: value.languageCode,
     userMessage,
+    ...(status === 'running' && typeof value.streamingText === 'string' && value.streamingText.length > 0
+      ? { streamingText: value.streamingText }
+      : {}),
     ...(assistantMessage ? { assistantMessage } : {}),
     ...(typeof value.errorCode === 'string' ? { errorCode: value.errorCode } : {}),
     ...(typeof value.errorMessage === 'string' ? { errorMessage: value.errorMessage } : {}),

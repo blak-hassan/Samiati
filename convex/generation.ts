@@ -1,12 +1,14 @@
-"use node";
-
-import { createHash, randomUUID } from "node:crypto";
 import { v } from "convex/values";
 import { anyApi } from "convex/server";
 import { action, internalAction } from "./_generated/server";
 import { inferText, type TextInferenceMessage } from "./lib/textInference";
 import { GENERATION_ANSWER_MAX, GENERATION_DOCUMENT_MAX, GENERATION_ID_MAX, GENERATION_QUERY_MAX, normalizeGenerationInput, validGenerationId } from "./lib/generationContracts";
 import { configuredGenerationLanguage } from "./lib/generationPolicy";
+
+async function sha256Hex(input: string): Promise<string> {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 
 export const start = action({
@@ -29,8 +31,8 @@ export const start = action({
             conversationId: args.conversationId ?? null, query: normalized.query,
             languageCode: args.languageCode, document: normalized.document ?? null,
         });
-        const payloadDigest = createHash("sha256").update(canonicalPayload).digest("hex");
-        const claimNonce = randomUUID();
+        const payloadDigest = await sha256Hex(canonicalPayload);
+        const claimNonce = globalThis.crypto.randomUUID();
         return ctx.runMutation(anyApi.generationState.reserve, {
             ...args, ...normalized, payloadDigest, claimNonce,
         });
@@ -55,7 +57,29 @@ export const runRequest = internalAction({
             ...claimed.messages,
             { role: "user", content: `${claimed.query}${claimed.document === undefined ? "" : `\n\nQuoted attached document:\n${claimed.document}`}` },
         ];
-        const result = await inferText(messages, { maxTokens: 2048, temperature: 0.4 });
+        let lastFlushedAt = 0;
+        let lastFlushedLength = 0;
+        let inFlightUpdate: Promise<unknown> | null = null;
+        const onDelta = (partial: string) => {
+            const clipped = partial.slice(0, GENERATION_ANSWER_MAX);
+            const now = Date.now();
+            const shouldFlush =
+                !inFlightUpdate &&
+                (lastFlushedLength === 0 ||
+                    (clipped.length > lastFlushedLength &&
+                        (now - lastFlushedAt >= 150 || clipped.length - lastFlushedLength >= 80)));
+            if (!shouldFlush || !clipped) return;
+            lastFlushedAt = now;
+            lastFlushedLength = clipped.length;
+            inFlightUpdate = ctx
+                .runMutation(anyApi.generationState.updateStream, { ...args, content: clipped })
+                .catch(() => null)
+                .finally(() => {
+                    inFlightUpdate = null;
+                });
+        };
+        const result = await inferText(messages, { maxTokens: 2048, temperature: 0.4, onDelta });
+        if (inFlightUpdate) await inFlightUpdate;
         if (!result.ok) {
             await ctx.runMutation(anyApi.generationState.finish, {
                 ...args, result: { ok: false as const, code: result.code },

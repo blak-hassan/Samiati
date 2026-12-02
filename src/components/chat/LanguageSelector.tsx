@@ -75,9 +75,10 @@ export function LanguageSelector({
       <PopoverContent
         side="top"
         align="start"
-        className="w-[min(21rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border-border/70 bg-popover p-0 shadow-md"
+        collisionPadding={16}
+        className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[min(21rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border-border/70 bg-popover p-0 shadow-md"
       >
-        <div className="border-b border-border/70 p-4">
+        <div className="shrink-0 border-b border-border/70 p-4">
           <p className="mb-1 font-display font-semibold">Make yourself understood.</p>
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
             {!hasCapabilities || selectableLanguages.length === 0
@@ -102,7 +103,7 @@ export function LanguageSelector({
             />
           </div>
         </div>
-        <div className="max-h-[min(19rem,45dvh)] overflow-y-auto p-2" aria-label="Text languages">
+        <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Text languages">
           {!hasCapabilities || selectableLanguages.length === 0 ? (
             <p role="status" className="px-3 py-6 text-sm text-muted-foreground">
               Text chat is unavailable right now. Check back later.
@@ -141,7 +142,7 @@ export function LanguageSelector({
         </div>
         <Link
           href="/languages"
-          className="flex min-h-11 items-center border-t border-border/70 px-4 text-sm font-medium text-primary-ink hover:underline"
+          className="flex min-h-11 shrink-0 items-center border-t border-border/70 px-4 text-sm font-medium text-primary-ink hover:underline"
         >
           Explore all languages and availability →
         </Link>

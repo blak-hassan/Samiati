@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { internalAction, internalMutation, internalQuery } from '../_generated/server';
 import { internal } from '../_generated/api';
+import { formatClusterSources } from './sourceFormat';
 
 // =============================================================================
 // AI ENRICHMENT — Summary Generation, Trend Scoring
@@ -53,6 +54,7 @@ export const enrichClusters = internalAction({
         const suggestedQuery = cluster.topicTitle;
         const newestItem = [...items].sort((a, b) => b.publishedAt - a.publishedAt)[0];
         const imageUrl = newestItem?.imageUrl || items.find((item) => item.imageUrl)?.imageUrl;
+        const cachedSources = formatClusterSources(items);
 
         await ctx.runMutation(internal.discover.enrich.updateClusterEnrichment, {
           clusterId: cluster._id,
@@ -60,6 +62,7 @@ export const enrichClusters = internalAction({
           whyTrending,
           suggestedQuery,
           imageUrl,
+          cachedSources,
         });
 
         enriched++;
@@ -178,12 +181,8 @@ export const getActiveClusters = internalQuery({
 export const getClusterItems = internalQuery({
   args: { itemIds: v.array(v.id('discoverItems')) },
   handler: async (ctx, args) => {
-    const items = [];
-    for (const id of args.itemIds) {
-      const item = await ctx.db.get(id);
-      if (item) items.push(item);
-    }
-    return items;
+    const items = await Promise.all(args.itemIds.map((id) => ctx.db.get(id)));
+    return items.filter((item): item is NonNullable<typeof item> => item !== null);
   },
 });
 
@@ -195,6 +194,16 @@ export const updateClusterEnrichment = internalMutation({
     whyTrending: v.string(),
     suggestedQuery: v.string(),
     imageUrl: v.optional(v.string()),
+    cachedSources: v.optional(
+      v.array(
+        v.object({
+          domain: v.string(),
+          name: v.string(),
+          url: v.string(),
+          title: v.string(),
+        })
+      )
+    ),
   },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.clusterId, {
@@ -202,6 +211,7 @@ export const updateClusterEnrichment = internalMutation({
       whyTrending: args.whyTrending,
       suggestedQuery: args.suggestedQuery,
       imageUrl: args.imageUrl,
+      ...(args.cachedSources !== undefined ? { cachedSources: args.cachedSources } : {}),
     });
   },
 });

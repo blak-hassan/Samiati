@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, ReactNode } from 'react';
+import { createContext, useContext, useMemo, ReactNode } from 'react';
 import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/nextjs';
 import { useUser as useMockUser } from '@/app/MockProviders';
 import { isDemoMode } from '@/lib/appMode';
@@ -31,46 +31,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { user: mockUser } = useMockUser();
   const { user: clerkUserObj } = useClerkUser();
 
-  const isSignedIn = !!userId || !!mockUser;
+  const isSignedIn = Boolean(userId || mockUser);
 
-  let clerkUser: AuthContextType['clerkUser'] = null;
+  const clerkUser = useMemo<AuthContextType['clerkUser']>(() => {
+    if (!isDemoMode && clerkUserObj) {
+      return {
+        fullName: clerkUserObj.fullName,
+        username: clerkUserObj.username,
+        imageUrl: clerkUserObj.imageUrl,
+      };
+    }
+    if (mockUser) {
+      return {
+        fullName: mockUser.fullName,
+        username: mockUser.username,
+        imageUrl: mockUser.imageUrl,
+      };
+    }
+    return null;
+  }, [clerkUserObj, mockUser]);
 
-  if (!isDemoMode && clerkUserObj) {
-    clerkUser = {
-      fullName: clerkUserObj.fullName,
-      username: clerkUserObj.username,
-      imageUrl: clerkUserObj.imageUrl,
-    };
-  } else if (mockUser) {
-    clerkUser = {
-      fullName: mockUser.fullName,
-      username: mockUser.username,
-      imageUrl: mockUser.imageUrl,
-    };
-  }
-
-  const user: User | null = clerkUser
-    ? {
-        name: clerkUser.fullName || 'User',
-        handle: '@' + (clerkUser.username || 'user'),
-        avatar: clerkUser.imageUrl,
-        isGuest: false,
-      }
-    : null;
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isGuest: !isSignedIn,
-        isLoaded,
-        isSignedIn,
-        clerkUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const user = useMemo<User | null>(
+    () =>
+      clerkUser
+        ? {
+            name: clerkUser.fullName || 'User',
+            handle: '@' + (clerkUser.username || 'user'),
+            avatar: clerkUser.imageUrl,
+            isGuest: false,
+          }
+        : null,
+    [clerkUser]
   );
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      isGuest: !isSignedIn,
+      isLoaded,
+      isSignedIn,
+      clerkUser,
+    }),
+    [user, isSignedIn, isLoaded, clerkUser]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useCurrentUser() {

@@ -14,7 +14,6 @@ const bodyFont = Be_Vietnam_Pro({
   weight: ['400', '500', '600', '700'],
   subsets: ['latin'],
   display: 'swap',
-  preload: false,
   variable: '--font-samiati-body',
 });
 const accentFont = Lexend({
@@ -32,7 +31,7 @@ const editorialFont = Instrument_Serif({
 });
 const materialSymbols = localFont({
   src: './fonts/material-symbols-outlined.woff2',
-  display: 'block',
+  display: 'swap',
   preload: false,
   adjustFontFallback: false,
   variable: '--font-samiati-symbols',
@@ -98,7 +97,6 @@ export default function RootLayout({
       lang="en"
       className={`dark ${outfit.variable} ${bodyFont.variable} ${accentFont.variable} ${editorialFont.variable} ${materialSymbols.variable}`}
       suppressHydrationWarning
-      style={{ viewTransitionName: 'root' }}
     >
       <body className="antialiased font-body bg-background text-foreground">
         <SettingsApplier />
@@ -118,7 +116,7 @@ export default function RootLayout({
             {children}
           </ConvexClientProvider>
         </ClerkClientProvider>
-        <Analytics />
+        {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { SignIn } from '@clerk/nextjs';
 import { isDemoMode } from '@/lib/appMode';
@@ -26,10 +27,17 @@ function SignInContent() {
       <AccountPage>
         <AccountNotice
           title="Sign in unavailable"
-          description="Authentication is not configured for this deployment. Set the Clerk and Convex environment variables to enable sign in."
+          description="You're exploring a local preview. Sign in and saved account history are unavailable here. You can still try the chat interface or register interest in account access."
           href="/"
           action="Back to home"
-        />
+        >
+          <Link
+            href="/waitlist"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary-ink hover:underline"
+          >
+            Register interest in account access
+          </Link>
+        </AccountNotice>
       </AccountPage>
     );
   }

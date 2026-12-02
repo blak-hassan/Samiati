@@ -73,6 +73,7 @@ export type TextInferenceResult =
 export type TextInferenceOptions = {
     maxTokens?: number;
     temperature?: number;
+    onDelta?: (accumulatedContent: string) => void | Promise<void>;
 };
 
 const SAFE_MESSAGES: Record<TextInferenceErrorCode, string> = {
@@ -166,6 +167,88 @@ async function readBoundedJson(
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 }
 
+async function readBoundedStream(
+    response: Response,
+    signal: AbortSignal,
+    setActiveReader: (reader: ReadableStreamDefaultReader<Uint8Array>) => void,
+    onDelta: (accumulatedContent: string) => void | Promise<void>,
+): Promise<{ content: string; usage: TextInferenceUsage | null }> {
+    if (!response.body) throw new Error("empty_body");
+    const reader = response.body.getReader();
+    setActiveReader(reader);
+    const decoder = new TextDecoder("utf-8");
+    let totalBytes = 0;
+    let buffer = "";
+    let accumulated = "";
+    let usage: TextInferenceUsage | null = null;
+    let streamDone = false;
+
+    const processLine = async (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line || !line.startsWith("data:")) return;
+        const payload = line.slice(5).trim();
+        if (!payload) return;
+        if (payload === "[DONE]") {
+            streamDone = true;
+            return;
+        }
+        const parsed = JSON.parse(payload) as unknown;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("malformed");
+        }
+        const rawUsage = (parsed as { usage?: unknown }).usage;
+        if (rawUsage !== undefined && rawUsage !== null) {
+            const parsedUsage = validUsage(rawUsage);
+            if (parsedUsage) usage = parsedUsage;
+        }
+        const choices = (parsed as { choices?: unknown }).choices;
+        if (!Array.isArray(choices) || !choices.length) return;
+        const first = choices[0];
+        if (!first || typeof first !== "object") throw new Error("malformed");
+        const delta = (first as { delta?: unknown }).delta;
+        if (!delta || typeof delta !== "object") return;
+        const piece = (delta as { content?: unknown }).content;
+        if (typeof piece === "string" && piece.length > 0) {
+            accumulated += piece;
+            if (accumulated.length > MAX_OUTPUT_LENGTH) throw new Error("too_large");
+            try {
+                await onDelta(accumulated);
+            } catch {
+                // Preview callback failures must never abort provider consumption.
+            }
+        }
+    };
+
+    try {
+        while (!streamDone) {
+            if (signal.aborted) throw new Error("aborted");
+            const { done, value } = await reader.read();
+            if (done) break;
+            totalBytes += value.byteLength;
+            if (totalBytes > MAX_RESPONSE_BYTES) throw new Error("too_large");
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+                await processLine(line);
+                if (streamDone) break;
+            }
+        }
+        buffer += decoder.decode();
+        if (!streamDone && buffer.trim()) {
+            for (const line of buffer.split(/\r?\n/)) {
+                await processLine(line);
+                if (streamDone) break;
+            }
+        }
+    } finally {
+        void reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
+
+    return { content: accumulated, usage };
+}
+
 function responseError(status: number, requestId: string | null): TextInferenceResult {
     if (status === 401 || status === 403) return failure("authentication", false, requestId);
     if (status === 429) return failure("rate_limited", true, requestId);
@@ -210,14 +293,48 @@ export async function inferText(
                     model,
                     messages,
                     ...(provider === "openai"
-                        ? { max_completion_tokens: options.maxTokens ?? 1024, store: false }
-                        : { max_tokens: options.maxTokens ?? 1024 }),
+                        ? {
+                              max_completion_tokens: options.maxTokens ?? 1024,
+                              store: false,
+                              ...(options.onDelta ? { stream: true, stream_options: { include_usage: true } } : {}),
+                          }
+                        : {
+                              max_tokens: options.maxTokens ?? 1024,
+                              ...(options.onDelta ? { stream: true } : {}),
+                          }),
                     temperature: options.temperature ?? 0.7,
                 }),
             });
             const requestId = requestIdFrom(response);
             if (response.status >= 300 && response.status < 400) return failure("redirect", false, requestId);
             if (!response.ok) return responseError(response.status, requestId);
+
+            const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+            if (options.onDelta && contentType.includes("text/event-stream")) {
+                let streamed: { content: string; usage: TextInferenceUsage | null };
+                try {
+                    streamed = await readBoundedStream(
+                        response,
+                        controller.signal,
+                        reader => { activeReader = reader; },
+                        options.onDelta,
+                    );
+                } catch {
+                    if (timedOut) return failure("timeout", true, requestId);
+                    return failure("malformed_response", false, requestId);
+                }
+                if (!streamed.content.trim() || streamed.content.length > MAX_OUTPUT_LENGTH) {
+                    return failure("malformed_response", false, requestId);
+                }
+                return {
+                    ok: true,
+                    content: streamed.content.trim(),
+                    requestId,
+                    model,
+                    provider,
+                    usage: streamed.usage,
+                };
+            }
 
             let data: unknown;
             try {

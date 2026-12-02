@@ -48,6 +48,29 @@ describe('managed generation client projections', () => {
     ).toThrow('Unexpected generated answer');
   });
 
+  it('exposes streamingText only while status is running', () => {
+    expect(
+      parseGenerationProjection({ ...queued, status: 'running', streamingText: 'Jibu la...' })
+    ).toMatchObject({ status: 'running', streamingText: 'Jibu la...' });
+    expect(
+      parseGenerationProjection({ ...queued, status: 'failed', streamingText: 'Leaked' })
+    ).not.toHaveProperty('streamingText');
+    expect(
+      parseGenerationProjection({
+        ...queued,
+        status: 'succeeded',
+        streamingText: 'Partial',
+        assistantMessage: {
+          id: 'a_request-1',
+          text: 'Final answer',
+          timestamp: 11,
+          sender: 'ai',
+          targetLanguage: 'sw',
+        },
+      })
+    ).not.toHaveProperty('streamingText');
+  });
+
   it('checks a start projection against the original logical request payload', () => {
     const input = {
       expectedClerkId: 'clerk-a',

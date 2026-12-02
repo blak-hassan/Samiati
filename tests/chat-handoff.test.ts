@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT_HANDOFF_STORAGE_KEY,
   CHAT_HANDOFF_TTL_MS,
+  CHAT_HANDOFF_MAX_DOCUMENT_LENGTH,
   consumeChatHandoff,
+  consumeChatHandoffData,
   createChatHandoff,
   validateChatHandoffReturnUrl,
   type ChatHandoffStorage,
@@ -22,6 +24,80 @@ function memoryStorage(): ChatHandoffStorage & { values: Map<string, string> } {
 }
 
 describe('private tab handoff', () => {
+  it('carries a private document and selected language once without putting either in the URL', () => {
+    const storage = memoryStorage();
+    const data = {
+      question: 'Why does this story matter?',
+      document: 'Publisher excerpt and original source: https://example.org/private-story',
+      languageCode: 'luo',
+    };
+    const created = createChatHandoff(data.question, {
+      storage,
+      now: NOW,
+      createId: () => TOKEN,
+      document: data.document,
+      languageCode: data.languageCode,
+    });
+    expect(created).toEqual({ ok: true, returnUrl: `/dashboard?handoff_id=${TOKEN}` });
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toEqual(data);
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toBeNull();
+    expect(storage.values.size).toBe(0);
+  });
+
+  it('accepts legacy records through the data consumer and metadata through the string wrapper', () => {
+    const storage = memoryStorage();
+    createChatHandoff('Legacy question', { storage, now: NOW, createId: () => TOKEN });
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toEqual({
+      question: 'Legacy question',
+    });
+    createChatHandoff('Compatible question', {
+      storage,
+      now: NOW,
+      createId: () => TOKEN,
+      document: 'Source excerpt',
+      languageCode: 'sw',
+    });
+    expect(consumeChatHandoff(TOKEN, { storage, now: NOW })).toBe('Compatible question');
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toBeNull();
+  });
+
+  it.each([
+    { document: '' },
+    { document: '   ' },
+    { document: 'x'.repeat(CHAT_HANDOFF_MAX_DOCUMENT_LENGTH + 1) },
+    { languageCode: 'sw en' },
+    { languageCode: 'x'.repeat(36) },
+  ])('rejects invalid creation metadata without storing a draft', (metadata) => {
+    const storage = memoryStorage();
+    expect(createChatHandoff('Question', { storage, ...metadata })).toEqual({ ok: false });
+    expect(storage.values.size).toBe(0);
+  });
+
+  it.each([
+    { document: 42 },
+    { document: null },
+    { document: 'x'.repeat(CHAT_HANDOFF_MAX_DOCUMENT_LENGTH + 1) },
+    { languageCode: { code: 'sw' } },
+    { languageCode: '../../outside' },
+  ])('removes malformed stored metadata before rejecting it', (metadata) => {
+    const storage = memoryStorage();
+    storage.values.set(
+      CHAT_HANDOFF_STORAGE_KEY,
+      JSON.stringify({ token: TOKEN, createdAt: NOW, question: 'Question', ...metadata })
+    );
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toBeNull();
+    expect(storage.values.size).toBe(0);
+  });
+
+  it('accepts the bounded maximum document even with maximum JSON escaping', () => {
+    const storage = memoryStorage();
+    const document = '\0'.repeat(CHAT_HANDOFF_MAX_DOCUMENT_LENGTH);
+    const question = '\0'.repeat(5000);
+    expect(
+      createChatHandoff(question, { storage, now: NOW, createId: () => TOKEN, document }).ok
+    ).toBe(true);
+    expect(consumeChatHandoffData(TOKEN, { storage, now: NOW })).toEqual({ question, document });
+  });
   it('stores a bounded question once and returns only an opaque internal token', () => {
     const storage = memoryStorage();
     const result = createChatHandoff('  private question  ', {
@@ -101,7 +177,7 @@ describe('private tab handoff', () => {
 
   it('rejects an oversized serialized payload before JSON parsing', () => {
     const storage = memoryStorage();
-    const oversized = `{"token":"${TOKEN}","createdAt":${NOW},"question":"${'x'.repeat(31000)}"}`;
+    const oversized = `{"token":"${TOKEN}","createdAt":${NOW},"question":"${'x'.repeat(100000)}"}`;
     storage.values.set(CHAT_HANDOFF_STORAGE_KEY, oversized);
     expect(consumeChatHandoff(TOKEN, { storage, now: NOW })).toBeNull();
     expect(storage.values.has(CHAT_HANDOFF_STORAGE_KEY)).toBe(false);

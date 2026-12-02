@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
-import { isLocalChangaPreview } from '../../../config/betaScope';
-import { Screen } from '@/types';
+import React, { memo, useCallback } from 'react';
+import Link from 'next/link';
+import { isBetaSurfaceDeferred, isLocalChangaPreview } from '../../../config/betaScope';
+import { Screen, Conversation } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -15,6 +16,7 @@ import {
 import SamiatiLogo from '@/components/SamiatiLogo';
 import {
   Plus,
+  Compass,
   History,
   Flame,
   MessagesSquare,
@@ -24,33 +26,62 @@ import {
   ChevronRight,
   MessageSquare,
 } from 'lucide-react';
-import { Conversation } from '@/types';
+
+const SIDEBAR_ITEM_CLASS =
+  'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring';
 
 const SidebarItem: React.FC<{
   icon: React.ReactNode;
   label: string;
-  onClick: () => void;
+  href?: string;
+  onClick?: () => void;
   count?: number;
-}> = ({ icon, label, onClick, count }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-  >
-    <div className="text-muted-foreground group-hover:text-primary-ink transition-colors">
-      {icon}
-    </div>
-    <span className="flex-1 text-left text-sm font-semibold">{label}</span>
-    {count !== undefined && count > 0 && (
-      <Badge
-        variant="default"
-        className="bg-primary hover:bg-primary shadow-none h-5 min-w-[20px] px-1 justify-center font-bold text-[10px]"
-      >
-        {count}
-      </Badge>
-    )}
-  </button>
-);
+  description?: string;
+  comingSoon?: boolean;
+}> = ({ icon, label, href, onClick, count, description, comingSoon }) => {
+  const content = (
+    <>
+      <div className="text-muted-foreground group-hover:text-primary-ink transition-colors">
+        {icon}
+      </div>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-sm font-semibold">{label}</span>
+        {description && (
+          <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+            {description}
+          </span>
+        )}
+      </span>
+      {comingSoon && (
+        <span className="rounded-full border border-sidebar-border px-2 py-0.5 text-[10px]">
+          Soon
+        </span>
+      )}
+      {count !== undefined && count > 0 && (
+        <Badge
+          variant="default"
+          className="bg-primary hover:bg-primary shadow-none h-5 min-w-[20px] px-1 justify-center font-bold text-[10px]"
+        >
+          {count}
+        </Badge>
+      )}
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link href={href} onClick={onClick} className={SIDEBAR_ITEM_CLASS}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <button type="button" onClick={onClick} className={SIDEBAR_ITEM_CLASS}>
+      {content}
+    </button>
+  );
+};
 
 interface SidebarContentProps {
   user?: {
@@ -61,6 +92,7 @@ interface SidebarContentProps {
     isGuest?: boolean;
   };
   onNavigate: (screen: Screen) => void;
+  onLinkSelect?: () => void;
   onNewSearch: () => void;
   notificationCounts?: {
     contributions?: number;
@@ -69,18 +101,21 @@ interface SidebarContentProps {
   conversations?: Conversation[];
   onChatSelect?: (id: string) => void;
   activeConversationId?: string;
+  historyUnavailable?: boolean;
 }
 
 const SidebarContent: React.FC<SidebarContentProps> = ({
   user,
   onNavigate,
+  onLinkSelect,
   onNewSearch,
   notificationCounts,
   conversations = [],
   onChatSelect,
   activeConversationId,
+  historyUnavailable = false,
 }) => {
-  const [sessionsExpanded, setSessionsExpanded] = React.useState(false);
+  const [sessionsExpanded, setSessionsExpanded] = React.useState(true);
   const isGuest = !user || Boolean(user.isGuest);
 
   const recentConversations = conversations.slice(0, 5);
@@ -94,15 +129,42 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
 
         <Button onClick={onNewSearch} className="w-full">
           <Plus className="w-5 h-5" />
-          Kaanze
+          <span>
+            Kaanze <span className="ml-1 font-normal opacity-80">/ New chat</span>
+          </span>
         </Button>
       </div>
 
       <nav aria-label="Samiati navigation" className="flex-1 space-y-1 overflow-y-auto px-3">
-        {isGuest ? (
+        <SidebarItem
+          icon={<Compass className="size-5" />}
+          label="Rada"
+          description="Discover stories & ideas"
+          href="/dashboard/discover"
+          onClick={onLinkSelect}
+        />
+        {historyUnavailable ? (
+          <div className="px-3 py-3 text-muted-foreground">
+            <p className="flex items-center gap-3 text-sm font-semibold">
+              <History className="size-5" aria-hidden="true" />
+              Sessions
+            </p>
+            <p className="mt-2 pl-8 text-xs leading-relaxed">
+              Account history isn’t available in this preview.
+            </p>
+            <Link
+              href="/waitlist"
+              onClick={onLinkSelect}
+              className="ml-8 inline-flex min-h-11 items-center text-xs font-semibold text-primary-ink hover:underline"
+            >
+              Register interest
+            </Link>
+          </div>
+        ) : isGuest ? (
           <SidebarItem
             icon={<History className="w-5 h-5" />}
-            label="Session"
+            label="Sessions"
+            description="Sign in to save your chats"
             onClick={() => onNavigate(Screen.SIGN_IN)}
           />
         ) : (
@@ -111,12 +173,12 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
               type="button"
               onClick={() => setSessionsExpanded(!sessionsExpanded)}
               aria-expanded={sessionsExpanded}
-              className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              className={SIDEBAR_ITEM_CLASS}
             >
               <div className="text-muted-foreground group-hover:text-primary-ink transition-colors">
                 <History className="w-5 h-5" />
               </div>
-              <span className="flex-1 text-left text-sm font-semibold">Session</span>
+              <span className="flex-1 text-left text-sm font-semibold">Sessions</span>
               {conversations.length > 0 && (
                 <span className="text-[10px] font-bold text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">
                   {conversations.length}
@@ -142,7 +204,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
                         if (onChatSelect) onChatSelect(conv.id);
                         else onNavigate(Screen.SAVED_CONVERSATIONS);
                       }}
-                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-muted/50 transition-colors group"
+                      className="w-full min-h-11 flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-muted/50 transition-colors group aria-[current=page]:bg-sidebar-accent"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary-ink shrink-0" />
                       <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground truncate">
@@ -151,38 +213,56 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
                     </button>
                   ))
                 ) : (
-                  <p className="text-xs text-muted-foreground px-2 py-1">No sessions yet</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground px-2 py-2">
+                    Your saved conversations will appear here.
+                  </p>
                 )}
-                <button
-                  onClick={() => onNavigate(Screen.SAVED_CONVERSATIONS)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-muted/50 transition-colors"
+                <Link
+                  href="/dashboard/saved-conversations"
+                  onClick={onLinkSelect}
+                  className="w-full min-h-11 flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-muted/50 transition-colors"
                 >
                   <span className="text-xs font-bold text-primary-ink">View all sessions</span>
-                </button>
+                </Link>
               </div>
             )}
           </div>
         )}
-        <SidebarItem
-          icon={<Flame className="w-5 h-5" />}
-          label="Changa"
-          count={isGuest ? undefined : notificationCounts?.contributions}
-          onClick={() =>
-            onNavigate(isGuest && !isLocalChangaPreview ? Screen.SIGN_IN : Screen.CHANGA)
-          }
-        />
+        {isGuest && !isLocalChangaPreview ? (
+          <SidebarItem
+            icon={<Flame className="w-5 h-5" />}
+            label="Changa"
+            description="Contribute to your language"
+            comingSoon={isBetaSurfaceDeferred('changa')}
+            onClick={() => onNavigate(Screen.SIGN_IN)}
+          />
+        ) : (
+          <SidebarItem
+            icon={<Flame className="w-5 h-5" />}
+            label="Changa"
+            description="Contribute to your language"
+            comingSoon={isBetaSurfaceDeferred('changa')}
+            href="/dashboard/changa"
+            count={isGuest ? undefined : notificationCounts?.contributions}
+            onClick={onLinkSelect}
+          />
+        )}
         <SidebarItem
           icon={<MessagesSquare className="w-5 h-5" />}
           label="Mushenee"
-          onClick={() => onNavigate(Screen.MESSAGES)}
+          description="Community & conversations"
+          comingSoon={isBetaSurfaceDeferred('social')}
+          href="/dashboard/feed"
+          onClick={onLinkSelect}
         />
 
         {!isGuest && (user?.role === 'moderator' || user?.role === 'admin') && (
           <SidebarItem
             icon={<ShieldCheck className="w-5 h-5" />}
             label="Moderation"
+            href="/dashboard/moderation-dashboard"
             count={notificationCounts?.moderation}
-            onClick={() => onNavigate(Screen.MODERATION_DASHBOARD)}
+            onClick={onLinkSelect}
           />
         )}
       </nav>
@@ -191,7 +271,8 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
         <SidebarItem
           icon={<Settings className="w-5 h-5" />}
           label="Settings"
-          onClick={() => onNavigate(Screen.SETTINGS)}
+          href="/dashboard/settings"
+          onClick={onLinkSelect}
         />
       </div>
     </div>
@@ -208,9 +289,10 @@ interface AppSidebarProps {
   conversations?: Conversation[];
   onChatSelect?: (id: string) => void;
   activeConversationId?: string;
+  historyUnavailable?: boolean;
 }
 
-export const AppSidebar: React.FC<AppSidebarProps> = ({
+const AppSidebarComponent: React.FC<AppSidebarProps> = ({
   open,
   onOpenChange,
   user,
@@ -220,7 +302,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   conversations = [],
   onChatSelect,
   activeConversationId,
+  historyUnavailable,
 }) => {
+  const closeDrawer = useCallback(() => onOpenChange(false), [onOpenChange]);
   return (
     <>
       {/* Mobile: Sheet drawer */}
@@ -236,11 +320,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </SheetDescription>
           </SheetHeader>
           <SidebarContent
+            historyUnavailable={historyUnavailable}
             user={user}
             onNavigate={(screen) => {
               onOpenChange(false);
               onNavigate(screen);
             }}
+            onLinkSelect={closeDrawer}
             onNewSearch={() => {
               onOpenChange(false);
               onNewSearch();
@@ -263,6 +349,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       {/* Desktop: Persistent sidebar */}
       <aside className="hidden border-r border-sidebar-border bg-sidebar lg:flex lg:h-full lg:w-[260px] lg:min-w-[260px] lg:flex-col">
         <SidebarContent
+          historyUnavailable={historyUnavailable}
           user={user}
           onNavigate={onNavigate}
           onNewSearch={onNewSearch}
@@ -275,3 +362,5 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     </>
   );
 };
+
+export const AppSidebar = memo(AppSidebarComponent);

@@ -40,7 +40,11 @@ import { isDemoMode } from '../../lib/appMode';
 import { useManagedGeneration } from '../../hooks/useManagedGeneration';
 import { useDemoGeneration } from '../../hooks/useDemoGeneration';
 import { generationId } from '../../lib/generationClient';
-import { browserSessionStorage, consumeChatHandoff } from '../../lib/chatHandoff';
+import {
+  browserSessionStorage,
+  consumeChatHandoffData,
+  type ChatHandoffData,
+} from '../../lib/chatHandoff';
 
 const useUser = isDemoMode ? useMockUser : useClerkUser;
 const hasAccountHistoryProvider = Boolean(process.env.NEXT_PUBLIC_CONVEX_URL) && !isDemoMode;
@@ -114,7 +118,8 @@ export default function DashboardContent() {
   const [fallbackHandoffHandled, setFallbackHandoffHandled] = useState(!hasHandoffParam);
   const [fallbackHandoff, setFallbackHandoff] = useState<{
     accountId: string;
-    draft?: string;
+    token: string | null;
+    data: ChatHandoffData | null;
   }>();
   const fallbackAccountRef = useRef(user?.id);
   const fallbackHandoffTokenRef = useRef<string | null | undefined>(undefined);
@@ -135,22 +140,37 @@ export default function DashboardContent() {
     )
       return;
     fallbackHandoffTokenRef.current = handoffId;
-    if (isDemoMode) {
-      router.replace(cleanDashboardUrl, { scroll: false });
-      return;
-    }
     const storage = browserSessionStorage();
-    const draft = storage ? consumeChatHandoff(handoffId, { storage }) : null;
+    const data = storage ? consumeChatHandoffData(handoffId, { storage }) : null;
     // Consume tab storage only after the account is ready, then project that one-shot value into the editor.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFallbackHandoff({ accountId: user.id, draft: draft ?? undefined });
+    setFallbackHandoff({ accountId: user.id, token: handoffId, data });
     setFallbackHandoffHandled(true);
     router.replace(cleanDashboardUrl, { scroll: false });
   }, [hasHandoffParam, isLoaded, user, handoffId, cleanDashboardUrl, router]);
 
+  const hasUser = Boolean(user);
+  const userFullName = user?.fullName;
+  const userHandle = user?.username;
+  const userImageUrl = user?.imageUrl;
+  const appUser = useMemo(
+    () =>
+      hasUser
+        ? {
+            name: userFullName || 'User',
+            handle: '@' + (userHandle || 'user'),
+            avatar: userImageUrl,
+            role: 'member' as const,
+            location: undefined,
+            culturalBackground: undefined,
+            isGuest: false as const,
+          }
+        : null,
+    [hasUser, userFullName, userHandle, userImageUrl]
+  );
+
   if (!isLoaded) return <ConversationLoading>Loading your conversations…</ConversationLoading>;
 
-  if (!user) {
+  if (!user || !appUser) {
     return (
       <HomeSearchScreen
         key={`guest:${draftQuery ?? discoverQuery ?? 'guest'}`}
@@ -161,24 +181,14 @@ export default function DashboardContent() {
     );
   }
 
-  if (!hasAccountHistoryProvider && !isDemoMode && hasHandoffParam && !fallbackHandoffHandled) {
+  if (!hasAccountHistoryProvider && hasHandoffParam && !fallbackHandoffHandled) {
     return <ConversationLoading>Restoring your draft…</ConversationLoading>;
   }
-
-  const appUser = {
-    name: user.fullName || 'User',
-    handle: '@' + (user.username || 'user'),
-    avatar: user.imageUrl,
-    role: 'member' as const,
-    location: undefined,
-    culturalBackground: undefined,
-    isGuest: false as const,
-  };
 
   if (!hasAccountHistoryProvider || isDemoMode) {
     return (
       <HomeSearchScreen
-        key={`${user.id}:${draftQuery ?? 'draft'}`}
+        key={`${user.id}:${fallbackHandoff?.accountId === user.id ? fallbackHandoff.token : (draftQuery ?? 'draft')}`}
         user={appUser}
         navigate={navigate}
         unreadCount={0}
@@ -186,10 +196,18 @@ export default function DashboardContent() {
         initialQuery={discoverQuery || undefined}
         initialDraft={
           fallbackHandoff?.accountId === user.id
-            ? (fallbackHandoff.draft ?? (draftQuery || undefined))
+            ? (fallbackHandoff.data?.question ?? (draftQuery || undefined))
             : draftQuery || undefined
         }
+        initialDocument={
+          fallbackHandoff?.accountId === user.id ? fallbackHandoff.data?.document : undefined
+        }
+        initialLanguageCode={
+          fallbackHandoff?.accountId === user.id ? fallbackHandoff.data?.languageCode : undefined
+        }
         managedGeneration={isDemoMode ? demoGeneration : undefined}
+        demoMode={isDemoMode}
+        onNewChat={isDemoMode ? demoGeneration.reset : undefined}
       />
     );
   }
@@ -233,7 +251,7 @@ function AccountWorkspace({
   user: {
     name: string;
     handle: string;
-    avatar: string;
+    avatar?: string;
     role: 'member';
     location: undefined;
     culturalBackground: undefined;
@@ -274,7 +292,7 @@ function AccountWorkspace({
   const [view, setView] = useState<ConversationViewState>(() => createConversationView(chatId));
   const [handoffHandled, setHandoffHandled] = useState(!hasHandoffParam);
   const [handoffDraft, setHandoffDraft] = useState<
-    { viewToken: number; draft: string } | undefined
+    { viewToken: number; token: string | null; data: ChatHandoffData } | undefined
   >();
   const handledHandoffTokenRef = useRef<string | null | undefined>(undefined);
 
@@ -368,8 +386,8 @@ function AccountWorkspace({
     if (!hasHandoffParam || !accountReady || handledHandoffTokenRef.current === handoffId) return;
     handledHandoffTokenRef.current = handoffId;
     const storage = browserSessionStorage();
-    const draft = storage ? consumeChatHandoff(handoffId, { storage }) : null;
-    setHandoffDraft(draft ? { viewToken: view.token, draft } : undefined);
+    const data = storage ? consumeChatHandoffData(handoffId, { storage }) : null;
+    setHandoffDraft(data ? { viewToken: view.token, token: handoffId, data } : undefined);
     setHandoffHandled(true);
     router.replace(cleanDashboardUrl, { scroll: false });
   }, [hasHandoffParam, accountReady, handoffId, cleanDashboardUrl, router, view.token]);
@@ -418,10 +436,46 @@ function AccountWorkspace({
     enabled: accountReady,
     onConversationStarted: onGenerationStarted,
   });
-  const conversations = list.conversations.map((conversation) => ({
-    ...conversation,
-    messages: [],
-  }));
+  const conversations = useMemo(
+    () =>
+      list.conversations.map((conversation) => ({
+        ...conversation,
+        messages: [],
+      })),
+    [list.conversations]
+  );
+  const managedGenerationProps = useMemo(
+    () => ({
+      ready: generation.ready,
+      canSubmit: generation.canSubmit,
+      capabilitiesReady: !generation.isLoadingCapabilities && Boolean(generation.capabilities),
+      languages: (generation.capabilities?.enabled ? generation.capabilities.languages : []).map(
+        ({ code, name }) => ({
+          code,
+          name,
+          nllbCode: code,
+        })
+      ),
+      request: generation.request,
+      busy: generation.busy,
+      unresolved: generation.unresolved,
+      send: generation.send,
+      recover: generation.recover,
+      confirmUnresolved: generation.confirmUnresolved,
+    }),
+    [
+      generation.ready,
+      generation.canSubmit,
+      generation.isLoadingCapabilities,
+      generation.capabilities,
+      generation.request,
+      generation.busy,
+      generation.unresolved,
+      generation.send,
+      generation.recover,
+      generation.confirmUnresolved,
+    ]
+  );
 
   const handleSaveChat = useCallback(
     (
@@ -459,7 +513,7 @@ function AccountWorkspace({
     <>
       {handoffHandled && shouldMountConversationEditor(view, chatId, ownSavedId, accountReady) ? (
         <HomeSearchScreen
-          key={view.token}
+          key={`${view.token}:${handoffDraft?.viewToken === view.token ? handoffDraft.token : 'editor'}`}
           user={user}
           navigate={handleSelectChat}
           unreadCount={0}
@@ -469,30 +523,17 @@ function AccountWorkspace({
           onSaveChat={handleSaveChat}
           conversations={conversations}
           editorViewToken={view.token}
-          managedGeneration={{
-            ready: generation.ready,
-            canSubmit: generation.canSubmit,
-            capabilitiesReady:
-              !generation.isLoadingCapabilities && Boolean(generation.capabilities),
-            languages: (generation.capabilities?.enabled
-              ? generation.capabilities.languages
-              : []
-            ).map(({ code, name }) => ({
-              code,
-              name,
-              nllbCode: code,
-            })),
-            request: generation.request,
-            busy: generation.busy,
-            unresolved: generation.unresolved,
-            send: generation.send,
-            recover: generation.recover,
-            confirmUnresolved: generation.confirmUnresolved,
-          }}
+          managedGeneration={managedGenerationProps}
           initialQuery={!chatId ? discoverQuery || undefined : undefined}
           initialDraft={
-            (handoffDraft?.viewToken === view.token ? handoffDraft.draft : undefined) ??
+            (handoffDraft?.viewToken === view.token ? handoffDraft.data.question : undefined) ??
             (draftQuery || undefined)
+          }
+          initialDocument={
+            handoffDraft?.viewToken === view.token ? handoffDraft.data.document : undefined
+          }
+          initialLanguageCode={
+            handoffDraft?.viewToken === view.token ? handoffDraft.data.languageCode : undefined
           }
         />
       ) : null}

@@ -3,16 +3,21 @@ import { describe, expect, it } from 'vitest';
 import PricingPage from '../src/app/pricing/page';
 
 describe('the upgrade page', () => {
-  it('shows Free with benefits and the Ksh500 / Ksh2000 / Business options', async () => {
+  it('makes beta availability clear and offers enquiries for proposed prices', async () => {
     const markup = renderToStaticMarkup(await PricingPage({ searchParams: Promise.resolve({}) }));
 
     expect(markup).toContain('aria-label="Back to chat"');
     expect(markup).toContain('Business');
     expect(markup).toContain('Free');
     expect(markup).toContain('Live text chat for invited accounts');
-    expect(markup).toContain('Ksh500');
-    expect(markup).toContain('Ksh2000');
-    expect(markup).toContain('Upgrade to Pro');
+    expect(markup).toContain('Ksh 500');
+    expect(markup).toContain('Ksh 2,000');
+    expect(markup).toContain('<h1');
+    expect(markup).toContain('Paid plans and checkout are not available');
+    expect(markup).toContain('Proposed monthly price');
+    expect(markup).toContain('Ask about this plan');
+    expect(markup).not.toContain('Upgrade to Pro');
+    expect(markup).not.toContain('href="/settings/billing"');
     expect(markup).not.toContain('Advanced capabilities');
     expect(markup).not.toContain('$20');
     expect(markup).not.toContain('Explorer');

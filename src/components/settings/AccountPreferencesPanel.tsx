@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useSyncExternalStore, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
-  ChevronDown,
   ChevronRight,
-  Clock3,
   LogOut,
   MessageSquare,
   Pencil,
@@ -32,18 +30,9 @@ import { FEEDBACK_PATH } from '@/lib/productFeedback';
 import { PLANS_FROM_SETTINGS_HREF } from '@/lib/pricing';
 import { THEME_LABELS } from '@/lib/settings';
 import { Screen } from '@/types';
+import { isBetaSurfaceDeferred } from '../../../config/betaScope';
 
 const DETAILED_SETTINGS_PATH = '/dashboard/settings/all';
-const subscribeToClock = () => () => {};
-
-/** Time until the next monthly usage reset, computed after mount to avoid hydration drift. */
-function nextResetLabel(): string {
-  const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const minutes = Math.max(1, Math.round((next.getTime() - now.getTime()) / 60_000));
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
-}
 
 interface AccountPreferencesPanelProps {
   name: string;
@@ -65,11 +54,13 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
   const router = useRouter();
   const { settings } = useSettings();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
-  // Server snapshot is null so hydration renders the stable fallback text.
-  const resetLabel = useSyncExternalStore(subscribeToClock, nextResetLabel, () => null);
 
   return (
-    <div className="flex min-h-dvh justify-center bg-background px-4 py-8 sm:px-8 sm:py-12">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-dvh justify-center bg-background px-4 py-8 sm:px-8 sm:py-12"
+    >
       <div className="w-full max-w-[480px] self-start rounded-3xl border border-border/70 bg-card p-5 text-card-foreground sm:p-6">
         <div className="mb-3 flex items-center">
           <Button
@@ -82,18 +73,22 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
           >
             <ArrowLeft className="size-5" aria-hidden="true" />
           </Button>
+          <h1 className="ml-2 font-editorial text-2xl">Settings</h1>
         </div>
 
         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
           <SamiatiLogo size={40} className="[&_span]:text-foreground!" />
           <div className="min-w-0 text-center">
             <p className="truncate text-sm font-bold tracking-tight">{name}</p>
-            {email ? (
-              <p className="truncate text-xs text-muted-foreground">{email}</p>
-            ) : null}
+            {email ? <p className="truncate text-xs text-muted-foreground">{email}</p> : null}
           </div>
-          <Button asChild variant="outline" size="sm" className="min-h-9 rounded-full px-3 text-xs">
-            <Link href={PLANS_FROM_SETTINGS_HREF}>Upgrade</Link>
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="min-h-11 rounded-full px-3 text-xs"
+          >
+            <Link href={PLANS_FROM_SETTINGS_HREF}>View plans</Link>
           </Button>
         </div>
 
@@ -110,11 +105,15 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
             </button>
             <button
               type="button"
+              disabled={isBetaSurfaceDeferred('social')}
               onClick={() => navigate(Screen.GUEST_PROFILE)}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border/70 bg-muted/30 text-sm font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-12 flex-wrap items-center justify-center gap-x-2 gap-y-0 rounded-xl border border-border/70 bg-muted/30 px-2 py-2 text-sm font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             >
               <UserRound className="size-4" aria-hidden="true" />
               Incognito mode
+              {isBetaSurfaceDeferred('social') && (
+                <span className="text-[10px] font-normal">Coming soon</span>
+              )}
             </button>
           </div>
         </section>
@@ -124,16 +123,10 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
             Usage limits
           </h2>
           <div className="rounded-2xl border border-border/70 bg-muted/30 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-bold">Base</span>
-              <span className="text-xs font-bold text-primary-ink">100% left</span>
-            </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full w-full rounded-full bg-primary" />
-            </div>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock3 className="size-3.5" aria-hidden="true" />
-              {resetLabel ? `Resets in ${resetLabel}` : 'Resets monthly'}
+            <p className="text-sm font-semibold">Usage summary unavailable</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              Your remaining messages and reset date are not available in this view. Any account
+              limit is checked when you send a message.
             </p>
           </div>
         </section>
@@ -151,7 +144,7 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
               <Sparkles className="size-5 shrink-0" aria-hidden="true" />
               <span className="flex-1 text-sm font-bold">Appearance</span>
               <span className="text-xs text-muted-foreground">{THEME_LABELS[settings.theme]}</span>
-              <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -159,7 +152,7 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
               className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
               <Settings className="size-5 shrink-0" aria-hidden="true" />
-              <span className="flex-1 text-sm font-bold">Settings</span>
+              <span className="flex-1 text-sm font-bold">Chat settings</span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
             <button
@@ -187,7 +180,7 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
       <AlertDialog open={showSignOutDialog} onOpenChange={setShowSignOutDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Log out of Samiati?</AlertDialogTitle>
+            <AlertDialogTitle>Sign out of Samiati?</AlertDialogTitle>
             <AlertDialogDescription>
               You will need to sign in again to access your account and saved content.
             </AlertDialogDescription>
@@ -198,12 +191,12 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
               onClick={onSignOut}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Log Out
+              Sign out
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </main>
   );
 };
 

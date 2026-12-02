@@ -1,9 +1,13 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { ReactNode } from 'react';
 import { ClerkProvider } from '@clerk/nextjs';
 import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
-import { MockProviders } from './MockProviders';
+
+const DemoMockProviders = dynamic(() =>
+  import('./DemoClerkProvider').then((mod) => mod.DemoMockProviders)
+);
 
 /**
  * App-wide Clerk provider.
@@ -14,14 +18,12 @@ import { MockProviders } from './MockProviders';
  * "useClerk can only be used within the <ClerkProvider /> component" — which
  * failed the production build at the prerender step.
  *
- * In demo mode (no Clerk key configured) the provider is skipped entirely so
- * the app still boots without authentication.
+ * In demo mode (no Clerk key configured) the provider is loaded dynamically
+ * so demo fixtures stay out of live client bundles.
  */
 export default function ClerkClientProvider({ children }: { children: ReactNode }) {
   if (isDemoMode) {
-    // The mock user context must be mounted here: screens read it through
-    // useAppUser / useUser, and without a provider they fall back to Guest.
-    return <MockProviders>{children}</MockProviders>;
+    return <DemoMockProviders>{children}</DemoMockProviders>;
   }
 
   return <ClerkProvider publishableKey={clerkPublishableKey}>{children}</ClerkProvider>;

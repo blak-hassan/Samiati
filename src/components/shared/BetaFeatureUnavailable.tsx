@@ -49,20 +49,18 @@ export function BetaFeatureUnavailable({
           Back to chat
         </Link>
       </Button>
-      <p className="text-sm font-semibold text-primary-ink">Samiati beta</p>
-      <WorkspaceHeading
-        title={unknown ? 'This page is unavailable' : 'Not available in this beta yet'}
-      />
+      <p className="text-sm font-semibold text-primary-ink">Not available in this beta yet</p>
+      <WorkspaceHeading title={unknown ? 'This page is unavailable' : `${feature} is on the way`} />
       <Card className="gap-4 p-5 sm:p-6">
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
           {unknown
             ? 'This page is not part of the current Samiati beta.'
-            : `The ${feature} feature is not part of the current Samiati beta. No live activity or successful action is shown here.`}
+            : `${feature} is still being prepared. For now, you can chat in your language or discover stories from African publishers.`}
         </p>
         <nav aria-label="Available pages" className="flex flex-wrap gap-3">
           <Button asChild>
-            <Link href="/languages">
-              Explore languages <ArrowUpRight aria-hidden="true" />
+            <Link href="/dashboard/discover">
+              Discover stories <ArrowUpRight aria-hidden="true" />
             </Link>
           </Button>
           <Button asChild variant="outline">

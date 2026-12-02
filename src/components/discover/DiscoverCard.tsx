@@ -18,9 +18,12 @@ import {
   Languages,
   Share2,
 } from 'lucide-react';
+import Image from 'next/image';
+import { DISCOVER_IMAGE_SOURCES } from '../../../config/securityHeaders.mjs';
 import { cn } from '@/lib/utils';
 import {
   storyDate,
+  storyExcerpt,
   storyImage,
   storyQuestion,
   topicLabel,
@@ -53,9 +56,13 @@ export function DiscoverCard({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const image = storyImage(cluster.imageUrl);
+  const optimizeImage = Boolean(
+    image && DISCOVER_IMAGE_SOURCES.some((origin) => image.startsWith(`${origin}/`))
+  );
   const sources = (cluster.sources ?? []).filter((source) => storyImage(source.url));
   const publisher = sources[0]?.name ?? cluster.sourceDomains[0] ?? 'Original publisher';
   const date = storyDate(cluster.newestPublishedAt);
+  const excerpt = storyExcerpt(cluster);
   const feedback = (
     <>
       {notice && (
@@ -140,13 +147,20 @@ export function DiscoverCard({
             aria-label={`Read ${cluster.topicTitle}`}
           >
             {image && !imageFailed ? (
-              <img
+              <Image
                 src={image}
+                unoptimized={!optimizeImage}
+                sizes={
+                  variant === 'lead'
+                    ? '(max-width: 767px) 100vw, 660px'
+                    : '(max-width: 767px) 35vw, 360px'
+                }
                 alt=""
                 onError={() => setImageFailed(true)}
                 loading={variant === 'lead' ? 'eager' : 'lazy'}
                 fetchPriority={variant === 'lead' ? 'high' : 'low'}
                 decoding="async"
+                fill
               />
             ) : (
               <div className="discover-story__image-fallback">
@@ -173,9 +187,7 @@ export function DiscoverCard({
               {cluster.topicTitle}
             </button>
           </h3>
-          {variant !== 'compact' && cluster.summary && (
-            <p className="discover-story__summary">{cluster.summary}</p>
-          )}
+          {variant !== 'compact' && excerpt && <p className="discover-story__summary">{excerpt}</p>}
           <div className="discover-story__footer">
             <span className="discover-story__publisher">
               <span className="discover-story__publisher-mark" aria-hidden="true">
@@ -191,7 +203,7 @@ export function DiscoverCard({
                 aria-label={`Understand ${cluster.topicTitle}`}
               >
                 <Languages />
-                <span>Rada...</span>
+                <span>Ask Samiati</span>
               </button>
               {saveButton}
             </div>
@@ -200,13 +212,21 @@ export function DiscoverCard({
         </div>
       </article>
       <Dialog open={reading} onOpenChange={setReading}>
-        <DialogContent className="discover-reader max-h-[90dvh] gap-0 overflow-y-auto p-0 sm:max-w-2xl">
+        <DialogContent className="discover-reader flex max-h-[90dvh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl sm:p-0">
           {image && !imageFailed && (
-            <div className="discover-reader__image">
-              <img src={image} alt="" onError={() => setImageFailed(true)} decoding="async" />
+            <div className="discover-reader__image shrink-0">
+              <Image
+                src={image}
+                unoptimized={!optimizeImage}
+                alt=""
+                onError={() => setImageFailed(true)}
+                decoding="async"
+                width={800}
+                height={350}
+              />
             </div>
           )}
-          <div className="p-5 sm:p-8">
+          <div className="shrink-0 p-5 sm:p-8">
             <DialogHeader className="pr-5 text-left">
               <DialogDescription className="text-xs uppercase tracking-wider font-semibold mb-2">
                 Rada... story brief · {publisher}
@@ -217,7 +237,7 @@ export function DiscoverCard({
               </DialogTitle>
             </DialogHeader>
             <p className="mt-5 whitespace-pre-wrap text-base leading-relaxed">
-              {cluster.summary ||
+              {excerpt ||
                 'The publisher has not provided a brief. Open the original reporting for the full story.'}
             </p>
             <section
@@ -268,7 +288,7 @@ export function DiscoverCard({
             {reading && feedback}
             <Button className="mt-5 w-full min-h-12 gap-2" onClick={() => void explore()}>
               <Languages />
-              Rada...
+              Explore in your language
               <ArrowUpRight />
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">

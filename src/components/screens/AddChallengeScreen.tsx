@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { NavigateFn, ChallengeType, InputType, ChallengeInputField } from '@/types';
 import { useAppUser } from '@/hooks/useAppUser';
 
@@ -15,6 +16,7 @@ interface Props {
 }
 
 const AddChallengeScreen: React.FC<Props> = ({ goBack, onLaunch, isSubmitting }) => {
+  const router = useRouter();
   const { addChallenge } = useAppUser();
   const [step, setStep] = useState(1);
   const [selectedType, setSelectedType] = useState<ChallengeType | null>(null);
@@ -475,7 +477,7 @@ const AddChallengeScreen: React.FC<Props> = ({ goBack, onLaunch, isSubmitting })
                           'https://images.unsplash.com/photo-1544985335-7c2a74c10648?auto=format&fit=crop&q=80&w=2000',
                       };
                       addChallenge(newChallenge);
-                      window.location.href = '/dashboard/challenges';
+                      router.push('/dashboard/challenges');
                     }
                   }
                 : handleNext

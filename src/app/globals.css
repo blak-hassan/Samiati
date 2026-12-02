@@ -331,8 +331,8 @@ html.high-contrast.dark {
   --muted-foreground: #ded2c8;
   --accent: #584639;
   --accent-foreground: #faf9f6;
-  --destructive: #ad3029;
-  --destructive-foreground: #ffffff;
+  --destructive: #ffaaa3;
+  --destructive-foreground: #2b1e19;
   --border: #584639;
   --input: #9a7e6c;
   --ring: #dda36b;
@@ -593,37 +593,6 @@ html.high-contrast.dark {
   animation: typing-pulse 1.4s ease-in-out infinite;
 }
 
-/* View transition support */
-@view-transition {
-  navigation: auto;
-}
-
-::view-transition-old(root) {
-  animation: fade-out 0.2s ease-in forwards;
-}
-
-::view-transition-new(root) {
-  animation: fade-in 0.2s ease-out forwards;
-}
-
-@keyframes fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @media print {
   @page {
     margin: 18mm;
@@ -763,10 +732,6 @@ html.high-contrast.dark {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none !important;
   }
   .animate-typewriter {
     max-width: 100%;

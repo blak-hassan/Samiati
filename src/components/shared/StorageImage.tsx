@@ -1,5 +1,6 @@
 'use client';
 import React from 'react';
+import Image from 'next/image';
 
 interface StorageImageProps {
   storageId: string;
@@ -19,5 +20,5 @@ export function StorageImage({ storageId, alt, className }: StorageImageProps) {
     );
   }
 
-  return <img src={url} alt={alt} className={className} loading="lazy" />;
+  return <Image src={url} alt={alt} className={className} loading="lazy" unoptimized width={800} height={800} />;
 }

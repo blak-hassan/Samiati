@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { memo, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUp, FileText, Loader2, Mic, PlusCircle, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LanguageSelector, type Language } from '@/components/chat/LanguageSelector';
@@ -27,7 +27,7 @@ interface SearchHeroProps {
   voiceDisabledReason?: string;
 }
 
-export default function SearchHero({
+function SearchHero({
   onSubmit,
   onVoiceInput,
   isSearching,
@@ -57,6 +57,10 @@ export default function SearchHero({
   useEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+    if (!query) {
+      textarea.style.height = '';
+      return;
+    }
     textarea.style.height = 'auto';
     textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
   }, [query]);
@@ -76,8 +80,8 @@ export default function SearchHero({
     >
       <div
         className={cn(
-          'rounded-2xl border border-border/70 bg-card px-3 py-2 transition-shadow focus-within:ring-2 focus-within:ring-ring/40',
-          !compact && 'sm:px-3.5 sm:py-3'
+          'rounded-2xl border border-input/60 bg-card px-3 py-2 shadow-sm transition-shadow focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
+          !compact && 'px-4 py-3 sm:p-4'
         )}
       >
         <label htmlFor={inputId} className="sr-only">
@@ -100,10 +104,17 @@ export default function SearchHero({
             }
           }}
           aria-describedby={hintId}
-          placeholder={selectedLanguage?.code === 'sw' ? 'Andika au ongea…' : 'Type or Speak…'}
+          placeholder={
+            selectedLanguage?.code === 'sw'
+              ? 'Ungependa kujua nini?'
+              : 'What would you like to explore?'
+          }
           maxLength={5000}
           rows={1}
-          className="max-h-[200px] min-h-8 w-full resize-none overflow-y-auto bg-transparent py-1 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/70 [overflow-wrap:anywhere]"
+          className={cn(
+            'max-h-[200px] min-h-8 w-full resize-none overflow-y-auto bg-transparent py-1 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground [overflow-wrap:anywhere]',
+            !compact && 'min-h-16'
+          )}
         />
         {attachments.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-2" aria-label="Attached documents">
@@ -202,14 +213,16 @@ export default function SearchHero({
         id={hintId}
         className={cn(
           'text-center text-xs leading-relaxed text-muted-foreground',
-          isRecording || isTranscribing ? 'mt-2' : 'sr-only'
+          isRecording || isTranscribing ? 'mt-2' : compact ? 'sr-only' : 'mt-2 hidden sm:block'
         )}
       >
         {isRecording
           ? 'Recording your microphone. Tap stop when you are ready.'
           : isTranscribing
             ? 'Transcribing your recording…'
-            : (voiceDisabledReason ?? 'Voice input is experimental.')}
+            : onVoiceInput
+              ? (voiceDisabledReason ?? 'Voice input is experimental.')
+              : 'Text chat'}
         <span className="hidden sm:inline">
           {' '}
           {settings.sendOnEnter
@@ -220,3 +233,5 @@ export default function SearchHero({
     </form>
   );
 }
+
+export default memo(SearchHero);

@@ -4,8 +4,17 @@ import { useRouter } from 'next/navigation';
 import { Screen } from '../types';
 import { validateChatHandoffReturnUrl } from '../lib/chatHandoff';
 
+type NavigationHandlers = {
+  navigate: (screen: Screen, params?: Record<string, unknown>) => void;
+  goBack: () => void;
+};
+
+const navigationCache = new WeakMap<object, NavigationHandlers>();
+
 export const useNavigation = () => {
   const router = useRouter();
+  const cached = navigationCache.get(router);
+  if (cached) return cached;
 
   // Prefetch the target route so the JS chunk + RSC payload are already
   // cached when the user taps — makes screen transitions near-instant.
@@ -249,5 +258,7 @@ export const useNavigation = () => {
     }
   };
 
-  return { navigate, goBack };
+  const handlers = { navigate, goBack };
+  navigationCache.set(router, handlers);
+  return handlers;
 };

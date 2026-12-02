@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { Person } from '@/hooks/useWatuFilters';
 import { Star, BadgeCheck, Users, MessageCircle } from 'lucide-react';
 
@@ -29,9 +30,11 @@ export const WatuUserCard: React.FC<WatuUserCardProps> = ({
       } flex items-center gap-4 transition-all cursor-pointer group`}
     >
       <div className="relative">
-        <img
+        <Image
           src={person.avatar}
           alt={person.name}
+          width={56}
+          height={56}
           className={`${isSelectContactMode ? 'w-10 h-10' : 'w-14 h-14'} rounded-full object-cover ring-2 ring-transparent group-hover:ring-primary/20 transition-all`}
           loading="lazy"
           decoding="async"

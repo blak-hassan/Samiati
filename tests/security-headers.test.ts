@@ -28,7 +28,14 @@ function sources(policy: string, directive: string) {
 describe('configured connection security headers', () => {
   it('allows Discover publisher photos only in the image directive', () => {
     const policy = csp();
-    for (const host of ['https://www.kbc.co.ke', 'https://kbc.co.ke', 'https://capitalfm.africa', 'https://www.capitalfm.africa']) {
+    for (const host of [
+      'https://www.kbc.co.ke',
+      'https://kbc.co.ke',
+      'https://capitalfm.africa',
+      'https://www.capitalfm.africa',
+      'https://nation.africa',
+      'https://www.nation.africa',
+    ]) {
       expect(sources(policy, 'img-src')).toContain(host);
       for (const directive of ['script-src', 'connect-src', 'frame-src']) {
         expect(sources(policy, directive)).not.toContain(host);

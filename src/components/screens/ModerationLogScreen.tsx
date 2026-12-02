@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Screen } from '@/types';
 import { Filter, ArrowLeft, ChevronDown, StickyNote, SearchX } from 'lucide-react';
 
@@ -136,9 +137,11 @@ export const ModerationLogContent: React.FC<{ isEmbedded?: boolean }> = ({
               {/* Header */}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 flex-1">
-                  <img
+                  <Image
                     src={action.moderator.avatar}
                     alt={action.moderator.name}
+                    width={40}
+                    height={40}
                     className="w-10 h-10 rounded-full"
                     loading="lazy"
                     decoding="async"

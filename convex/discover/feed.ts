@@ -2,41 +2,11 @@ import { v } from 'convex/values';
 import { query, mutation } from '../_generated/server';
 import { requireBetaSurface } from '../lib/capabilities';
 import type { Doc } from '../_generated/dataModel';
+import { formatClusterSources, type DiscoverSource } from './sourceFormat';
 
 type Story = Doc<'discoverClusters'> & {
-  sources: { domain: string; name: string; url: string; title: string }[];
+  sources: DiscoverSource[];
 };
-
-const PUBLISHERS: Record<string, string> = {
-  'capitalfm.africa': 'Capital FM',
-  'africanarguments.org': 'African Arguments',
-  'techcabal.com': 'TechCabal',
-  'brittlepaper.com': 'Brittle Paper',
-  'nation.africa': 'Nation Africa',
-  'standardmedia.co.ke': 'The Standard',
-  'the-star.co.ke': 'The Star',
-  'businessdailyafrica.com': 'Business Daily',
-  'capitalfm.co.ke': 'Capital FM',
-  'theeastafrican.co.ke': 'The EastAfrican',
-  'kbc.co.ke': 'KBC',
-  'taifaleo.nation.co.ke': 'Taifa Leo',
-};
-
-function publisherUrl(domain: string): string | null {
-  if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/i.test(domain)) return null;
-  return `https://${domain}/`;
-}
-
-function publisherName(domain: string): string {
-  return (
-    PUBLISHERS[domain] ||
-    domain
-      .replace(/^www\./, '')
-      .split('.')[0]
-      .replace(/(^|-)(\w)/g, (_, __, letter: string) => ` ${letter.toUpperCase()}`)
-      .trim()
-  );
-}
 
 async function withSources(
   ctx: {
@@ -46,23 +16,11 @@ async function withSources(
   },
   cluster: Doc<'discoverClusters'>
 ): Promise<Story> {
+  if (cluster.cachedSources !== undefined) {
+    return { ...cluster, sources: cluster.cachedSources };
+  }
   const items = await Promise.all((cluster.itemIds ?? []).map((id) => ctx.db.get(id)));
-  const sources = items
-    .filter((item): item is Doc<'discoverItems'> => item !== null)
-    .sort((a, b) => b.publishedAt - a.publishedAt)
-    .map((item) => ({
-      domain: item.sourceDomain,
-      name: publisherName(item.sourceDomain),
-      url: item.url || publisherUrl(item.sourceDomain) || '',
-      title: item.title,
-    }))
-    .filter((source) => {
-      try {
-        return new URL(source.url).protocol === 'https:';
-      } catch {
-        return false;
-      }
-    });
+  const sources = formatClusterSources(items);
   const imageUrl = items.find((item) => item?.imageUrl)?.imageUrl;
   return { ...cluster, imageUrl: cluster.imageUrl || imageUrl, sources };
 }
@@ -148,7 +106,8 @@ export const getCategoryCounts = query({
     const clusters = await ctx.db
       .query('discoverClusters')
       .withIndex('by_status_trendScore', (q) => q.eq('status', 'active'))
-      .collect();
+      .filter((q) => q.gte(q.field('newestPublishedAt'), cutoff))
+      .take(1000);
 
     const counts: Record<string, number> = {
       for_you: 0,
@@ -286,12 +245,13 @@ export const getSavedTopics = query({
       ...new Set(engagements.filter((e) => e.action === 'save').map((e) => e.clusterId)),
     ];
 
-    const clusters = [];
-    for (const id of savedIds) {
-      const cluster = await ctx.db.get(id);
-      if (cluster) clusters.push(await withSources(ctx, cluster));
-    }
+    const resolved = await Promise.all(
+      savedIds.map(async (id) => {
+        const cluster = await ctx.db.get(id);
+        return cluster ? await withSources(ctx, cluster) : null;
+      })
+    );
 
-    return clusters;
+    return resolved.filter((cluster): cluster is Story => cluster !== null);
   },
 });

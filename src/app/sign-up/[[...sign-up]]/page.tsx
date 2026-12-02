@@ -27,10 +27,17 @@ function SignUpContent() {
       <AccountPage>
         <AccountNotice
           title="Sign up unavailable"
-          description="Authentication is not configured for this deployment. Set the Clerk and Convex environment variables to enable sign up."
+          description="You're exploring a local preview. Account registration is unavailable here. You can still try the chat interface or register interest in account access."
           href="/"
           action="Back to home"
-        />
+        >
+          <Link
+            href="/waitlist"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary-ink hover:underline"
+          >
+            Register interest in account access
+          </Link>
+        </AccountNotice>
       </AccountPage>
     );
   }

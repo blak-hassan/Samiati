@@ -154,6 +154,9 @@ export const appendMessages = mutation({
         const existingRows = await ctx.db.query("messages")
             .withIndex("by_conversation", q => q.eq("conversationId", conversationId)).take(MAX_CONVERSATION_MESSAGES + 1);
         if (existingRows.length > MAX_CONVERSATION_MESSAGES) throw new Error("Conversation exceeds the safe beta message limit");
+        const existingByClientId = new Map(
+            existingRows.flatMap((row) => (row.clientMessageId ? [[row.clientMessageId, row] as const] : []))
+        );
         const additions = [];
         const seenInBatch = new Map<string, typeof messages[number]>();
         for (const message of messages) {
@@ -165,8 +168,7 @@ export const appendMessages = mutation({
                 continue;
             }
             seenInBatch.set(message.clientMessageId, message);
-            const previous = await ctx.db.query("messages")
-                .withIndex("by_conversation_client", q => q.eq("conversationId", conversationId).eq("clientMessageId", message.clientMessageId)).first();
+            const previous = existingByClientId.get(message.clientMessageId);
             if (previous) {
                 if (previous.sender !== message.sender || previous.text !== message.text || previous.timestamp !== message.timestamp || previous.targetLanguage !== message.targetLanguage) {
                     throw new Error("Conflicting duplicate client message id");

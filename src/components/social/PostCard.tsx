@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Post } from '@/types';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -182,9 +183,11 @@ export const PostCard: React.FC<PostCardProps> = ({
               {post.image && (
                 <div className="mb-3 rounded-lg overflow-hidden border border-stone-200 dark:border-white/10 relative group">
                   {post.image.startsWith('data:') || post.image.startsWith('http') ? (
-                    <img
+                    <Image
                       src={post.image}
                       alt="Attachment"
+                      width={800}
+                      height={800}
                       className="w-full h-auto object-cover max-h-80 transition-transform duration-700 group-hover:scale-105"
                       loading="lazy"
                       decoding="async"

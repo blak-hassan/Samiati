@@ -5,8 +5,9 @@ import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 import UpgradePlans from '@/components/pricing/UpgradePlans';
 
 export const metadata: Metadata = {
-  title: 'Upgrade',
-  description: 'Choose the Samiati plan that fits how you work.',
+  title: 'Beta access and planned pricing',
+  description:
+    'Explore Samiati’s free beta and ask about proposed plans. Paid plans are not available yet.',
   alternates: {
     canonical: new URL('/pricing', process.env.NEXT_PUBLIC_SITE_URL || 'https://samiati.ai'),
   },

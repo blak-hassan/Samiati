@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { NavigateFn, Message } from '@/types';
 import { cn } from '@/lib/utils';
 import {
@@ -148,9 +149,11 @@ const DirectMessageScreen: React.FC<Props> = ({
         >
           <ArrowLeft className="w-5 h-5" />
           <div className="relative ml-1">
-            <img
+            <Image
               src={user.avatar}
               alt={user.name}
+              width={36}
+              height={36}
               className="w-9 h-9 rounded-full object-cover ring-2 ring-background"
               loading="lazy"
               decoding="async"

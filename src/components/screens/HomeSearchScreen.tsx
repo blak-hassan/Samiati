@@ -5,7 +5,6 @@ import dynamic from 'next/dynamic';
 import { ArrowDown, Check, Compass, Copy, Menu, SquarePen } from 'lucide-react';
 import { type Conversation, type Message, Screen } from '@/types';
 import { type Language } from '@/components/chat/LanguageSelector';
-import SamiatiLogo from '@/components/SamiatiLogo';
 import SearchHero from '@/components/search/SearchHero';
 import SearchPhaseIndicator from '@/components/search/SearchPhaseIndicator';
 import SuggestionSentences from '@/components/search/SuggestionSentences';
@@ -47,8 +46,11 @@ interface Props {
   conversations?: Conversation[];
   initialQuery?: string;
   initialDraft?: string;
+  initialDocument?: string;
+  initialLanguageCode?: string;
   managedGeneration?: ManagedChatController;
   editorViewToken?: string | number;
+  demoMode?: boolean;
 }
 interface ManagedChatController {
   ready: boolean;
@@ -67,20 +69,23 @@ interface ManagedChatController {
   confirmUnresolved: () => void;
 }
 
-function ThreadMessage({
+function ThreadMessageComponent({
   msg,
   conversationId,
   language,
+  showTimestamps,
+  timeFormat,
   children,
   feedbackEnabled = true,
 }: {
   msg: Message;
   conversationId?: string;
   language?: string;
+  showTimestamps: boolean;
+  timeFormat: '12h' | '24h';
   children?: React.ReactNode;
   feedbackEnabled?: boolean;
 }) {
-  const { settings } = useSettings();
   const [copyStatus, setCopyStatus] = useState('');
   const timestamp = msg.timestamp instanceof Date ? msg.timestamp : new Date(msg.timestamp);
   const validTimestamp = Number.isFinite(timestamp.getTime());
@@ -100,12 +105,12 @@ function ThreadMessage({
       {msg.sender === 'user' ? (
         <div className="max-w-[90%] rounded-2xl rounded-br-md border border-border/70 bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
           <p className="whitespace-pre-wrap">{msg.text}</p>
-          {settings.showTimestamps && validTimestamp && (
+          {showTimestamps && validTimestamp && (
             <time
               dateTime={timestamp.toISOString()}
               className="mt-2 block text-xs text-muted-foreground"
             >
-              {formatMessageTime(timestamp, settings.timeFormat)}
+              {formatMessageTime(timestamp, timeFormat)}
             </time>
           )}
         </div>
@@ -162,12 +167,12 @@ function ThreadMessage({
               )}
             </>
           )}
-          {settings.showTimestamps && validTimestamp && (
+          {showTimestamps && validTimestamp && (
             <time
               dateTime={timestamp.toISOString()}
               className="mt-2 block text-xs text-muted-foreground"
             >
-              {formatMessageTime(timestamp, settings.timeFormat)}
+              {formatMessageTime(timestamp, timeFormat)}
             </time>
           )}
         </div>
@@ -175,6 +180,9 @@ function ThreadMessage({
     </article>
   );
 }
+
+const ThreadMessage =
+  typeof React.memo === 'function' ? React.memo(ThreadMessageComponent) : ThreadMessageComponent;
 
 export default function HomeSearchScreen(props: Props) {
   const identity = props.activeConversation?.id
@@ -194,16 +202,25 @@ function ChatSurface({
   conversations = [],
   initialQuery,
   initialDraft,
+  initialDocument,
+  initialLanguageCode: handoffLanguageCode,
   managedGeneration,
+  demoMode = false,
 }: Props) {
   const { settings, updateSetting } = useSettings();
   const showRelatedReading = settings.webSearch;
   const showRelatedImages = settings.visualAnswers && !settings.dataSaver;
   const initialLanguageCode =
-    getSavedLanguageCode(activeConversation) ?? settings.preferredLanguage;
+    getSavedLanguageCode(activeConversation) ?? handoffLanguageCode ?? settings.preferredLanguage;
   const [selectedLanguageCode, setSelectedLanguageCode] = useState(initialLanguageCode);
-  const [query, setQuery] = useState(() => initialDraft ?? initialQuery ?? '');
-  const lastInitialDraftRef = useRef(initialDraft ?? initialQuery ?? '');
+  const initialInput = initialDraft ?? initialQuery ?? '';
+  const [query, setQuery] = useState(initialInput);
+  const queryRef = useRef(initialInput);
+  const handleQueryChange = useCallback((nextQuery: string) => {
+    queryRef.current = nextQuery;
+    setQuery(nextQuery);
+  }, []);
+  const lastInitialDraftRef = useRef(initialInput);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState('');
   const [handoffError, setHandoffError] = useState('');
@@ -214,7 +231,18 @@ function ChatSurface({
   const nearBottomRef = useRef(true);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
-  const [attachments, setAttachments] = useState<SearchAttachment[]>([]);
+  const [attachments, setAttachments] = useState<SearchAttachment[]>(() =>
+    initialDocument
+      ? [
+          {
+            id: 'discover-story-context',
+            name: 'Story context',
+            kind: 'doc',
+            text: initialDocument,
+          },
+        ]
+      : []
+  );
   const [retainedMessages, setRetainedMessages] = useState<Message[]>([]);
   const docInputRef = useRef<HTMLInputElement>(null);
   const languageOptions = managedGeneration?.languages ?? [];
@@ -272,13 +300,17 @@ function ChatSurface({
         : [],
     [request]
   );
-  const messages = Array.from(
-    new Map(
-      [...retainedMessages, ...serverMessages, ...requestMessages].map((message) => [
-        message.id,
-        message,
-      ])
-    ).values()
+  const messages = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          [...retainedMessages, ...serverMessages, ...requestMessages].map((message) => [
+            message.id,
+            message,
+          ])
+        ).values()
+      ),
+    [retainedMessages, serverMessages, requestMessages]
   );
   const latestMessageId = request?.assistantMessage?.id ?? null;
   const requestError =
@@ -293,8 +325,8 @@ function ChatSurface({
     const nextInitialDraft = initialDraft ?? initialQuery ?? '';
     const previousInitialDraft = lastInitialDraftRef.current;
     lastInitialDraftRef.current = nextInitialDraft;
-    if (query === previousInitialDraft) setQuery(nextInitialDraft);
-  }, [initialDraft, initialQuery, query]);
+    if (query === previousInitialDraft) handleQueryChange(nextInitialDraft);
+  }, [initialDraft, initialQuery, query, handleQueryChange]);
 
   useEffect(() => {
     if (nearBottomRef.current)
@@ -302,7 +334,7 @@ function ChatSurface({
         top: scrollRef.current.scrollHeight,
         behavior: settings.reduceMotion ? 'instant' : 'smooth',
       });
-  }, [messages, isSearching, requestError, settings.reduceMotion]);
+  }, [messages, request?.streamingText, isSearching, requestError, settings.reduceMotion]);
 
   useEffect(
     () => () => {
@@ -372,7 +404,7 @@ function ChatSurface({
       const relatedContent = new AbortController();
       relatedContentRef.current = relatedContent;
       setIsSubmitting(true);
-      setQuery('');
+      handleQueryChange('');
       setStatus(
         languageFallback
           ? `${initialLanguageCode} is not available for text chat right now. Using ${submittedLanguage.name}.`
@@ -433,12 +465,17 @@ function ChatSurface({
       serverMessages,
       request,
       requestMessages,
+      handleQueryChange,
     ]
   );
 
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
+    if (isSearching) {
+      setStatus('Samiati is still replying. Start a new chat when it finishes.');
+      return;
+    }
     relatedContentRef.current?.abort();
-    setQuery('');
+    handleQueryChange('');
     setStatus('');
     setSources([]);
     setImages([]);
@@ -446,13 +483,24 @@ function ChatSurface({
     setRetainedMessages([]);
     setSelectedLanguageCode(settings.preferredLanguage);
     onNewChat?.();
-  };
+  }, [isSearching, handleQueryChange, settings.preferredLanguage, onNewChat]);
 
-  const handleLanguageSelect = (language: Language) => {
-    if (isSearching) return;
-    setSelectedLanguageCode(language.code);
-    updateSetting('preferredLanguage', language.code);
-  };
+  const handleLanguageSelect = useCallback(
+    (language: Language) => {
+      if (isSearching) return;
+      setSelectedLanguageCode(language.code);
+      updateSetting('preferredLanguage', language.code);
+    },
+    [isSearching, updateSetting]
+  );
+
+  const handleAttachDocument = useCallback(() => {
+    docInputRef.current?.click();
+  }, []);
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setAttachments((previous) => previous.filter((attachment) => attachment.id !== id));
+  }, []);
 
   const handleDocumentSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -485,7 +533,7 @@ function ChatSurface({
 
   const composerProps = {
     value: query,
-    onValueChange: setQuery,
+    onValueChange: handleQueryChange,
     onSubmit: handleSearch,
     isSearching,
     selectedLanguage: selectedLanguage ?? undefined,
@@ -493,13 +541,24 @@ function ChatSurface({
     availableLanguages: languageOptions,
     languageCapabilitiesAvailable: Boolean(managedGeneration?.capabilitiesReady),
     attachments,
-    onAttachDocument: () => docInputRef.current?.click(),
-    onRemoveAttachment: (id: string) =>
-      setAttachments((previous) => previous.filter((attachment) => attachment.id !== id)),
+    onAttachDocument: handleAttachDocument,
+    onRemoveAttachment: handleRemoveAttachment,
     voiceDisabledReason,
   };
   const welcomeMode = messages.length === 0 && !isSearching && !requestError;
-  const handleSignIn = () => beginSignIn(query);
+  const handleSignIn = useCallback(() => beginSignIn(queryRef.current), [beginSignIn]);
+  const handleSidebarNavigate = useCallback(
+    (screen: Screen) => {
+      if (screen === Screen.SIGN_IN) handleSignIn();
+      else navigate(screen);
+    },
+    [handleSignIn, navigate]
+  );
+  const handleChatSelect = useCallback(
+    (id: string) => navigate(Screen.HOME_CHAT, { chatId: id }),
+    [navigate]
+  );
+  const handleDiscoverNavigate = useCallback(() => navigate(Screen.DISCOVER), [navigate]);
 
   return (
     <div className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background">
@@ -512,18 +571,16 @@ function ChatSurface({
         onChange={handleDocumentSelect}
       />
       <AppSidebar
+        historyUnavailable={demoMode}
         open={isNavOpen}
         onOpenChange={setIsNavOpen}
         user={user}
-        onNavigate={(screen) => {
-          if (screen === Screen.SIGN_IN) handleSignIn();
-          else navigate(screen);
-        }}
+        onNavigate={handleSidebarNavigate}
         onNewSearch={handleNewChat}
         notificationCounts={notificationCounts}
         conversations={conversations}
         activeConversationId={activeConversation?.id}
-        onChatSelect={(id) => navigate(Screen.HOME_CHAT, { chatId: id })}
+        onChatSelect={handleChatSelect}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="z-20 flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/35 px-4 sm:px-8">
@@ -533,22 +590,26 @@ function ChatSurface({
               size="icon"
               className="size-11 rounded-full lg:hidden"
               onClick={() => setIsNavOpen(true)}
-              aria-label="Open conversation history"
+              aria-label="Open navigation menu"
               aria-expanded={isNavOpen}
             >
               <Menu className="size-5" />
             </Button>
+            <span className="text-sm font-semibold tracking-tight">Samiati</span>
+            <span className="ml-2 rounded-full border border-border/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {demoMode ? 'Preview' : 'Text beta'}
+            </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
-              size="icon"
-              className="size-11 rounded-full"
-              onClick={() => navigate(Screen.DISCOVER)}
-              aria-label="Rada..."
-              title="Rada..."
+              className="min-h-11 gap-2 rounded-full px-3 text-sm"
+              onClick={handleDiscoverNavigate}
+              aria-label="Rada: discover stories"
+              title="Discover African stories"
             >
               <Compass className="size-5" />
+              <span>Discover</span>
             </Button>
             {user && !welcomeMode ? (
               <Button
@@ -581,18 +642,34 @@ function ChatSurface({
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           {welcomeMode ? (
-            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+4rem)] flex-col items-center justify-center px-4 py-6 sm:px-8 sm:py-10">
-              <div className="w-full rounded-3xl border border-primary/25 bg-linear-to-br from-primary/15 via-card/70 to-card/40 p-4 sm:p-6">
-                <div className="mb-4 flex justify-center">
-                  <h1 className="sr-only">Samiati — Experience Your Culture</h1>
-                  <SamiatiLogo size={72} />
-                </div>
+            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+4rem)] flex-col items-center justify-center px-4 py-5 sm:px-8 sm:py-12">
+              <div className="mb-6 w-full text-center sm:mb-9">
+                <p className="mb-3 hidden text-xs font-medium tracking-wide text-primary-ink sm:block">
+                  A little curiosity. A world of possibility.
+                </p>
+                <h1 className="font-editorial text-[clamp(2.25rem,5vw,3.75rem)] leading-[1.08] tracking-tight">
+                  Your world, <span className="text-primary-ink">in your words.</span>
+                </h1>
+                <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
+                  Make sense of an idea, find the right words, or explore a story. Start in the
+                  language you call home.
+                </p>
+              </div>
+              <div className="w-full rounded-3xl border border-primary/20 bg-card/35 p-2 shadow-lg shadow-black/5 sm:p-3">
                 <SearchHero {...composerProps} />
               </div>
+              {demoMode && (
+                <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
+                  Preview · Example replies. Chats aren’t saved to an account.
+                </p>
+              )}
               {settings.homepageSuggestions && (
                 <SuggestionSentences
                   selectedLanguage={selectedLanguage ?? undefined}
-                  onSelect={setQuery}
+                  onSelect={(suggestion) => {
+                    handleQueryChange(suggestion);
+                    scrollRef.current?.querySelector('textarea')?.focus({ preventScroll: true });
+                  }}
                 />
               )}
               <div
@@ -629,6 +706,8 @@ function ChatSurface({
                   msg={message}
                   conversationId={activeConversation?.id ?? request?.conversationId}
                   language={message.targetLanguage ?? selectedLanguage?.code}
+                  showTimestamps={Boolean(settings.showTimestamps)}
+                  timeFormat={settings.timeFormat ?? '12h'}
                   feedbackEnabled={Boolean(managedGeneration?.ready)}
                 >
                   {message.id === latestMessageId ? (
@@ -637,7 +716,7 @@ function ChatSurface({
                       sources={showRelatedReading ? sources : []}
                       followUps={[]}
                       images={showRelatedImages ? images : []}
-                      onFollowUpSelect={setQuery}
+                      onFollowUpSelect={handleQueryChange}
                       audioDisabledReason={voiceDisabledReason}
                       contextType="search"
                       messageId={message.id}
@@ -647,7 +726,28 @@ function ChatSurface({
                   ) : undefined}
                 </ThreadMessage>
               ))}
-              {request?.status === 'queued' || request?.status === 'running' ? (
+              {request?.status === 'running' && request.streamingText ? (
+                <section
+                  aria-label="Samiati responding"
+                  aria-live="polite"
+                  className="min-w-0 py-2"
+                >
+                  <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-ai motion-safe:animate-pulse"
+                    />
+                    Samiati
+                  </p>
+                  <p className="whitespace-pre-wrap leading-7 [overflow-wrap:anywhere]">
+                    {request.streamingText}
+                    <span
+                      aria-hidden="true"
+                      className="ml-0.5 inline-block h-4 w-1.5 align-middle bg-primary/70 motion-safe:animate-pulse"
+                    />
+                  </p>
+                </section>
+              ) : request?.status === 'queued' || request?.status === 'running' ? (
                 <SearchPhaseIndicator isSearching />
               ) : null}
               {requestError && (
@@ -657,7 +757,7 @@ function ChatSurface({
                     error={requestError}
                     sources={[]}
                     followUps={[]}
-                    onFollowUpSelect={setQuery}
+                    onFollowUpSelect={handleQueryChange}
                   />
                   {request?.status === 'unknown' && managedGeneration?.recover && (
                     <Button

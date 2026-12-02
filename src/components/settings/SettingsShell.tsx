@@ -88,9 +88,9 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
         {!hideRail ? (
           <nav
             aria-label="Settings sections"
-            className="hidden shrink-0 border-r border-border/70 py-6 pr-4 pl-8 lg:sticky lg:top-16 lg:block lg:max-h-[calc(100dvh-4rem)] lg:w-64 lg:overflow-y-auto"
+            className="shrink-0 overflow-x-auto border-b border-border/70 px-4 py-3 [scrollbar-width:none] lg:sticky lg:top-16 lg:max-h-[calc(100dvh-4rem)] lg:w-64 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-6 lg:pr-4 lg:pl-8 lg:[scrollbar-width:thin]"
           >
-            <ul className="flex flex-col gap-1">
+            <ul className="flex gap-1 lg:flex-col">
               {VISIBLE_SETTINGS_SECTIONS.map((section) => {
                 const Icon = SECTION_ICONS[section.id];
                 const isActive = resolvedActive === section.id;
@@ -102,7 +102,7 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
                       className={cn(
                         'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors',
                         isActive
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-primary/10 text-primary-ink'
                           : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                       )}
                     >

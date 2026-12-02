@@ -227,6 +227,7 @@ export default defineSchema({
     requestedModel: v.optional(v.string()),
     providerRequestId: v.optional(v.string()),
     answer: v.optional(v.string()),
+    streamingAnswer: v.optional(v.string()),
     assistantMessageTimestamp: v.optional(v.number()),
     usage: v.optional(
       v.object({
@@ -1121,6 +1122,16 @@ export default defineSchema({
     whyTrending: v.string(),
     suggestedQuery: v.string(),
     imageUrl: v.optional(v.string()),
+    cachedSources: v.optional(
+      v.array(
+        v.object({
+          domain: v.string(),
+          name: v.string(),
+          url: v.string(),
+          title: v.string(),
+        })
+      )
+    ),
   })
     .index('by_status_trendScore', ['status', 'trendScore'])
     .index('by_category_status', ['category', 'status'])

@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import { validateDeploymentEnvironment } from './config/deployment.mjs';
-import { buildSecurityHeaders } from './config/securityHeaders.mjs';
+import { buildSecurityHeaders, DISCOVER_IMAGE_SOURCES } from './config/securityHeaders.mjs';
 
 if (process.env.NODE_ENV === 'production') {
   const preflight = validateDeploymentEnvironment(process.env, { productionBuild: true });
@@ -14,6 +14,32 @@ if (process.env.NODE_ENV === 'production') {
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.100.5'],
+  experimental: {
+    optimizePackageImports: [
+      'lucide-react',
+      '@radix-ui/react-alert-dialog',
+      '@radix-ui/react-avatar',
+      '@radix-ui/react-checkbox',
+      '@radix-ui/react-dialog',
+      '@radix-ui/react-dropdown-menu',
+      '@radix-ui/react-label',
+      '@radix-ui/react-popover',
+      '@radix-ui/react-progress',
+      '@radix-ui/react-separator',
+      '@radix-ui/react-slot',
+      '@radix-ui/react-switch',
+      '@radix-ui/react-tabs',
+    ],
+  },
+  async redirects() {
+    return [
+      {
+        source: '/',
+        destination: '/dashboard',
+        permanent: false,
+      },
+    ];
+  },
   // Security headers
   async headers() {
     return [
@@ -26,6 +52,11 @@ const nextConfig: NextConfig = {
   // Image optimization security — restricted to known domains
   images: {
     remotePatterns: [
+      ...DISCOVER_IMAGE_SOURCES.map((source) => ({
+        protocol: 'https' as const,
+        hostname: new URL(source).hostname,
+        port: '',
+      })),
       {
         protocol: 'https',
         hostname: 'lh3.googleusercontent.com',
@@ -60,6 +91,14 @@ export default withSentryConfig(nextConfig, {
   telemetry: false,
   sourcemaps: { disable: !allowSentryBuildPublish },
   release: { create: allowSentryBuildPublish, finalize: allowSentryBuildPublish },
+  routeManifestInjection: false,
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayShadowDom: true,
+    excludeReplayIframe: true,
+    excludeReplayWorker: true,
+  },
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
 });

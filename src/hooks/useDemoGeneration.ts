@@ -96,5 +96,10 @@ export function useDemoGeneration() {
     send,
     recover: async () => request,
     confirmUnresolved: () => {},
+    reset: () => {
+      // A pending demo turn must settle before it can be replaced.
+      if (request?.status === 'queued' || request?.status === 'running') return;
+      setRequest(null);
+    },
   };
 }

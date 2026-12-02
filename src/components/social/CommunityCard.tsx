@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { Community } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -18,10 +19,12 @@ export const CommunityCard: React.FC<CommunityCardProps> = ({ community, onJoin,
       className="flex flex-col bg-background border border-border rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-1 hover:border-primary/30 transition-all duration-300 cursor-pointer group"
     >
       <div className="h-24 bg-muted relative overflow-hidden">
-        <img
+        <Image
           src={community.coverImage}
           alt="Cover"
-          className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-500"
+          fill
+          objectFit="cover"
+          className="opacity-80 group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
           decoding="async"
         />

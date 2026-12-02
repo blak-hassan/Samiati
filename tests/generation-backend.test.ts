@@ -352,4 +352,73 @@ describe("managed generation ledger", () => {
     expect(result.request?.document).toBeUndefined();
     expect(await owner.query(getRequestReference, { expectedClerkId: subject, requestId: input.requestId })).toMatchObject({ status: "failed" });
   });
+
+  it("streams SSE deltas into running projection and clears transient streamingText on finish", async () => {
+    configured();
+    vi.useFakeTimers();
+    const t = convexTest(schema, modules);
+    await seedUser(t);
+    const owner = t.withIdentity({ subject });
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Habari "}}]}\n\n'));
+        await Promise.resolve();
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"yako"}}]}\n\n'));
+        controller.enqueue(encoder.encode('data: {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}\n\n'));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toMatchObject({ stream: true });
+      return new Response(sseBody, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await owner.action(startReference, input);
+    vi.advanceTimersByTime(0);
+    await t.finishInProgressScheduledFunctions();
+    const finalState = await owner.query(getRequestReference, { expectedClerkId: subject, requestId: input.requestId });
+    expect(finalState).toMatchObject({
+      status: "succeeded",
+      assistantMessage: { text: "Habari yako" },
+      usage: { total_tokens: 6 },
+    });
+    expect(finalState).not.toHaveProperty("streamingText");
+    const saved = await t.run(async (ctx) => ctx.db.query("generationRequests").first());
+    expect(saved?.streamingAnswer).toBeUndefined();
+  });
+
+  it("scrubs partial streamingAnswer when SSE stream breaks mid-response", async () => {
+    configured();
+    vi.useFakeTimers();
+    const t = convexTest(schema, modules);
+    await seedUser(t);
+    const owner = t.withIdentity({ subject });
+    const encoder = new TextEncoder();
+    const brokenStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Partial..."}}]}\n\n'));
+        controller.enqueue(encoder.encode('data: {malformed-json\n\n'));
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(brokenStream, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    })));
+    await owner.action(startReference, input);
+    vi.advanceTimersByTime(0);
+    await t.finishInProgressScheduledFunctions();
+    const state = await owner.query(getRequestReference, { expectedClerkId: subject, requestId: input.requestId });
+    expect(state).toMatchObject({ status: "failed", errorCode: "provider" });
+    expect(state).not.toHaveProperty("streamingText");
+    expect(state).not.toHaveProperty("assistantMessage");
+    const dbState = await t.run(async (ctx) => ({
+      request: await ctx.db.query("generationRequests").first(),
+      messages: await ctx.db.query("messages").collect(),
+    }));
+    expect(dbState.messages).toHaveLength(0);
+    expect(dbState.request?.streamingAnswer).toBeUndefined();
+  });
 });

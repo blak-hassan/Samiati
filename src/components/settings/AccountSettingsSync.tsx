@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { isDemoMode } from '@/lib/appMode';
 import { api } from '../../../convex/_generated/api';
 import {
   applyServerSnapshot,
@@ -22,7 +23,9 @@ import { useAccountSettings } from '@/hooks/useAccountSettings';
  *                      called from anywhere.
  */
 function ConvexAccountSettingsSync() {
-  const settings = useQuery(api.users.queries.getAccountSettings, {});
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const ready = isAuthenticated && !isLoading;
+  const settings = useQuery(api.users.queries.getAccountSettings, ready ? {} : 'skip');
   const updateNotificationPreferences = useMutation(
     api.users.mutations.updateNotificationPreferences
   );
@@ -35,11 +38,12 @@ function ConvexAccountSettingsSync() {
   const syncDisabled = useRef(false);
 
   useEffect(() => {
-    if (!settings || syncDisabled.current) return;
+    if (!ready || !settings || syncDisabled.current) return;
     applyServerSnapshot(settings);
-  }, [settings]);
+  }, [ready, settings]);
 
   useEffect(() => {
+    if (!ready) return;
     const pendingNotifications = takePendingNotifications();
     const pendingPrivacy = takePendingPrivacy();
 
@@ -59,17 +63,17 @@ function ConvexAccountSettingsSync() {
         syncDisabled.current = true;
       });
     }
-  }, [notificationPreferences, privacy, updateNotificationPreferences, updatePrivacy]);
+  }, [ready, notificationPreferences, privacy, updateNotificationPreferences, updatePrivacy]);
 
   return null;
 }
 
 /**
- * Mounted once in the dashboard layout. When Convex is not configured the
- * mirror simply stays on the local values, so the settings screens keep
- * working offline / in demo mode.
+ * Mounted once in the dashboard layout. When Convex is not configured or the
+ * app runs in demo mode, the mirror simply stays on local values without
+ * opening an unauthenticated Convex subscription.
  */
 export default function AccountSettingsSync() {
-  if (!process.env.NEXT_PUBLIC_CONVEX_URL) return null;
+  if (!process.env.NEXT_PUBLIC_CONVEX_URL || isDemoMode) return null;
   return <ConvexAccountSettingsSync />;
 }

@@ -333,6 +333,62 @@ afterEach(async () => {
 });
 
 describe('HomeSearchScreen state ownership', () => {
+  it('sends the short story question with its separate document and explicit language only on submit', async () => {
+    const send = vi.fn().mockResolvedValue(null);
+    await render({
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      initialDraft: 'Why does this story matter?',
+      initialDocument: 'Publisher excerpt. Original reporting: https://example.org/story',
+      initialLanguageCode: 'en',
+      managedGeneration: managed(null, send),
+    });
+    expect(container.querySelector('input[aria-label="Welcome question"]')).toHaveProperty(
+      'value',
+      'Why does this story matter?'
+    );
+    expect(send).not.toHaveBeenCalled();
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Ask')!
+        .click()
+    );
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      query: 'Why does this story matter?',
+      document: 'Publisher excerpt. Original reporting: https://example.org/story',
+      languageCode: 'en',
+    });
+  });
+  it('uses the selected language for prompt drafts without starting a generation', async () => {
+    const send = vi.fn();
+    await render({
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      managedGeneration: managed(null, send),
+    });
+    const choosePrompt = () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'section[aria-label="Ideas for your first question"] button'
+        )
+        ?.click();
+    await act(async () => choosePrompt());
+    expect(container.querySelector('input[aria-label="Welcome question"]')).toHaveProperty(
+      'value',
+      'Nieleze jinsi nishati ya jua inavyofanya kazi kwa maneno rahisi.'
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="choose-english"]')?.click()
+    );
+    await act(async () => choosePrompt());
+    expect(container.querySelector('input[aria-label="Welcome question"]')).toHaveProperty(
+      'value',
+      'Explain how solar energy works in simple terms.'
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it('prefills a homepage suggestion and hides suggestions when switched off', async () => {
     const props = { navigate: mocks.navigate, user: { isGuest: true } };
     await render(props);
@@ -786,5 +842,49 @@ describe('HomeSearchScreen state ownership', () => {
     expect(signal?.aborted).toBe(false);
     await render({ ...base, activeConversation: conversation('thread-b', 'B answer') });
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('renders live streamingText while status is running and clears it on finish', async () => {
+    const runningRequest: GenerationProjection = {
+      requestId: 'request-stream',
+      conversationId: 'thread-a',
+      status: 'running',
+      createdAt: 1,
+      languageCode: 'sw',
+      userMessage: {
+        id: 'u_request-stream',
+        text: 'Stream question',
+        timestamp: 1,
+        sender: 'user',
+        targetLanguage: 'sw',
+      },
+      streamingText: 'Live token output',
+    };
+    const base = {
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      activeConversation: conversation('thread-a', 'Prior'),
+    };
+    await render({ ...base, managedGeneration: managed(runningRequest) });
+    expect(
+      container.querySelector('section[aria-label="Samiati responding"]')?.textContent
+    ).toContain('Live token output');
+    await render({
+      ...base,
+      managedGeneration: managed({
+        ...runningRequest,
+        status: 'succeeded',
+        streamingText: undefined,
+        assistantMessage: {
+          id: 'a_request-stream',
+          text: 'Completed answer',
+          timestamp: 2,
+          sender: 'ai',
+          targetLanguage: 'sw',
+        },
+      }),
+    });
+    expect(container.querySelector('section[aria-label="Samiati responding"]')).toBeNull();
+    expect(container.textContent).toContain('Completed answer');
   });
 });

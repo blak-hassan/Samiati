@@ -79,7 +79,7 @@ export function useConversationThread(
   const page = usePaginatedQuery(
     api.chat.listMessages,
     readable ? { expectedClerkId: accountId!, conversationId: conversationId! } : 'skip',
-    { initialNumItems: 50 }
+    { initialNumItems: 100 }
   );
   return {
     conversation: readable && record ? conversationSummaryFromRecord(record) : null,

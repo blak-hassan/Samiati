@@ -1,6 +1,5 @@
 'use client';
 
-import * as Sentry from '@sentry/nextjs';
 import { useEffect } from 'react';
 import { isObservabilityEnabled } from '../lib/observabilityPrivacy';
 
@@ -12,13 +11,23 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
       enabled: process.env.NEXT_PUBLIC_SAMIATI_ENABLE_OBSERVABILITY,
       dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     });
-    if (enabled) {
-      try {
-        Sentry.captureException(error);
-      } catch {
+    if (!enabled) return;
+    let active = true;
+    void import('@sentry/nextjs')
+      .then((Sentry) => {
+        if (!active) return;
+        try {
+          Sentry.captureException(error);
+        } catch {
+          // Reporting must never break the recovery screen.
+        }
+      })
+      .catch(() => {
         // Reporting must never break the recovery screen.
-      }
-    }
+      });
+    return () => {
+      active = false;
+    };
   }, [error]);
 
   return (

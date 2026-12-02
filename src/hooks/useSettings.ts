@@ -26,6 +26,9 @@ type Listener = () => void;
 
 const listeners = new Set<Listener>();
 let cache: DeviceSettings | null = null;
+let lastChangedSnapshot: DeviceSettings | null = null;
+let lastChangedKeys: DeviceSettingKey[] = [];
+let lastChangedSet = new Set<DeviceSettingKey>();
 
 function readStoredSettings(): DeviceSettings {
   if (typeof window === 'undefined') return { ...DEFAULT_DEVICE_SETTINGS };
@@ -55,21 +58,46 @@ function writeStoredSettings(next: DeviceSettings) {
   listeners.forEach((listener) => listener());
 }
 
+function handleStorageEvent(event: StorageEvent) {
+  if (event.key !== SETTINGS_STORAGE_KEY) return;
+  cache = null;
+  readStoredSettings();
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: Listener) {
+  const shouldAttach =
+    listeners.size === 0 &&
+    typeof window !== 'undefined' &&
+    typeof window.addEventListener === 'function';
   listeners.add(listener);
+  if (shouldAttach) {
+    window.addEventListener('storage', handleStorageEvent);
+  }
 
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== SETTINGS_STORAGE_KEY) return;
-    cache = null;
-    readStoredSettings();
-    listeners.forEach((l) => l());
-  };
-
-  window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
+    if (
+      listeners.size === 0 &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('storage', handleStorageEvent);
+    }
   };
+}
+
+function getChangedKeysState(snapshot: DeviceSettings) {
+  if (lastChangedSnapshot === snapshot) {
+    return { keys: lastChangedKeys, set: lastChangedSet };
+  }
+  const keys = (Object.keys(DEFAULT_DEVICE_SETTINGS) as DeviceSettingKey[]).filter(
+    (key) => !deepEqual(snapshot[key], DEFAULT_DEVICE_SETTINGS[key])
+  );
+  lastChangedSnapshot = snapshot;
+  lastChangedKeys = keys;
+  lastChangedSet = new Set(keys);
+  return { keys, set: lastChangedSet };
 }
 
 const getSnapshot = () => readStoredSettings();
@@ -117,28 +145,25 @@ export function useSettings(): UseSettingsResult {
     writeStoredSettings({ ...DEFAULT_DEVICE_SETTINGS });
   }, []);
 
-  const changedKeys = useMemo(
-    () =>
-      (Object.keys(DEFAULT_DEVICE_SETTINGS) as DeviceSettingKey[]).filter(
-        (key) => !deepEqual(settings[key], DEFAULT_DEVICE_SETTINGS[key])
-      ),
-    [settings]
-  );
+  const { keys: changedKeys, set: changedSet } = getChangedKeysState(settings);
 
   const isChanged = useCallback(
-    (key: DeviceSettingKey) => !deepEqual(settings[key], DEFAULT_DEVICE_SETTINGS[key]),
-    [settings]
+    (key: DeviceSettingKey) => changedSet.has(key),
+    [changedSet]
   );
 
-  return {
-    settings,
-    updateSetting,
-    updateSettings,
-    resetSetting,
-    resetAll,
-    isChanged,
-    changedKeys,
-  };
+  return useMemo(
+    () => ({
+      settings,
+      updateSetting,
+      updateSettings,
+      resetSetting,
+      resetAll,
+      isChanged,
+      changedKeys,
+    }),
+    [settings, updateSetting, updateSettings, resetSetting, resetAll, isChanged, changedKeys]
+  );
 }
 
 /** Structural comparison that also handles arrays (muted words, blocked users). */

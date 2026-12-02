@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, memo } from 'react';
+import Image from 'next/image';
 import { NavigateFn, Screen } from '@/types';
 import { copyToClipboard } from '@/lib/utils';
 
@@ -292,10 +293,12 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
       <main className="flex-1 overflow-y-auto px-4 pb-8 custom-scrollbar">
         {/* Author Info */}
         <div className="flex items-center gap-3 mb-6 mt-2">
-          <img
+          <Image
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuA6LZtwoRZLVf_mfFqdY11OX1RDMuLNBfzg-1-JqIap60sqItIczvKLkOwTmDA2J4pvgnJj5aFZAOk2PIeB-aYBeYRowNGFP8T6NhD2DXsMXeufNtSm-w5qmkobZjLTsvLwAACWIfN9watEHLy7hX6MckJh3IpQmn_5d1cs77_r6spZ27YrpgTvwW_gUlkhejzZ15PFd6Wav0M6iz-05tnZhk6UZkd-dSx3hIpX_jHEGKs4ob8uyhELqdeumxAYPV-uJ49KGz0AbDw"
             className="w-10 h-10 rounded-full object-cover border border-white/10"
             alt="Amina"
+            width={40}
+            height={40}
             loading="lazy"
             decoding="async"
           />
@@ -376,9 +379,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
             {/* Add Comment Input */}
             <div className="flex gap-3 mb-6 items-start">
               <div className="w-8 h-8 rounded-full bg-surface-dark flex items-center justify-center shrink-0 border border-white/10 overflow-hidden">
-                <img
+                <Image
                   src={CURRENT_USER_AVATAR}
                   alt="You"
+                  width={32}
+                  height={32}
                   className="w-full h-full object-cover"
                   loading="lazy"
                   decoding="async"
@@ -408,9 +413,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
               {comments.map((comment) => (
                 <div key={comment.id} className="animate-in slide-in-from-bottom-2 duration-300">
                   <div className="flex gap-3">
-                    <img
+                    <Image
                       src={comment.avatar}
                       alt={comment.author}
+                      width={32}
+                      height={32}
                       className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/10"
                       loading="lazy"
                       decoding="async"
@@ -449,9 +456,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
                       {comment.isReplying && (
                         <div className="mt-3 flex gap-2 items-center animate-in fade-in slide-in-from-top-1">
                           <div className="w-6 h-6 rounded-full overflow-hidden shrink-0">
-                            <img
+                            <Image
                               src={CURRENT_USER_AVATAR}
                               alt="You"
+                              width={24}
+                              height={24}
                               className="w-full h-full object-cover"
                               loading="lazy"
                               decoding="async"
@@ -490,9 +499,11 @@ const ProverbDetailScreen: React.FC<Props> = ({ goBack, navigate }) => {
                         <div className="mt-3 space-y-3">
                           {comment.replies.map((reply) => (
                             <div key={reply.id} className="flex gap-3">
-                              <img
+                              <Image
                                 src={reply.avatar}
                                 alt={reply.author}
+                                width={24}
+                                height={24}
                                 className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/10"
                                 loading="lazy"
                                 decoding="async"

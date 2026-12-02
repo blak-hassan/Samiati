@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { Screen } from '@/types';
 
 interface Props {
@@ -30,9 +31,11 @@ const ContactInfoScreen: React.FC<Props> = ({ navigate, goBack, chatUser }) => {
 
       <main className="flex-1 overflow-y-auto pb-8">
         <div className="flex flex-col items-center pt-4 pb-8">
-          <img
+          <Image
             src={chatUser.avatar}
             alt={chatUser.name}
+            width={128}
+            height={128}
             className="w-32 h-32 rounded-full object-cover mb-4 border-4 border-white dark:border-white/10 shadow-lg"
             loading="lazy"
             decoding="async"

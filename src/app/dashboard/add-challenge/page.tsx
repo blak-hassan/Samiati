@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import AddChallengeScreen from '@/components/screens/AddChallengeScreen';
 import { useNavigation } from '@/hooks/useNavigation';
 import { useMutation } from 'convex/react';
@@ -21,6 +22,7 @@ const TYPE_MAP: Record<string, ChangaTaskType[]> = {
 };
 
 export default function AddChallengePage() {
+  const router = useRouter();
   const { navigate, goBack } = useNavigation();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -41,7 +43,7 @@ export default function AddChallengePage() {
         goalCount: challenge.goalCount,
         status: 'active' as const,
       });
-      window.location.href = '/dashboard/challenges';
+      router.push('/dashboard/challenges');
     } catch (error) {
       console.error('Failed to create campaign:', error);
       setIsSubmitting(false);

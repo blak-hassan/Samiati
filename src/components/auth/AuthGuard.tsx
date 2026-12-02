@@ -28,10 +28,6 @@ function LoadingAccount() {
 }
 
 function ClerkAuthGuard({ children }: AuthGuardProps) {
-  const { isLoaded } = useAuth();
-
-  if (!isLoaded) return <LoadingAccount />;
-
   return <AuthProvider>{children}</AuthProvider>;
 }
 

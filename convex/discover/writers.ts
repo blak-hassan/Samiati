@@ -8,8 +8,10 @@ export const list = query({
     const featured = await ctx.db
       .query('radaWriters')
       .withIndex('by_featured', (q) => q.eq('featured', true))
-      .collect();
-    const all = featured.length ? featured : await ctx.db.query('radaWriters').collect();
+      .take(50);
+    const all = featured.length
+      ? featured
+      : await ctx.db.query('radaWriters').withIndex('by_sort').take(limit);
     return all
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
       .slice(0, limit);

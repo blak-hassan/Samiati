@@ -1,5 +1,6 @@
 ﻿'use client';
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { ChatPreview, NavigateFn, Screen } from '@/types';
 
 interface Props {
@@ -188,9 +189,11 @@ const NewCommunityScreen: React.FC<Props> = ({ navigate, goBack, onCreateCommuni
                     className="flex items-center justify-between p-3 bg-stone-50 dark:bg-white/5 rounded-xl border border-stone-100 dark:border-white/5"
                   >
                     <div className="flex items-center gap-3">
-                      <img
+                      <Image
                         src={person.avatar}
                         alt={person.name}
+                        width={40}
+                        height={40}
                         className="w-10 h-10 rounded-full object-cover"
                         loading="lazy"
                         decoding="async"

@@ -1,6 +1,6 @@
 ﻿'use client';
 import React, { useState, useRef, useEffect } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { NavigateFn, User } from '@/types';
 import {
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { composePostSchema } from '@/lib/schemas';
 import { z } from 'zod';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import Image from 'next/image';
 
 type ComposeFormData = z.infer<typeof composePostSchema>;
 
@@ -59,7 +60,7 @@ const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const firstPollInputRef = useRef<HTMLInputElement>(null);
 
-  const { register, watch, setValue, control } = useForm<ComposeFormData>({
+  const { register, setValue, control } = useForm<ComposeFormData>({
     resolver: zodResolver(composePostSchema),
     defaultValues: {
       text: '',
@@ -76,9 +77,11 @@ const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
     name: 'pollOptions',
   });
 
-  const text = watch('text');
-  const visibility = watch('visibility');
-  const pollDuration = watch('pollDuration');
+  const text = useWatch({ control, name: 'text' });
+  const visibility = useWatch({ control, name: 'visibility' });
+  const pollDuration = useWatch({ control, name: 'pollDuration' });
+  const cw = useWatch({ control, name: 'cw' });
+  const pollOptions = useWatch({ control, name: 'pollOptions' });
 
   useEffect(() => {
     if (showPoll && firstPollInputRef.current) {
@@ -109,11 +112,11 @@ const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
 
     const postData: PostPayload = {
       visibility,
-      cw: showCw && watch('cw').trim() ? watch('cw') : undefined,
+      cw: showCw && cw.trim() ? cw : undefined,
     };
 
     if (showPoll) {
-      const validOptions = watch('pollOptions')
+      const validOptions = pollOptions
         .map((o) => o.value.trim())
         .filter((o) => o.length > 0);
       if (validOptions.length >= 2) {
@@ -202,9 +205,11 @@ const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
 
             {imagePreview && (
               <div className="relative mt-2 rounded-2xl overflow-hidden group w-fit border border-border shadow-xl">
-                <img
+                <Image
                   src={imagePreview}
                   alt="Preview"
+                  width={800}
+                  height={800}
                   className="max-w-full h-auto max-h-80 object-cover rounded-2xl group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
                   decoding="async"
