@@ -21,6 +21,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'East Africa',
     text: 'configured',
     voice: 'unverified',
+    note: '“Karibu sana.” Widely spoken across East Africa — ask everyday questions, explore proverbs, or draft messages.',
   },
   {
     code: 'ki',
@@ -29,6 +30,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Kenya',
     text: 'configured',
     voice: 'unverified',
+    note: '“Wĩ mwega.” Central Kenya’s Gĩkũyũ language — try stories, greetings, and practical questions in your words.',
   },
   {
     code: 'luo',
@@ -37,6 +39,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'East Africa',
     text: 'configured',
     voice: 'unverified',
+    note: '“Nadi.” Spoken around Lake Victoria — explore everyday ideas, family sayings, and community writing.',
   },
   {
     code: 'luy',
@@ -45,7 +48,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'East Africa',
     text: 'configured',
     voice: 'unverified',
-    note: 'A group of language varieties. Coverage may vary; tell us your variety when contributing.',
+    note: '“Mulembe.” A family of vibrant varieties across Western Kenya — tell us your variety when contributing.',
   },
   {
     code: 'kam',
@@ -54,6 +57,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Kenya',
     text: 'configured',
     voice: 'unverified',
+    note: '“Wĩ mũseo.” Spoken across Ukambani — ask practical questions or share cultural expressions through Changa.',
   },
   {
     code: 'kln',
@@ -62,7 +66,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'East Africa',
     text: 'configured',
     voice: 'unverified',
-    note: 'Includes distinct varieties. Experimental text chat may not cover every variety equally.',
+    note: '“Chamgei.” Encompasses rich Rift Valley varieties — experimental text chat is growing with speaker feedback.',
   },
   {
     code: 'mer',
@@ -71,7 +75,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Kenya',
     text: 'configured',
     voice: 'unverified',
-    note: 'Language varieties have different needs; coverage requires community review.',
+    note: '“Mũga.” Spoken on the slopes of Mount Kenya — varieties have distinct needs strengthened by community review.',
   },
   {
     code: 'mas',
@@ -80,6 +84,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'East Africa',
     text: 'configured',
     voice: 'unverified',
+    note: '“Supai.” Maa language across Kenya and Tanzania — explore text chat and share feedback as coverage deepens.',
   },
   {
     code: 'guz',
@@ -87,7 +92,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Kenya',
     text: 'planned',
     voice: 'unavailable',
-    note: 'Not connected to chat yet. Help shape future language support through Changa.',
+    note: '“Bwakire.” Not connected to chat yet — help shape Ekegusii language support through Changa.',
   },
   {
     code: 'so',
@@ -95,7 +100,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Horn of Africa',
     text: 'planned',
     voice: 'unavailable',
-    note: 'Not connected to chat yet. Availability will be announced after evaluation.',
+    note: '“Salaan wanaagsan.” Not connected to chat yet — availability will open following speaker evaluation.',
   },
   {
     code: 'sh',
@@ -103,7 +108,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'Kenya',
     text: 'planned',
     voice: 'unavailable',
-    note: 'A changing community language variety. Changa contributions are separate from chat availability.',
+    note: '“Sasa, mambo vipi.” Kenya’s living urban vernacular — Changa contributions help document evolving usage.',
   },
   {
     code: 'en',
@@ -112,6 +117,7 @@ export const PRODUCT_LANGUAGES: readonly ProductLanguage[] = [
     region: 'International',
     text: 'configured',
     voice: 'unverified',
+    note: '“Hello.” Ask directly in English or bridge smoothly between English and East African languages in any conversation.',
   },
 ];
 

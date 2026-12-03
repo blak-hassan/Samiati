@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Globe2,
   HeartHandshake,
   Mail,
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { PRODUCT_LANGUAGES, getProductLanguage } from '@/lib/productLanguages';
 import { useSettings } from '@/hooks/useSettings';
+import { isDemoMode } from '@/lib/appMode';
 import { PublicPageHeader } from './PublicPageHeader';
 
 export function LanguageExplorer() {
@@ -58,7 +60,9 @@ export function LanguageExplorer() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <PublicPageHeader backHref="/dashboard" backLabel="Back to chat" />
+      <PublicPageHeader backHref="/dashboard" backLabel="Back to chat">
+        <span className="text-sm font-semibold tracking-tight text-foreground">Languages</span>
+      </PublicPageHeader>
       <main
         id="main-content"
         tabIndex={-1}
@@ -80,9 +84,9 @@ export function LanguageExplorer() {
         </div>
         <section
           aria-label="Find languages"
-          className="grid gap-3 rounded-2xl border border-border/70 bg-card p-5 md:grid-cols-[1.5fr_1fr_1fr]"
+          className="grid grid-cols-2 gap-3 rounded-2xl border border-border/70 bg-card p-4 sm:p-5 md:grid-cols-[1.5fr_1fr_1fr]"
         >
-          <div>
+          <div className="col-span-2 md:col-span-1">
             <label className="mb-2 block text-xs font-semibold" htmlFor="language-search">
               Search languages
             </label>
@@ -105,34 +109,46 @@ export function LanguageExplorer() {
             <label className="mb-2 block text-xs font-semibold" htmlFor="language-region">
               Region
             </label>
-            <select
-              id="language-region"
-              value={region}
-              onChange={(event) => setRegion(event.target.value)}
-              className="h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <option value="all">All regions</option>
-              {regions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                id="language-region"
+                value={region}
+                onChange={(event) => setRegion(event.target.value)}
+                className="h-11 w-full min-w-0 appearance-none rounded-xl border border-input bg-background pr-9 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <option value="all">All regions</option>
+                {regions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
           </div>
           <div>
             <label className="mb-2 block text-xs font-semibold" htmlFor="language-availability">
               Text availability
             </label>
-            <select
-              id="language-availability"
-              value={availability}
-              onChange={(event) => setAvailability(event.target.value)}
-              className="h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <option value="all">All languages</option>
-              <option value="configured">Experimental text chat</option>
-              <option value="planned">Planned support</option>
-            </select>
+            <div className="relative">
+              <select
+                id="language-availability"
+                value={availability}
+                onChange={(event) => setAvailability(event.target.value)}
+                className="h-11 w-full min-w-0 appearance-none rounded-xl border border-input bg-background pr-9 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <option value="all">All languages</option>
+                <option value="configured">Experimental text chat</option>
+                <option value="planned">Planned support</option>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
           </div>
         </section>
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
@@ -156,7 +172,7 @@ export function LanguageExplorer() {
                   className="flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card p-5 sm:p-6"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <Globe2 aria-hidden="true" className="size-5 text-primary" />
+                    <Globe2 aria-hidden="true" className="size-5 text-primary-ink" />
                     <span className="rounded-full bg-secondary px-2.5 py-1 text-[0.6875rem] font-semibold text-muted-foreground">
                       {language.text === 'configured' ? 'Experimental text chat' : 'Planned'}
                     </span>
@@ -217,7 +233,7 @@ export function LanguageExplorer() {
           </div>
         ) : (
           <div className="mt-4 rounded-2xl border border-dashed border-border py-14 text-center">
-            <Search aria-hidden="true" className="mx-auto size-6 text-primary" />
+            <Search aria-hidden="true" className="mx-auto size-6 text-primary-ink" />
             <h2 className="mt-4 font-display text-xl font-semibold">No languages match yet.</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Try another name, or clear your filters.
@@ -238,7 +254,7 @@ export function LanguageExplorer() {
         )}
         <section className="mt-6 grid gap-5 rounded-2xl border border-border/70 bg-card p-5 sm:p-6 md:grid-cols-2">
           <div>
-            <HeartHandshake aria-hidden="true" className="size-5 text-primary" />
+            <HeartHandshake aria-hidden="true" className="size-5 text-primary-ink" />
             <h2 className="mt-3 font-display text-lg font-bold">Contribute your language</h2>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
               A language label never tells the whole story. Share your variety and local context
@@ -274,8 +290,7 @@ export function LanguageExplorer() {
           <DialogHeader>
             <DialogTitle>Make room for your language.</DialogTitle>
             <DialogDescription>
-              Draft a language request to Samiati’s existing support contact. Your email app opens
-              next; you decide whether to send it.
+              {isDemoMode ? 'Try a language request locally. No email or real request is sent.' : 'Draft a language request to Samiati’s existing support contact. Your email app opens next; you decide whether to send it.'}
             </DialogDescription>
           </DialogHeader>
           <label htmlFor="requested-language" className="text-sm font-semibold">
@@ -300,7 +315,10 @@ export function LanguageExplorer() {
             placeholder="How you describe your variety"
             className="h-11 rounded-xl"
           />
-          {requestedLanguage.trim() ? (
+          {isDemoMode && requestedLanguage.trim() ? <Button className="mt-2 min-h-11 rounded-xl" onClick={() => {
+            try { localStorage.setItem('samiati:demo:language-request:v1', JSON.stringify({ language: requestedLanguage.trim(), variety: variety.trim() })); } catch { /* in-memory confirmation is sufficient */ }
+            setNotice(`Demo request for ${requestedLanguage.trim()} saved locally. No email was sent.`); setRequestOpen(false);
+          }}>Save demo language request</Button> : requestedLanguage.trim() ? (
             <Button asChild className="mt-2 min-h-11 rounded-xl">
               <a href={requestHref}>
                 Draft request email <Mail aria-hidden="true" className="size-4" />
@@ -312,7 +330,7 @@ export function LanguageExplorer() {
             </Button>
           )}
           <p className="text-xs text-muted-foreground">
-            This does not register a request in Samiati until you send the email.
+            {isDemoMode ? 'This request exists only in this browser for testing.' : 'This does not register a request in Samiati until you send the email.'}
           </p>
         </DialogContent>
       </Dialog>

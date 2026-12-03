@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '../components/chat/LanguageSelector';
 import { generationId, type GenerationProjection } from '../lib/generationClient';
 import { PRODUCT_LANGUAGES } from '../lib/productLanguages';
+import { demoAnswer } from '@/demo/chat/store';
 
 const DEMO_LANGUAGES: Language[] = PRODUCT_LANGUAGES.filter(
   (language) => language.text === 'configured'
@@ -29,7 +30,15 @@ export function useDemoGeneration() {
   );
 
   const send = useCallback(
-    async ({ query, languageCode }: { query: string; languageCode: string }) => {
+    async ({
+      query,
+      languageCode,
+      document,
+    }: {
+      query: string;
+      languageCode: string;
+      document?: string;
+    }) => {
       const trimmed = query.trim();
       const requestId = generationId();
       const conversationId = `demo_${generationId()}`;
@@ -70,7 +79,7 @@ export function useDemoGeneration() {
               userMessage,
               assistantMessage: {
                 id: `demo_ai_${requestId}`,
-                text: `Local demo answer to “${trimmed}”. Connect a live account to get a real response.`,
+                text: demoAnswer(trimmed, languageCode, document),
                 timestamp: Date.now(),
                 sender: 'ai',
                 targetLanguage: languageCode,

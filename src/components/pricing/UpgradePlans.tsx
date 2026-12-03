@@ -12,7 +12,7 @@ type PlanOption = '500' | '2000' | 'business';
 const freePlanBenefits = [
   'Live text chat for invited accounts',
   'Explore experimental and planned languages',
-  'Browse stories in Discover',
+  'Browse stories in Rada',
 ] as const;
 
 const planOptions: ReadonlyArray<{ id: PlanOption; label: string; price: string }> = [

@@ -113,7 +113,9 @@ const EditProfileScreen: React.FC<Props> = ({
       ? `Your location can be at most ${MAX_LOCATION_LENGTH} characters.`
       : null;
   const avatarError =
-    draft.avatar.trim() !== '' && !/^https?:\/\//i.test(draft.avatar.trim())
+    draft.avatar.trim() !== '' &&
+    draft.avatar !== saved.avatar &&
+    !/^https?:\/\//i.test(draft.avatar.trim())
       ? 'The avatar must be a link starting with http:// or https://'
       : null;
 

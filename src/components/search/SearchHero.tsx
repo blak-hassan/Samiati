@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUp, FileText, Loader2, Mic, PlusCircle, Square, X } from 'lucide-react';
+import { ArrowUp, FileText, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LanguageSelector, type Language } from '@/components/chat/LanguageSelector';
 import { useSettings } from '@/hooks/useSettings';
@@ -80,8 +80,8 @@ function SearchHero({
     >
       <div
         className={cn(
-          'rounded-2xl border border-input/60 bg-card px-3 py-2 shadow-sm transition-shadow focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
-          !compact && 'px-4 py-3 sm:p-4'
+          'rounded-2xl border border-input/60 bg-card px-3 py-2 transition-shadow focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
+          !compact && 'px-4'
         )}
       >
         <label htmlFor={inputId} className="sr-only">
@@ -107,14 +107,15 @@ function SearchHero({
           placeholder={
             selectedLanguage?.code === 'sw'
               ? 'Ungependa kujua nini?'
-              : 'What would you like to explore?'
+              : selectedLanguage?.code === 'ki'
+                ? 'Ũrenda kũmenya atĩa?'
+                : selectedLanguage?.code === 'luo'
+                  ? "En ang'o ma idwaro ng'eyo?"
+                  : 'What would you like to explore?'
           }
           maxLength={5000}
           rows={1}
-          className={cn(
-            'max-h-[200px] min-h-8 w-full resize-none overflow-y-auto bg-transparent py-1 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground [overflow-wrap:anywhere]',
-            !compact && 'min-h-16'
-          )}
+          className="max-h-[200px] min-h-8 w-full resize-none overflow-y-auto bg-transparent py-1 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground [overflow-wrap:anywhere]"
         />
         {attachments.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-2" aria-label="Attached documents">
@@ -123,7 +124,7 @@ function SearchHero({
                 key={attachment.id}
                 className="flex max-w-full items-center rounded-xl border border-border/70 bg-secondary pl-3 text-xs"
               >
-                <FileText className="mr-2 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <FileText className="mr-2 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
                 <span className="max-w-40 truncate">{attachment.name}</span>
                 {onRemoveAttachment && (
                   <Button
@@ -161,11 +162,11 @@ function SearchHero({
                 size="icon"
                 className="size-11 rounded-full text-muted-foreground"
                 aria-label="Attach a text document (up to 2 MB)"
-                title="Attach a text document"
+                title="Attach a text document (up to 2 MB)"
                 onClick={onAttachDocument}
                 disabled={busy}
               >
-                <PlusCircle className="size-4" />
+                <Paperclip className="size-4" />
               </Button>
             )}
             {onVoiceInput && (
@@ -199,6 +200,7 @@ function SearchHero({
               className="size-11 rounded-full disabled:bg-muted disabled:text-muted-foreground"
               disabled={!query.trim() || busy}
               aria-label={isSearching ? 'Waiting for Samiati' : 'Send message'}
+              title={isSearching ? 'Waiting for Samiati' : 'Send message'}
             >
               {isSearching ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -213,7 +215,7 @@ function SearchHero({
         id={hintId}
         className={cn(
           'text-center text-xs leading-relaxed text-muted-foreground',
-          isRecording || isTranscribing ? 'mt-2' : compact ? 'sr-only' : 'mt-2 hidden sm:block'
+          isRecording || isTranscribing ? 'mt-2' : 'sr-only'
         )}
       >
         {isRecording
@@ -224,10 +226,9 @@ function SearchHero({
               ? (voiceDisabledReason ?? 'Voice input is experimental.')
               : 'Text chat'}
         <span className="hidden sm:inline">
-          {' '}
           {settings.sendOnEnter
-            ? 'Shift + Enter for a new line.'
-            : 'Use the send button to submit.'}
+            ? ' · Shift + Enter for a new line.'
+            : ' · Use the send button to submit.'}
         </span>
       </p>
     </form>

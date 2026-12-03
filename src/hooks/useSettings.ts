@@ -147,10 +147,7 @@ export function useSettings(): UseSettingsResult {
 
   const { keys: changedKeys, set: changedSet } = getChangedKeysState(settings);
 
-  const isChanged = useCallback(
-    (key: DeviceSettingKey) => changedSet.has(key),
-    [changedSet]
-  );
+  const isChanged = useCallback((key: DeviceSettingKey) => changedSet.has(key), [changedSet]);
 
   return useMemo(
     () => ({

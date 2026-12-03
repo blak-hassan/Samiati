@@ -19,7 +19,7 @@ function readBuildPolicy(): PublishOptions {
       withSentryConfig: (_config: unknown, options: PublishOptions) => options,
     },
     './config/deployment.mjs': { validateDeploymentEnvironment: () => ({ valid: true }) },
-    './config/securityHeaders.mjs': { buildSecurityHeaders: () => [] },
+    './config/securityHeaders.mjs': { buildSecurityHeaders: () => [], DISCOVER_IMAGE_SOURCES: [] },
   };
   new Function('require', 'module', 'exports', code)(
     (name: string) => {

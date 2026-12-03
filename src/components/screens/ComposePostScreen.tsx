@@ -116,9 +116,7 @@ const ComposePostScreen: React.FC<Props> = ({ goBack, onPost, user }) => {
     };
 
     if (showPoll) {
-      const validOptions = pollOptions
-        .map((o) => o.value.trim())
-        .filter((o) => o.length > 0);
+      const validOptions = pollOptions.map((o) => o.value.trim()).filter((o) => o.length > 0);
       if (validOptions.length >= 2) {
         postData.poll = {
           options: validOptions.map((label, idx) => ({

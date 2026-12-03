@@ -67,6 +67,7 @@ export const DASHBOARD_ROUTE_POLICY: Readonly<Record<string, RouteEntry>> = Obje
   '/dashboard/guest-profile': deferred('social', 'Community profiles'),
   '/dashboard/idea-submitted': deferred('social', 'Challenges'),
   '/dashboard/manage-entries': deferred('changa', 'Changa review tools'),
+  '/dashboard/maktaba': core,
   '/dashboard/messages': deferred('social', 'Messages'),
   '/dashboard/moderation-application': deferred('changa', 'Changa review tools'),
   '/dashboard/moderation-dashboard': deferred('changa', 'Changa review tools'),

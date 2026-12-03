@@ -28,7 +28,10 @@ vi.mock('convex/react', () => ({
   useMutation: s.mutation,
   useConvexAuth: () => ({ isAuthenticated: s.authenticated, isLoading: s.authLoading }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: s.replace }) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/add-contribution',
+  useRouter: () => ({ replace: s.replace }),
+}));
 vi.mock('../src/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: s.navigate, goBack: vi.fn() }),
 }));

@@ -12,6 +12,7 @@ import SavedConversationsScreen from '../../../components/screens/SavedConversat
 import { useConversationActions, useConversationList } from '../../../hooks/useConversationHistory';
 import type { ConversationId } from '../../../lib/conversationRecords';
 import { isDemoMode } from '../../../lib/appMode';
+import { DemoSavedHistory } from '@/demo/chat/DemoChatWorkspace';
 
 class SavedHistoryErrorBoundary extends Component<
   { children: ReactNode },
@@ -61,7 +62,7 @@ function UnavailableState({ signIn = false }: { signIn?: boolean }) {
 function SavedHistoryAuthBoundary() {
   // Demo mode can render without Clerk or Convex providers. Do not mount their hooks there.
   if (isDemoMode) {
-    return <UnavailableState />;
+    return <DemoSavedHistory />;
   }
   return (
     <SavedHistoryErrorBoundary>

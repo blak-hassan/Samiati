@@ -78,6 +78,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useCurrentUser() {
+function useDemoCurrentUser(): AuthContextType {
+  const { user, isLoaded, isSignedIn, demoProfile, languages } = useMockUser();
+  return {
+    isLoaded,
+    isSignedIn,
+    isGuest: !isSignedIn,
+    clerkUser: user,
+    user: user
+      ? {
+          name: user.fullName,
+          handle: '@' + user.username,
+          avatar: user.imageUrl,
+          bio: demoProfile.bio,
+          location: demoProfile.location,
+          culturalBackground: demoProfile.culturalBackground,
+          languages,
+          isGuest: false,
+        }
+      : null,
+  };
+}
+function useLiveCurrentUser() {
   return useContext(AuthContext);
 }
+export const useCurrentUser = isDemoMode ? useDemoCurrentUser : useLiveCurrentUser;

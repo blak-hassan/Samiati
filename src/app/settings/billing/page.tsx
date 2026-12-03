@@ -10,6 +10,8 @@ import Link from 'next/link';
 import { BillingAvailability } from '../../../components/shared/BetaFeatureUnavailable';
 import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 import { Button } from '@/components/ui/button';
+import { isDemoMode } from '@/lib/appMode';
+import DemoBilling from '@/demo/DemoBilling';
 
 const upgradePlans = [
   {
@@ -44,6 +46,7 @@ const upgradePlans = [
 ];
 
 export default function BillingPage() {
+  if (isDemoMode) return <DemoBilling />;
   return (
     <BillingAvailability>
       <BillingContent />

@@ -85,7 +85,8 @@ afterEach(() => {
 describe('saved-history route', () => {
   it('keeps provider hooks out of demo mode and gives signed-out users a sign-in state', () => {
     mocks.demoMode = true;
-    expect(renderRoute()).toContain('unavailable');
+    expect(renderRoute()).toContain('data-saved-screen');
+    expect(getScreenProps().conversations.length).toBeGreaterThan(0);
     expect(mocks.clerkUser).not.toHaveBeenCalled();
     expect(mocks.useList).not.toHaveBeenCalled();
 
@@ -172,7 +173,7 @@ describe('saved-history screen metadata presentation', () => {
       hasMore: true,
       onLoadMore: vi.fn(),
     }));
-    expect(html).toContain('25 Loaded');
+    expect(html).toContain('25 sessions');
     expect(html).toContain('Load more sessions');
     expect(html).toContain('Search covers session titles, languages, and categories.');
     expect(html).toContain('Open to read saved messages');

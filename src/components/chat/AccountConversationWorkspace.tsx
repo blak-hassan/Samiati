@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import HomeSearchScreen from '../screens/HomeSearchScreen';
+import DemoChatWorkspace from '@/demo/chat/DemoChatWorkspace';
 import { ConversationLoading } from './ConversationLoading';
 import type { ConversationId } from '../../lib/conversationRecords';
 import type { Language } from './LanguageSelector';
@@ -99,6 +100,11 @@ class ThreadErrorBoundary extends Component<
 }
 
 export default function DashboardContent() {
+  if (isDemoMode) return <DemoChatWorkspace />;
+  return <LiveDashboardContent />;
+}
+
+function LiveDashboardContent() {
   const { user, isLoaded } = useUser();
   const demoGeneration = useDemoGeneration();
   const { navigate } = useNavigation();

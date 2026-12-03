@@ -8,6 +8,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import { isDemoMode } from '../../lib/appMode';
 import { Button } from '@/components/ui/button';
+import DemoInterest from '@/demo/DemoInterest';
 
 function WaitlistCounter({ count }: { count: number | null }) {
   return (
@@ -23,15 +24,7 @@ function WaitlistCounter({ count }: { count: number | null }) {
 }
 
 function DemoWaitlist() {
-  return (
-    <p
-      role="status"
-      className="mx-auto max-w-sm text-center text-sm leading-relaxed text-muted-foreground"
-    >
-      Waitlist registration is unavailable in this preview. No registration has been submitted. You
-      can still explore Samiati and try the chat interface.
-    </p>
-  );
+  return <DemoInterest />;
 }
 
 function LiveWaitlistSession({
@@ -187,6 +180,17 @@ function LiveWaitlist() {
 }
 
 export default function WaitlistHero() {
-  if (isDemoMode || !process.env.NEXT_PUBLIC_CONVEX_URL) return <DemoWaitlist />;
+  if (isDemoMode) return <DemoWaitlist />;
+  if (!process.env.NEXT_PUBLIC_CONVEX_URL)
+    return (
+      <p role="status" className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+        Account interest registration is unavailable. No registration has been submitted. You can
+        continue exploring{' '}
+        <Link href="/dashboard" className="text-primary-ink underline">
+          Samiati
+        </Link>
+        .
+      </p>
+    );
   return <LiveWaitlist />;
 }

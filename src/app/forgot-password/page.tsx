@@ -1,10 +1,18 @@
 'use client';
 
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AccountNotice, AccountPage } from '@/components/auth/AccountPage';
-import { isDemoMode } from '../../lib/appMode';
+import { isDemoMode } from '@/lib/appMode';
+import { validateSignInReturnUrl } from '@/lib/signInReturnUrl';
+import DemoAuthScreen from '@/demo/DemoAuthScreen';
 
-export default function ForgotPasswordPage() {
-  return (
+function ForgotPasswordForm() {
+  const searchParams = useSearchParams();
+  const returnUrl = validateSignInReturnUrl(searchParams.get('return_url'));
+  return isDemoMode ? (
+    <DemoAuthScreen mode="recovery" returnUrl={returnUrl} />
+  ) : (
     <AccountPage>
       <AccountNotice
         title="Reset your password"
@@ -17,5 +25,13 @@ export default function ForgotPasswordPage() {
         action={isDemoMode ? 'Back to Samiati' : 'Open account recovery'}
       />
     </AccountPage>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <ForgotPasswordForm />
+    </Suspense>
   );
 }

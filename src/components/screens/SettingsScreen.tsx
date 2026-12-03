@@ -64,7 +64,7 @@ const SettingsScreen: React.FC<Props> = ({ navigate, onSignOut, user }) => {
     <SettingsShell
       title="Settings"
       hideRail
-      backHref="/dashboard/settings"
+      backHref="/dashboard"
       headerAction={
         <RestoreDefaultsButton changedLabels={changedLabels} onRestore={() => resetAll()} />
       }

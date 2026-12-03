@@ -5,7 +5,7 @@ import { useConvexAuth, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { Component, useState, type ReactNode } from 'react';
+import { Component, useState, type ComponentProps, type ReactNode } from 'react';
 import { api } from '../../../convex/_generated/api';
 import { ServiceUnavailable } from '@/components/shared/ServiceUnavailable';
 import { WorkspaceHeading, WorkspaceShell } from '@/components/shared/WorkspaceShell';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { isDemoMode } from '@/lib/appMode';
 import { CHANGA_LANGUAGE_OPTIONS } from '@/lib/changa';
+import { ChangaSectionNav } from './ChangaSectionNav';
 
 type PilotAccess = Extract<
   FunctionReturnType<typeof api.changa.tasks.getPilotAccess>,
@@ -56,7 +57,14 @@ export function ChangaPilotHeader({
   );
 }
 
-export const ChangaPilotShell = WorkspaceShell;
+export function ChangaPilotShell({ children, ...props }: ComponentProps<typeof WorkspaceShell>) {
+  return (
+    <WorkspaceShell {...props}>
+      <ChangaSectionNav />
+      {children}
+    </WorkspaceShell>
+  );
+}
 
 export class ChangaQueryBoundary extends Component<
   { children: ReactNode; fallback: (retry: () => void) => ReactNode },

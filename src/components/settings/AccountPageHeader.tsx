@@ -18,7 +18,7 @@ export default function AccountPageHeader({
   onBack,
 }: AccountPageHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 shrink-0 border-b border-border/70 bg-background/95 backdrop-blur-md">
+    <header className="sticky top-[var(--demo-toolbar-offset)] z-30 shrink-0 border-b border-border/70 bg-background/95 backdrop-blur-md">
       <div className="bg-card/35">
         <div
           className={cn(

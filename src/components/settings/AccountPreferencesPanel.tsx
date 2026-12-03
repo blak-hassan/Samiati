@@ -31,6 +31,8 @@ import { PLANS_FROM_SETTINGS_HREF } from '@/lib/pricing';
 import { THEME_LABELS } from '@/lib/settings';
 import { Screen } from '@/types';
 import { isBetaSurfaceDeferred } from '../../../config/betaScope';
+import { isDemoMode } from '@/lib/appMode';
+import { DemoUsage } from '@/demo/DemoBilling';
 
 const DETAILED_SETTINGS_PATH = '/dashboard/settings/all';
 
@@ -105,13 +107,13 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
             </button>
             <button
               type="button"
-              disabled={isBetaSurfaceDeferred('social')}
+              disabled={!isDemoMode && isBetaSurfaceDeferred('social')}
               onClick={() => navigate(Screen.GUEST_PROFILE)}
               className="flex min-h-12 flex-wrap items-center justify-center gap-x-2 gap-y-0 rounded-xl border border-border/70 bg-muted/30 px-2 py-2 text-sm font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             >
               <UserRound className="size-4" aria-hidden="true" />
               Incognito mode
-              {isBetaSurfaceDeferred('social') && (
+              {!isDemoMode && isBetaSurfaceDeferred('social') && (
                 <span className="text-[10px] font-normal">Coming soon</span>
               )}
             </button>
@@ -123,11 +125,17 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
             Usage limits
           </h2>
           <div className="rounded-2xl border border-border/70 bg-muted/30 p-4">
-            <p className="text-sm font-semibold">Usage summary unavailable</p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Your remaining messages and reset date are not available in this view. Any account
-              limit is checked when you send a message.
-            </p>
+            {isDemoMode ? (
+              <DemoUsage />
+            ) : (
+              <>
+                <p className="text-sm font-semibold">Usage summary unavailable</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Your remaining messages and reset date are not available in this view. Any account
+                  limit is checked when you send a message.
+                </p>
+              </>
+            )}
           </div>
         </section>
 

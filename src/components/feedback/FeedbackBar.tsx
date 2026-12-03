@@ -14,6 +14,7 @@ import {
   isPromotableFeedbackContext,
 } from '../../../convex/feedbackConstants';
 import { isDemoMode } from '@/lib/appMode';
+import DemoFeedbackBar from '@/demo/DemoFeedbackBar';
 import { getDashboardRouteDecision } from '@/lib/betaRoutes';
 import { PromoteFeedbackDialog } from './PromoteFeedbackDialog';
 
@@ -116,7 +117,7 @@ function CorrectionOffer({
   );
 }
 
-const FeedbackBar: React.FC<FeedbackBarProps> = ({
+const LiveFeedbackBar: React.FC<FeedbackBarProps> = ({
   contextType,
   messageId,
   conversationId,
@@ -436,4 +437,6 @@ const FeedbackBar: React.FC<FeedbackBarProps> = ({
   );
 };
 
+const FeedbackBar: React.FC<FeedbackBarProps> = (props) =>
+  isDemoMode ? <DemoFeedbackBar {...props} /> : <LiveFeedbackBar {...props} />;
 export default FeedbackBar;

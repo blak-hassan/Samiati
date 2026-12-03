@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-02",
+  "environment": "Local Next.js development preview, explicit demo mode",
+  "routes": [
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/saved-conversations",
+      "title": "Sessions",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/settings/account",
+      "title": "Account",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/direct-message",
+      "title": "Wanjiku Kamau",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/review-entry",
+      "title": "Review a sample contribution",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/settings/billing",
+      "title": "Plans & demo billing",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/sign-in",
+      "title": "Sign in to the demo",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/onboarding",
+      "title": "Make the demo yours",
+      "viewport": "390x844"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/discover",
+      "title": "Rada...",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/communities",
+      "title": "Communities",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/messages",
+      "title": "Messages",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/changa",
+      "title": "Changa",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/notifications",
+      "title": "Notifications",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/profile",
+      "title": "Amina Njeri",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/edit-profile",
+      "title": "Edit Profile",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/settings/languages",
+      "title": "Languages",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/dashboard/settings/appearance",
+      "title": "Appearance",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/auth/set-new-password",
+      "title": "Try the password update step",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/checkout",
+      "title": "Try a demo checkout",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/waitlist",
+      "title": "Register your interest",
+      "viewport": "320x740"
+    },
+    {
+      "external": [],
+      "main": true,
+      "overflow": false,
+      "path": "/languages",
+      "title": "Languages",
+      "viewport": "320x740"
+    }
+  ],
+  "interactions": {
+    "chat": "Sent a Kiswahili sample question; observed the prepared reply and history growing from six to seven sessions.",
+    "discover": "Opened a local illustrated brief; Explore restored a short Kiswahili draft plus separate story context without automatically sending.",
+    "history": "Renamed a saved session through the mobile menu and Enter; verified the new title in persisted local storage.",
+    "identity": "Signed out and back in using local forms; identity and toolbar updated with no external requests.",
+    "reset": "Confirmed reset returned to /dashboard, removed chat/identity fixture keys and restored starter content; device-preference fingerprint was unchanged."
+  },
+  "desktop": "Home and illustrated Discover inspected at 1280x800.",
+  "limits": "These checks do not validate real AI, Clerk, delivery, payments or multi-device persistence."
+}

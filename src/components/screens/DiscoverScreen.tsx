@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { Id } from '../../../convex/_generated/dataModel';
 import {
   DISCOVER_TOPICS,
+  demoStoryImage,
   storyQuestion,
   storyContext,
   storyImage,
@@ -33,6 +34,12 @@ import './discover.css';
 import { browserSessionStorage, createChatHandoff } from '@/lib/chatHandoff';
 import { useSettings } from '@/hooks/useSettings';
 import { isDemoMode } from '@/lib/appMode';
+import {
+  DEMO_STORIES,
+  DEMO_WRITERS,
+  useDemoReadingList,
+  toggleDemoStory,
+} from '@/demo/discover/store';
 
 interface DiscoverScreenProps {
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
@@ -55,12 +62,12 @@ function DiscoverLoading({ children }: { children: React.ReactNode }) {
 }
 
 export function DiscoverScreen(props: DiscoverScreenProps) {
-  if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
+  if (!isDemoMode && !process.env.NEXT_PUBLIC_CONVEX_URL) {
     return (
       <ServiceUnavailable
-        feature="Rada..."
+        feature="Rada"
         active="discover"
-        description="Connect Rada... to find sourced stories and your saved reading list."
+        description="Connect Rada to find sourced stories and your saved reading list."
       />
     );
   }
@@ -68,26 +75,19 @@ export function DiscoverScreen(props: DiscoverScreenProps) {
     <Suspense
       fallback={
         <main id="main-content" tabIndex={-1} className="discover-main min-h-dvh bg-background">
-          <DiscoverLoading>Loading Rada...</DiscoverLoading>
+          <DiscoverLoading>Loading Rada</DiscoverLoading>
         </main>
       }
     >
-      <LiveDiscoverScreen {...props} />
+      <LiveDiscoverScreen
+        {...props}
+        useData={isDemoMode ? useDemoDiscoverData : useLiveDiscoverData}
+      />
     </Suspense>
   );
 }
 
-function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
-  const searchParams = useSearchParams();
-  const { settings } = useSettings();
-  const [chosenCategory, setActiveCategory] = useState<string | null>(null);
-  const [publisher, setPublisher] = useState('');
-  const [handoffError, setHandoffError] = useState('');
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const activeCategory =
-    chosenCategory ?? (searchParams.get('view') === 'saved' ? 'saved' : 'for_you');
-  const { isGuest } = useCurrentUser();
-  const sharedId = searchParams.get('story');
+function useLiveDiscoverData(activeCategory: string, sharedId: string | null, isGuest: boolean) {
   const sharedStory = useQuery(
     api.discover.feed.getCluster,
     sharedId ? { clusterId: sharedId } : 'skip'
@@ -100,6 +100,46 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
   const writers = useQuery(api.discover.writers.list, { limit: 6 });
   const trackEngagement = useMutation(api.discover.feed.trackEngagement);
   const saveTopic = useMutation(api.discover.feed.saveTopic);
+  return { sharedStory, feed, savedTopics, writers, trackEngagement, saveTopic };
+}
+function useDemoDiscoverData(activeCategory: string, sharedId: string | null) {
+  const saved = useDemoReadingList();
+  return {
+    sharedStory: sharedId
+      ? (DEMO_STORIES.find((story) => story._id === sharedId) ?? null)
+      : undefined,
+    feed:
+      activeCategory === 'for_you' || activeCategory === 'saved'
+        ? DEMO_STORIES
+        : DEMO_STORIES.filter((story) => story.category === activeCategory),
+    savedTopics: DEMO_STORIES.filter((story) => saved.includes(story._id)),
+    writers: DEMO_WRITERS,
+    trackEngagement: async () => undefined,
+    saveTopic: async ({ clusterId }: { clusterId: string }) => {
+      toggleDemoStory(clusterId);
+    },
+  };
+}
+function LiveDiscoverScreen({
+  navigate,
+  goBack,
+  useData,
+}: DiscoverScreenProps & { useData: typeof useLiveDiscoverData | typeof useDemoDiscoverData }) {
+  const searchParams = useSearchParams();
+  const { settings } = useSettings();
+  const [chosenCategory, setActiveCategory] = useState<string | null>(null);
+  const [publisher, setPublisher] = useState('');
+  const [handoffError, setHandoffError] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const activeCategory =
+    chosenCategory ?? (searchParams.get('view') === 'saved' ? 'saved' : 'for_you');
+  const { isGuest } = useCurrentUser();
+  const sharedId = searchParams.get('story');
+  const { sharedStory, feed, savedTopics, writers, trackEngagement, saveTopic } = useData(
+    activeCategory,
+    sharedId,
+    isGuest
+  );
   const savedIds = useMemo(
     () => new Set((savedTopics ?? []).map((topic) => topic._id as string)),
     [savedTopics]
@@ -144,7 +184,7 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
   const handleExplore = async (question: string, clusterId: string) => {
     const story = stories?.find((item) => item._id === clusterId);
     if (!story) {
-      setHandoffError('This story has changed. Refresh Discover and try again.');
+      setHandoffError('This story has changed. Refresh Rada and try again.');
       throw new Error('Story unavailable');
     }
     void trackEngagement({
@@ -157,7 +197,7 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
     );
   };
   const handleSave = async (clusterId: string) => {
-    if (isGuest) throw new Error('Sign in to save stories to your account.');
+    if (isGuest && !isDemoMode) throw new Error('Sign in to save stories to your account.');
     await saveTopic({ clusterId: clusterId as Id<'discoverClusters'> });
   };
   const cardProps = { savedIds, onExplore: handleExplore, onSave: handleSave };
@@ -183,20 +223,20 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
                 type="button"
                 variant="ghost"
                 className="discover-brand"
-                aria-label="Rada... home"
+                aria-label="Rada home"
                 onClick={() => {
                   setActiveCategory('for_you');
                   setPublisher('');
                 }}
               >
                 <Compass className="discover-brand__mark" aria-hidden="true" />
-                <span>
-                  Rada<span className="discover-brand__dot">...</span>
-                </span>
+                <span>Rada</span>
               </Button>
             </h1>
             <p className="discover-masthead__description">
-              Stories, ideas, and perspectives from African publishers.
+              {isDemoMode
+                ? 'Fictional stories and ideas for testing the reading journey.'
+                : 'Stories, ideas, and perspectives from African publishers.'}
             </p>
           </div>
           <div className="discover-header__actions">
@@ -275,7 +315,7 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
             This shared story is no longer available. Explore the latest reporting below.
           </p>
         )}
-        {activeCategory === 'saved' && isGuest ? (
+        {activeCategory === 'saved' && isGuest && !isDemoMode ? (
           <ReadingListSignIn navigate={navigate} />
         ) : stories === undefined ? (
           <DiscoverLoading>Finding stories worth your time...</DiscoverLoading>
@@ -382,10 +422,11 @@ function LiveDiscoverScreen({ navigate, goBack }: DiscoverScreenProps) {
           </Button>
         </section>
         <footer className="discover-footer">
-          <span>Rada... by Samiati</span>
+          <span>Rada by Samiati</span>
           <p>
-            Stories from publishers across Africa and beyond. Summaries help you explore; original
-            reporting is always a click away.
+            {isDemoMode
+              ? 'All stories, writers and sources in this demo are illustrative. Your reading list stays in this browser.'
+              : 'Stories from publishers across Africa and beyond. Summaries help you explore; original reporting is always a click away.'}
           </p>
         </footer>
       </main>
@@ -453,7 +494,12 @@ interface EditorialFeedProps {
 }
 
 function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: EditorialFeedProps) {
-  const lead = stories.find((story) => storyImage(story.imageUrl)) ?? stories[0];
+  const lead =
+    stories.find((story) =>
+      isDemoMode
+        ? demoStoryImage(story.imageUrl) || storyImage(story.imageUrl)
+        : storyImage(story.imageUrl)
+    ) ?? stories[0];
   const rest = stories.filter((story) => story._id !== lead._id);
   const brief: DiscoverStory[] = [];
   for (const story of [...rest].sort(

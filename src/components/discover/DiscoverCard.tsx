@@ -21,7 +21,9 @@ import {
 import Image from 'next/image';
 import { DISCOVER_IMAGE_SOURCES } from '../../../config/securityHeaders.mjs';
 import { cn } from '@/lib/utils';
+import { isDemoMode } from '@/lib/appMode';
 import {
+  demoStoryImage,
   storyDate,
   storyExcerpt,
   storyImage,
@@ -55,7 +57,8 @@ export function DiscoverCard({
   const [imageFailed, setImageFailed] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const image = storyImage(cluster.imageUrl);
+  const image =
+    (isDemoMode ? demoStoryImage(cluster.imageUrl) : null) ?? storyImage(cluster.imageUrl);
   const optimizeImage = Boolean(
     image && DISCOVER_IMAGE_SOURCES.some((origin) => image.startsWith(`${origin}/`))
   );
@@ -229,7 +232,7 @@ export function DiscoverCard({
           <div className="shrink-0 p-5 sm:p-8">
             <DialogHeader className="pr-5 text-left">
               <DialogDescription className="text-xs uppercase tracking-wider font-semibold mb-2">
-                Rada... story brief · {publisher}
+                Rada story brief · {publisher}
                 {date ? ` · ${date}` : ''}
               </DialogDescription>
               <DialogTitle className="font-editorial text-3xl font-normal leading-tight sm:text-4xl">
@@ -244,10 +247,13 @@ export function DiscoverCard({
               className="mt-6 space-y-3 border-t border-border pt-5"
               aria-label="Story sources"
             >
-              <h3 className="text-sm font-semibold">Read the original reporting</h3>
+              <h3 className="text-sm font-semibold">
+                {isDemoMode ? 'Illustrative story source' : 'Read the original reporting'}
+              </h3>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                This brief uses publisher headlines and excerpts. It is not the full article. Check
-                the original for details and updates.
+                {isDemoMode
+                  ? 'This is fictional content for testing. The example link does not lead to real reporting.'
+                  : 'This brief uses publisher headlines and excerpts. It is not the full article. Check the original for details and updates.'}
               </p>
               {sources.length ? (
                 sources.map((source) => (

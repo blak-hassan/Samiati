@@ -6,6 +6,7 @@ import { NavigateFn, ContributionItem } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { IconRenderer } from '@/components/shared/IconRenderer';
+import { ChangaSectionNav } from '@/components/changa/ChangaSectionNav';
 
 export interface CampaignItem {
   _id: string;
@@ -53,6 +54,10 @@ const ChallengesScreen: React.FC<Props> = ({
           {tasks.length} active
         </Badge>
       </header>
+
+      <div className="px-4 pt-3">
+        <ChangaSectionNav />
+      </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {hasCampaigns && (

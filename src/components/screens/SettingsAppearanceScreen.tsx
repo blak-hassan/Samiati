@@ -3,7 +3,6 @@
 import React from 'react';
 import {
   AlignLeft,
-  CaseSensitive,
   Clock,
   Contrast,
   Languages,
@@ -11,6 +10,7 @@ import {
   Palette,
   Send,
   Type,
+  Wind,
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import SettingsRow from '@/components/settings/SettingsRow';
@@ -142,7 +142,7 @@ const SettingsAppearanceScreen: React.FC = () => {
             id="appearance.reduceMotion"
             title="Reduce motion"
             description="Minimise animations and transitions across the app"
-            icon={<CaseSensitive className="w-5 h-5" />}
+            icon={<Wind className="w-5 h-5" />}
             changed={isChanged('reduceMotion')}
             onReset={() => resetKeys(['reduceMotion'])}
             control={

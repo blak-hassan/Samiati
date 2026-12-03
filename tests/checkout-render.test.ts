@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 const navigation = vi.hoisted(() => ({ plan: null as string | null }));
+vi.mock('../src/lib/appMode', () => ({ isDemoMode: false }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () =>

@@ -91,7 +91,9 @@ export function parseGenerationProjection(value: unknown): GenerationProjection 
     createdAt: value.createdAt as number,
     languageCode: value.languageCode,
     userMessage,
-    ...(status === 'running' && typeof value.streamingText === 'string' && value.streamingText.length > 0
+    ...(status === 'running' &&
+    typeof value.streamingText === 'string' &&
+    value.streamingText.length > 0
       ? { streamingText: value.streamingText }
       : {}),
     ...(assistantMessage ? { assistantMessage } : {}),

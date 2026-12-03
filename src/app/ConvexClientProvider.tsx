@@ -4,12 +4,11 @@ import { ReactNode } from 'react';
 import { ClerkProvider, useAuth } from '@clerk/nextjs';
 import { ConvexReactClient } from 'convex/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
-import { ConvexProvider } from 'convex/react';
 import { UserSync } from './UserSync';
 import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
-const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
+const convex = convexUrl && !isDemoMode ? new ConvexReactClient(convexUrl) : null;
 
 // Inner provider that checks auth status
 function AuthenticatedConvexProvider({
@@ -64,11 +63,6 @@ export default function ConvexClientProvider({
   // No Convex URL configured — render children directly
   if (!convex) {
     return <>{children}</>;
-  }
-
-  // Demo mode: connect to Convex directly without Clerk
-  if (isDemoMode) {
-    return <ConvexProvider client={convex}>{children}</ConvexProvider>;
   }
 
   const content = (

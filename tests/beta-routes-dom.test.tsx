@@ -54,6 +54,12 @@ vi.mock('../src/components/auth/AuthGuard', () => ({
     return children;
   },
 }));
+vi.mock('../src/demo/DemoDashboard', () => ({
+  default: () => <div data-testid="demo-workspace">Local demo workspace</div>,
+}));
+vi.mock('next/dynamic', () => ({
+  default: () => () => <div data-testid="demo-workspace">Local demo workspace</div>,
+}));
 vi.mock('../src/components/settings/AccountSettingsSync', () => ({
   default: () => {
     layoutMocks.accountSettingsSync();
@@ -158,11 +164,12 @@ describe('dashboard route availability mount boundary', () => {
     expect(container.querySelector('[data-testid="disconnected-account"]')).not.toBeNull();
   });
 
-  it('allows the demo language editor to mount without a provider', () => {
+  it('intercepts demo routes before connected children mount', () => {
     process.env.NEXT_PUBLIC_APP_MODE = 'demo';
     delete process.env.NEXT_PUBLIC_CONVEX_URL;
     const { childMount } = mountDashboard('/dashboard/settings/languages');
-    expect(childMount).toHaveBeenCalledOnce();
+    expect(childMount).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Local demo workspace');
   });
 
   it('has a reviewed policy entry for every current dashboard page', () => {
@@ -193,6 +200,7 @@ describe('dashboard route availability mount boundary', () => {
       '/dashboard/group-view',
       '/dashboard/guest-profile',
       '/dashboard/idea-submitted',
+      '/dashboard/maktaba',
       '/dashboard/manage-entries',
       '/dashboard/messages',
       '/dashboard/moderation-application',
@@ -268,7 +276,10 @@ describe('dashboard route availability mount boundary', () => {
         (path === '/dashboard/edit-profile' || path === '/dashboard/settings/languages');
       const { childMount, text } = mountDashboard(path, deferredRoute || disconnectedEditor);
       expect(getDashboardRouteDecision(path)).toEqual(decision);
-      if (deferredRoute) {
+      if (mode === 'demo') {
+        expect(childMount).not.toHaveBeenCalled();
+        expect(container.textContent).toContain('Local demo workspace');
+      } else if (deferredRoute) {
         expect(childMount).not.toHaveBeenCalled();
         expect(container.querySelector('[data-testid="route-child"]')).toBeNull();
         expect(text).toContain('Not available in this beta yet');

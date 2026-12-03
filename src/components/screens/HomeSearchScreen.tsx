@@ -561,7 +561,10 @@ function ChatSurface({
   const handleDiscoverNavigate = useCallback(() => navigate(Screen.DISCOVER), [navigate]);
 
   return (
-    <div className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background">
+    <div
+      className="relative flex h-[100dvh] min-h-0 overflow-hidden bg-background"
+      style={demoMode ? { height: 'calc(100dvh - 3rem)' } : undefined}
+    >
       <input
         ref={docInputRef}
         type="file"
@@ -571,7 +574,7 @@ function ChatSurface({
         onChange={handleDocumentSelect}
       />
       <AppSidebar
-        historyUnavailable={demoMode}
+        historyUnavailable={false}
         open={isNavOpen}
         onOpenChange={setIsNavOpen}
         user={user}
@@ -583,7 +586,12 @@ function ChatSurface({
         onChatSelect={handleChatSelect}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="z-20 flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/35 px-4 sm:px-8">
+        <header
+          className={cn(
+            'z-20 flex min-h-14 shrink-0 items-center justify-between gap-2 px-4 sm:px-8 lg:min-h-12',
+            welcomeMode && user && 'lg:hidden'
+          )}
+        >
           <div className="flex min-w-0 items-center gap-1">
             <Button
               variant="ghost"
@@ -595,21 +603,18 @@ function ChatSurface({
             >
               <Menu className="size-5" />
             </Button>
-            <span className="text-sm font-semibold tracking-tight">Samiati</span>
-            <span className="ml-2 rounded-full border border-border/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {demoMode ? 'Preview' : 'Text beta'}
-            </span>
+            <span className="text-sm font-semibold tracking-tight lg:hidden">Samiati</span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
-              className="min-h-11 gap-2 rounded-full px-3 text-sm"
+              className="min-h-11 gap-2 rounded-full px-3 text-sm lg:hidden"
               onClick={handleDiscoverNavigate}
               aria-label="Rada: discover stories"
-              title="Discover African stories"
+              title="Rada: Discover African stories"
             >
               <Compass className="size-5" />
-              <span>Discover</span>
+              <span>Rada</span>
             </Button>
             {user && !welcomeMode ? (
               <Button
@@ -642,27 +647,15 @@ function ChatSurface({
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           {welcomeMode ? (
-            <div className="mx-auto flex min-h-full w-full max-w-[calc(var(--app-content-width)+4rem)] flex-col items-center justify-center px-4 py-5 sm:px-8 sm:py-12">
-              <div className="mb-6 w-full text-center sm:mb-9">
-                <p className="mb-3 hidden text-xs font-medium tracking-wide text-primary-ink sm:block">
-                  A little curiosity. A world of possibility.
-                </p>
-                <h1 className="font-editorial text-[clamp(2.25rem,5vw,3.75rem)] leading-[1.08] tracking-tight">
-                  Your world, <span className="text-primary-ink">in your words.</span>
+            <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center px-5 py-10 sm:px-8 sm:pb-20">
+              <div className="mb-6 w-full text-center sm:mb-8">
+                <h1 className="font-editorial text-3xl leading-tight tracking-tight sm:text-4xl">
+                  What’s on your mind?
                 </h1>
-                <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
-                  Make sense of an idea, find the right words, or explore a story. Start in the
-                  language you call home.
-                </p>
               </div>
-              <div className="w-full rounded-3xl border border-primary/20 bg-card/35 p-2 shadow-lg shadow-black/5 sm:p-3">
+              <div className="w-full">
                 <SearchHero {...composerProps} />
               </div>
-              {demoMode && (
-                <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
-                  Preview · Example replies. Chats aren’t saved to an account.
-                </p>
-              )}
               {settings.homepageSuggestions && (
                 <SuggestionSentences
                   selectedLanguage={selectedLanguage ?? undefined}
@@ -698,7 +691,9 @@ function ChatSurface({
               aria-busy={isSearching}
             >
               <p className="mb-5 text-xs text-muted-foreground">
-                AI answers can be mistaken. Recent messages in this chat may be used as context.
+                {demoMode
+                  ? 'Demo · Prepared sample replies and saved history stay in this browser.'
+                  : 'AI answers can be mistaken. Recent messages in this chat may be used as context.'}
               </p>
               {messages.map((message) => (
                 <ThreadMessage

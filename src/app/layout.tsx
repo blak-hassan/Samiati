@@ -4,6 +4,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { Analytics } from '@vercel/analytics/react';
 import SettingsApplier from '@/components/settings/SettingsApplier';
+import { isDemoMode } from '@/lib/appMode';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -116,7 +117,7 @@ export default function RootLayout({
             {children}
           </ConvexClientProvider>
         </ClerkClientProvider>
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {process.env.NODE_ENV === 'production' && !isDemoMode && <Analytics />}
       </body>
     </html>
   );

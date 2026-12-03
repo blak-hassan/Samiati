@@ -4,6 +4,8 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckoutForm } from '../../components/CheckoutForm';
 import { Suspense } from 'react';
+import { isDemoMode } from '@/lib/appMode';
+import DemoBilling from '@/demo/DemoBilling';
 import { BillingAvailability } from '../../components/shared/BetaFeatureUnavailable';
 import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 
@@ -79,6 +81,7 @@ function CheckoutPlan({ initialPlan }: { initialPlan: Plan }) {
 }
 
 export default function CheckoutPage() {
+  if (isDemoMode) return <DemoBilling checkout />;
   return (
     <BillingAvailability>
       <div className="min-h-dvh bg-background text-foreground">

@@ -20,5 +20,15 @@ export function StorageImage({ storageId, alt, className }: StorageImageProps) {
     );
   }
 
-  return <Image src={url} alt={alt} className={className} loading="lazy" unoptimized width={800} height={800} />;
+  return (
+    <Image
+      src={url}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      unoptimized
+      width={800}
+      height={800}
+    />
+  );
 }

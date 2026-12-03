@@ -118,7 +118,8 @@ describe('truthful legacy password routes', () => {
       createElement(ResetPasswordFlow, { screen: Screen.FORGOT_PASSWORD, navigate: vi.fn() })
     );
     expect(demo).toContain('href="/dashboard"');
-    expect(demo).toContain('unavailable in this preview');
+    expect(demo).toContain('Local simulation');
+    expect(demo).toContain('No real password');
 
     state.demo = false;
     const live = renderToStaticMarkup(

@@ -1,16 +1,20 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { getDashboardRouteDecision } from '../../lib/betaRoutes';
 import { BetaFeatureUnavailable } from './BetaFeatureUnavailable';
 import { ServiceUnavailable } from './ServiceUnavailable';
 import LocalChangaPreview from '../changa/LocalChangaPreview';
 import { isDemoMode } from '@/lib/appMode';
+const DemoDashboard = dynamic(() => import('@/demo/DemoDashboard'));
 
 /** Resolve the route policy before React mounts any page-owned hooks or SDKs. */
 export function DashboardAvailability({ children }: { children: ReactNode }) {
   const pathname = usePathname()?.replace(/\/$/, '');
+  if (isDemoMode)
+    return <DemoDashboard pathname={pathname ?? '/dashboard'}>{children}</DemoDashboard>;
   const decision = getDashboardRouteDecision(pathname ?? '');
   if (decision.kind === 'changa-preview') {
     return <LocalChangaPreview view={decision.view} />;

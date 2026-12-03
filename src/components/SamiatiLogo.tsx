@@ -57,8 +57,8 @@ const SamiatiLogo: React.FC<SamiatiLogoProps> = ({ className, size = 48, variant
           style={{
             color: colors.text,
             fontStyle: 'normal',
-            opacity: 0.8,
-            fontSize: typeof size === 'number' ? size * 0.112 : '0.112em',
+            opacity: 0.85,
+            fontSize: typeof size === 'number' ? Math.max(11, Math.round(size * 0.16)) : '0.16em',
           }}
         >
           Experience Your Culture

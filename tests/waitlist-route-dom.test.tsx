@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe('public waitlist route', () => {
-  it('renders a public canonical destination with demo notice and no fake count', () => {
+  it('renders a populated demo simulation without live queries', () => {
     process.env.NEXT_PUBLIC_CONVEX_URL = 'https://ambient.example.invalid';
     mocks.demo = true;
     mocks.useQuery.mockImplementation(() => {
@@ -94,8 +94,8 @@ describe('public waitlist route', () => {
     });
     act(() => root.render(<WaitlistPage />));
     expect(container.textContent).toContain('Register your interest');
-    expect(container.textContent).toContain('No registration has been submitted');
-    expect(container.textContent).not.toContain('registrations');
+    expect(container.textContent).toContain('early members on the list');
+    expect(container.textContent).toContain('Nothing is submitted to Samiati');
     expect(container.querySelector('a[href="/dashboard"]')).not.toBeNull();
     expect(mocks.useQuery).not.toHaveBeenCalled();
     expect(mocks.useMutation).not.toHaveBeenCalled();

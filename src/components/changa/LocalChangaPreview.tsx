@@ -13,6 +13,7 @@ import {
   Flag,
   History,
   Languages,
+  LibraryBig,
   MessageSquare,
   NotebookPen,
   TextQuote,
@@ -36,6 +37,7 @@ import {
 const navigation = [
   { view: 'tasks', label: 'Tasks', icon: Languages },
   { view: 'campaigns', label: 'Campaigns', icon: Flag },
+  { view: 'maktaba', label: 'Maktaba', icon: LibraryBig },
   { view: 'review', label: 'Review', icon: ClipboardCheck },
   { view: 'activity', label: 'My activity', icon: History },
 ] as const;
@@ -207,7 +209,11 @@ export default function LocalChangaPreview({ view }: { view: ChangaPreviewView }
             {navigation.map(({ view: destination, label, icon: Icon }) => (
               <Link
                 key={destination}
-                href={CHANGA_PREVIEW_PATHS[destination]}
+                href={
+                  destination === 'maktaba'
+                    ? '/dashboard/maktaba'
+                    : CHANGA_PREVIEW_PATHS[destination]
+                }
                 aria-current={section === destination ? 'page' : undefined}
                 className={cn(
                   'flex min-h-11 items-center gap-2 rounded-t-lg border-b-2 px-3 py-2.5 text-sm font-semibold outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',

@@ -3,6 +3,7 @@
 import React, { memo, useCallback } from 'react';
 import Link from 'next/link';
 import { isBetaSurfaceDeferred, isLocalChangaPreview } from '../../../config/betaScope';
+import { isDemoMode } from '@/lib/appMode';
 import { Screen, Conversation } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +17,6 @@ import {
 import SamiatiLogo from '@/components/SamiatiLogo';
 import {
   Plus,
-  Compass,
   History,
   Flame,
   MessagesSquare,
@@ -129,20 +129,11 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
 
         <Button onClick={onNewSearch} className="w-full">
           <Plus className="w-5 h-5" />
-          <span>
-            Kaanze <span className="ml-1 font-normal opacity-80">/ New chat</span>
-          </span>
+          <span>Kaanze</span>
         </Button>
       </div>
 
       <nav aria-label="Samiati navigation" className="flex-1 space-y-1 overflow-y-auto px-3">
-        <SidebarItem
-          icon={<Compass className="size-5" />}
-          label="Rada"
-          description="Discover stories & ideas"
-          href="/dashboard/discover"
-          onClick={onLinkSelect}
-        />
         {historyUnavailable ? (
           <div className="px-3 py-3 text-muted-foreground">
             <p className="flex items-center gap-3 text-sm font-semibold">
@@ -233,7 +224,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
             icon={<Flame className="w-5 h-5" />}
             label="Changa"
             description="Contribute to your language"
-            comingSoon={isBetaSurfaceDeferred('changa')}
+            comingSoon={!isDemoMode && isBetaSurfaceDeferred('changa')}
             onClick={() => onNavigate(Screen.SIGN_IN)}
           />
         ) : (
@@ -241,7 +232,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
             icon={<Flame className="w-5 h-5" />}
             label="Changa"
             description="Contribute to your language"
-            comingSoon={isBetaSurfaceDeferred('changa')}
+            comingSoon={!isDemoMode && isBetaSurfaceDeferred('changa')}
             href="/dashboard/changa"
             count={isGuest ? undefined : notificationCounts?.contributions}
             onClick={onLinkSelect}
@@ -251,7 +242,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
           icon={<MessagesSquare className="w-5 h-5" />}
           label="Mushenee"
           description="Community & conversations"
-          comingSoon={isBetaSurfaceDeferred('social')}
+          comingSoon={!isDemoMode && isBetaSurfaceDeferred('social')}
           href="/dashboard/feed"
           onClick={onLinkSelect}
         />

@@ -28,6 +28,7 @@ vi.mock('convex/react', () => ({
   useMutation: () => mocks.propose,
 }));
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/changa',
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('../src/hooks/useNavigation', () => ({

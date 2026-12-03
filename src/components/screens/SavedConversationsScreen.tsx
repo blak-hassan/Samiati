@@ -150,7 +150,7 @@ const SavedConversationsScreen: React.FC<Props> = ({
         title="Sessions"
         actions={
           <span className="self-center rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-            {loadedCount} Loaded
+            {loadedCount} {loadedCount === 1 ? 'session' : 'sessions'}
           </span>
         }
         back={
@@ -422,6 +422,12 @@ const ConversationCard: React.FC<CardProps> = ({
   return (
     <div
       onClick={!isEditing ? onClick : undefined}
+      role={!isEditing ? 'link' : undefined}
+      tabIndex={!isEditing ? 0 : undefined}
+      aria-label={!isEditing ? `Open session: ${conversation.title}` : undefined}
+      onKeyDown={(event) => {
+        if (!isEditing && event.target === event.currentTarget && event.key === 'Enter') onClick();
+      }}
       className={cn(
         'group relative rounded-2xl border border-border/70 bg-card p-4 transition-colors sm:px-5',
         !isEditing && 'cursor-pointer hover:border-primary/35'
@@ -445,6 +451,7 @@ const ConversationCard: React.FC<CardProps> = ({
               <div className="flex items-center gap-1 w-full" onClick={(e) => e.stopPropagation()}>
                 <Input
                   ref={inputRef}
+                  aria-label="Session title"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   onKeyDown={(e) => {
@@ -456,28 +463,29 @@ const ConversationCard: React.FC<CardProps> = ({
                 />
               </div>
             ) : (
-              <>
-                <h3 className="text-base font-bold text-foreground truncate group-hover:text-primary-ink transition-colors">
-                  {conversation.title}
-                </h3>
-                {conversation.language && (
-                  <span className="text-[9px] font-black uppercase tracking-wider bg-primary/10 text-primary-ink px-2 py-0.5 rounded-md shrink-0">
-                    {conversation.language}
-                  </span>
-                )}
-              </>
+              <h3 className="text-base font-bold leading-snug text-foreground line-clamp-2 group-hover:text-primary-ink transition-colors">
+                {conversation.title}
+              </h3>
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-1">
-            <span className="flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              {conversation.messageCount} Messages
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground mb-1">
+            {conversation.language && (
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-primary/10 text-primary-ink px-2 py-0.5 rounded-md shrink-0">
+                {conversation.language}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {conversation.messageCount} Messages
+              </span>
+              <span className="w-1 h-1 bg-border rounded-full" aria-hidden="true" />
+              <span className="text-[11px]">{conversation.date}</span>
             </span>
-
-            <span className="w-1 h-1 bg-border rounded-full" />
-            <span className="text-[10px]">{conversation.date}</span>
           </div>
-          <p className="text-xs text-muted-foreground truncate opacity-70">{lastMessage}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">
+            {lastMessage}
+          </p>
         </div>
 
         {/* Actions */}
@@ -489,15 +497,17 @@ const ConversationCard: React.FC<CardProps> = ({
             <>
               <button
                 onClick={handleSaveRename}
+                aria-label="Save session title"
                 disabled={pending}
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-primary/10 text-primary-ink hover:bg-primary hover:text-white transition-colors"
+                className="size-11 shrink-0 rounded-lg inline-flex items-center justify-center bg-primary/10 text-primary-ink hover:bg-primary hover:text-white transition-colors"
               >
                 <Check className="w-4 h-4" />
               </button>
               <button
                 onClick={handleCancelRename}
+                aria-label="Cancel rename"
                 disabled={pending}
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-colors"
+                className="size-11 shrink-0 rounded-lg inline-flex items-center justify-center hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -506,14 +516,15 @@ const ConversationCard: React.FC<CardProps> = ({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-colors focus:outline-none"
+                  aria-label={`Actions for ${conversation.title}`}
+                  className="size-11 shrink-0 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={(e) => e.stopPropagation()}
                   disabled={pending}
                 >
                   <MoreVertical className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-48 [&_[role=menuitem]]:min-h-11">
                 <DropdownMenuItem
                   onClick={(e) => {
                     e.stopPropagation();

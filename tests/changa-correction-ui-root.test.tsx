@@ -36,7 +36,10 @@ vi.mock('convex/react', () => ({
   useMutation: (ref: unknown) =>
     ref === correctionRefs.save ? m.save : ref === correctionRefs.submit ? m.submit : m.withdraw,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push }) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/changa-activity',
+  useRouter: () => ({ push: m.push }),
+}));
 vi.mock('@/lib/appMode', () => ({
   get isDemoMode() {
     return m.demo;

@@ -5,9 +5,18 @@ import { ReactNode } from 'react';
 import { ClerkProvider } from '@clerk/nextjs';
 import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
 
-const DemoMockProviders = dynamic(() =>
-  import('./DemoClerkProvider').then((mod) => mod.DemoMockProviders)
+const DemoMockProviders = dynamic(
+  () => import('./DemoClerkProvider').then((mod) => mod.DemoMockProviders),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="p-6 text-sm text-muted-foreground">
+        Loading local demo…
+      </p>
+    ),
+  }
 );
+const DemoToolbar = dynamic(() => import('@/demo/DemoToolbar'));
 
 /**
  * App-wide Clerk provider.
@@ -23,7 +32,14 @@ const DemoMockProviders = dynamic(() =>
  */
 export default function ClerkClientProvider({ children }: { children: ReactNode }) {
   if (isDemoMode) {
-    return <DemoMockProviders>{children}</DemoMockProviders>;
+    return (
+      <DemoMockProviders>
+        <div className="demo-session">
+          <DemoToolbar />
+          {children}
+        </div>
+      </DemoMockProviders>
+    );
   }
 
   return <ClerkProvider publishableKey={clerkPublishableKey}>{children}</ClerkProvider>;

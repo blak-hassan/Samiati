@@ -5,6 +5,7 @@ import { AccountNotice, AccountPage } from '@/components/auth/AccountPage';
 import { Button } from '@/components/ui/button';
 import { isDemoMode } from '../../lib/appMode';
 import { Screen } from '../../types';
+import DemoPasswordFlow from '@/demo/DemoPasswordFlow';
 
 interface Props {
   screen: Screen;
@@ -12,6 +13,7 @@ interface Props {
 }
 
 const ResetPasswordFlow: React.FC<Props> = ({ screen, navigate }) => {
+  if (isDemoMode) return <DemoPasswordFlow screen={screen} />;
   const isDemo = isDemoMode;
   const demoMessage =
     'Password recovery is unavailable in this preview. Return to Samiati to continue exploring.';

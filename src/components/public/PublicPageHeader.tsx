@@ -13,7 +13,7 @@ export function PublicPageHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border/70 bg-card/90 backdrop-blur-md">
+    <header className="sticky top-[var(--demo-toolbar-offset)] z-30 border-b border-border/70 bg-card/90 backdrop-blur-md">
       <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-4 sm:px-8">
         <Button asChild variant="ghost" size="icon" className="-ml-2 size-11 rounded-full">
           <Link href={backHref} aria-label={backLabel}>

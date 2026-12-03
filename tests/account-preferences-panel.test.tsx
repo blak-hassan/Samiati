@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('../src/lib/appMode', () => ({ isDemoMode: false }));
 
 describe('the compact account preferences panel', () => {
   let container: HTMLDivElement;

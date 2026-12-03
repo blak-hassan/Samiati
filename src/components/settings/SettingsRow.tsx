@@ -52,7 +52,9 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
         <div
           className={cn(
             'flex size-10 shrink-0 items-center justify-center rounded-xl',
-            tone === 'danger' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
+            tone === 'danger'
+              ? 'bg-destructive/10 text-destructive'
+              : 'bg-primary/10 text-primary-ink'
           )}
         >
           {icon}

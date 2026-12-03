@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiscoverCard } from '../src/components/discover/DiscoverCard';
 import type { DiscoverStory } from '../src/components/discover/discoverContent';
+vi.mock('../src/lib/appMode', () => ({ isDemoMode: false }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

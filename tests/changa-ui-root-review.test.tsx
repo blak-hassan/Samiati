@@ -95,7 +95,10 @@ vi.mock('../src/hooks/useChangaPilotTelemetry', () => ({
 vi.mock('../src/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: state.navigate, goBack: vi.fn() }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: state.replace }) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/dashboard/validate',
+  useRouter: () => ({ replace: state.replace }),
+}));
 vi.mock('../src/components/ui/button', () => ({
   Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props}>{children}</button>

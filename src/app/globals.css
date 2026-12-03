@@ -4,6 +4,20 @@
 
 @import 'tw-animate-css';
 
+/* Keep the testing toolbar outside the full-height chat workspace. */
+:root {
+  --demo-toolbar-offset: 0px;
+}
+.demo-session {
+  --demo-toolbar-offset: 3rem;
+}
+.demo-session [class~='h-[100dvh]'] {
+  height: calc(100dvh - 3rem);
+}
+.demo-session [class~='min-h-dvh'] {
+  min-height: calc(100dvh - 3rem);
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme {

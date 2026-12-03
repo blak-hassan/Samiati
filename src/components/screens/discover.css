@@ -314,7 +314,7 @@
 }
 .discover-icon-button[aria-pressed='true'] {
   color: var(--discover-accent);
-  background: var(--secondary);
+  background: color-mix(in srgb, var(--discover-accent) 14%, transparent);
 }
 .discover-story__image-fallback {
   display: flex;
@@ -385,8 +385,11 @@
 .discover-story__title {
   min-height: 44px;
 }
+.discover-story--lead .discover-story__media {
+  max-height: 290px;
+}
 .discover-story--lead .discover-story__body {
-  padding: 24px;
+  padding: 20px 24px;
 }
 .discover-story--lead .discover-story__title {
   font-size: clamp(28px, 3vw, 38px);

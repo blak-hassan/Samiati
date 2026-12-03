@@ -87,6 +87,12 @@ export function storyExcerpt(story: Pick<DiscoverStory, 'summary' | 'topicTitle'
     : summary;
 }
 
+const DEMO_SVG_PATTERN = /^\/demo\/[a-z0-9-]+\.svg$/;
+
+export function demoStoryImage(url?: string): string | null {
+  return url && DEMO_SVG_PATTERN.test(url) ? url : null;
+}
+
 export function storyImage(url?: string): string | null {
   if (!url) return null;
   try {

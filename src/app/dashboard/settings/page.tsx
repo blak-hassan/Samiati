@@ -21,8 +21,8 @@ export default function SettingsPage() {
 
   return (
     <AccountPreferencesPanel
-      name={isDemoMode ? 'Preview account' : user?.fullName || 'Guest'}
-      email={isDemoMode ? null : (user?.primaryEmailAddress?.emailAddress ?? null)}
+      name={user?.fullName || 'Guest'}
+      email={user?.primaryEmailAddress?.emailAddress ?? null}
       navigate={navigate}
       onSignOut={async () => {
         await signOut();
