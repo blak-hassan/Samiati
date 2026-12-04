@@ -25,7 +25,7 @@ import ManageLanguagesPage from '@/app/dashboard/settings/languages/page';
 import { ChangaSectionNav } from '@/components/changa/ChangaSectionNav';
 import { CHANGA_FORMAT_LABELS } from '../../../convex/changa/recordingFormats';
 import { DemoChangaContribution } from './DemoChangaContribution';
-import { WorkspaceHeading, WorkspaceShell } from '@/components/shared/WorkspaceShell';
+import { WorkspaceHeading, WorkspaceShell, WorkspaceTopLinks } from '@/components/shared/WorkspaceShell';
 import { NATIVE_DEMO_DASHBOARD_PATHS } from '../routes';
 import {
   DemoAddChallengeView,
@@ -753,7 +753,9 @@ function DemoPage({ pathname }: { pathname: string }) {
     );
   } else if (slug === 'changa-campaigns' || slug === 'challenges') {
     heading = 'Challenges';
-    content = <DemoChallengesList challenges={state.challenges} onChange={change} />;
+    content = (
+      <DemoChallengesList challenges={state.challenges} contributions={state.contributions} onChange={change} />
+    );
   } else if (slug === 'add-challenge' || slug === 'suggest-challenge') {
     heading = slug === 'suggest-challenge' ? 'Propose a challenge' : 'Add a challenge';
     content = (
@@ -868,7 +870,7 @@ function DemoPage({ pathname }: { pathname: string }) {
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
             {review
-              ? 'Check pending sample entries for meaning, clarity, and natural phrasing. Approved entries appear in Maktaba.'
+              ? 'Check pending sample entries for meaning, clarity, and natural phrasing.'
               : isActivity
                 ? 'Track sample review outcomes and reopen entries that need a revision.'
                 : isAdmin
@@ -994,7 +996,9 @@ function DemoPage({ pathname }: { pathname: string }) {
     );
   } else if (slug === 'challenge-details') {
     heading = challenge.title;
-    content = <DemoChallengeDetailsView challenge={challenge} onChange={change} />;
+    content = (
+      <DemoChallengeDetailsView challenge={challenge} contributions={state.contributions} onChange={change} />
+    );
   } else if (slug === 'challenge-winners') {
     heading = `${challenge.title} · Recognition`;
     const approvedSamples = state.contributions.filter((item) => item.status === 'Approved' && !item.recordingMode);
@@ -1288,24 +1292,7 @@ function DemoPage({ pathname }: { pathname: string }) {
   }
   return (
     <WorkspaceShell>
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/dashboard"
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary-ink hover:underline"
-        >
-          ← Back to chat
-        </Link>
-        {!pathname.startsWith('/dashboard/profile') && (
-          <div className="flex items-center gap-3 text-sm">
-            <Link
-              href="/dashboard/profile"
-              className="inline-flex min-h-11 items-center text-muted-foreground hover:text-foreground"
-            >
-              Profile
-            </Link>
-          </div>
-        )}
-      </div>
+      <WorkspaceTopLinks showProfile={!pathname.startsWith('/dashboard/profile')} />
       <DemoNav pathname={pathname} />
       <WorkspaceHeading title={heading} />
       {noticeNode}

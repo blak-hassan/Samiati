@@ -1,4 +1,5 @@
 import { validateChatHandoffReturnUrl } from './chatHandoff';
+import { validateMaktabaReturnUrl } from './maktabaLocation';
 import {
   FEEDBACK_CHANGELOG_PATH,
   FEEDBACK_PATH,
@@ -12,7 +13,8 @@ const SAFE_POST_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** Only known app destinations and the existing chat handoff can be return URLs. */
 export function validateSignInReturnUrl(value: string | null): string {
-  if (value === '/dashboard/maktaba') return value;
+  const library = validateMaktabaReturnUrl(value);
+  if (library) return library;
   if (
     value === FEEDBACK_PATH ||
     value === FEEDBACK_PORTAL_PATH ||

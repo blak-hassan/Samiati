@@ -118,6 +118,7 @@ it('gates real recordings, keeps playback private, and permits an immutable repl
   ).resolves.toMatchObject({ page: [{ status: 'in_validation', recordingMode: 'read_phrase' }] });
   const initialAssets = await t.run((ctx) => ctx.db.query('changaSubmissionAssets').collect());
   expect(initialAssets).toHaveLength(1);
+  await expect(writer.query(api.changa.submissions.getSubmission, { submissionId: draft.submissionId })).resolves.toMatchObject({ assets: [] });
   expect(await t.run((ctx) => ctx.db.query('changaProcessingRuns').collect())).not.toEqual(
     expect.arrayContaining([expect.objectContaining({ processor: 'asr' })])
   );

@@ -36,6 +36,7 @@ import {
 } from './ChangaPilotView';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { maktabaHref } from '@/lib/maktabaLocation';
 
 type ProposalStatus = 'pending' | 'approved' | 'adapted' | 'rejected';
 type ChallengeTab = 'active' | 'completed';
@@ -533,6 +534,7 @@ function CompletedChallengeCard({
   const goal = outcome?.goalCount ?? campaign.goalCount;
   const accepted = outcome?.acceptedCount ?? 0;
   const percent = Math.min(100, Math.round((accepted / goal) * 100));
+  const releaseId = outcome?.publishedReleaseId ?? campaign.publishedReleaseId;
 
   return (
     <Card className="gap-3 rounded-2xl p-5 shadow-none">
@@ -578,12 +580,16 @@ function CompletedChallengeCard({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        {(outcome?.publishedReleaseId || campaign.publishedReleaseId) && (
+        {releaseId && (
           <Button asChild size="sm" variant="outline" className="min-h-11">
-            <Link href="/dashboard/maktaba">View dataset in Maktaba</Link>
+            <Link
+              href={maktabaHref({ category: 'datasets', search: '', language: 'all', dataset: releaseId })}
+            >
+              View dataset in Maktaba
+            </Link>
           </Button>
         )}
-        {isManager && !outcome?.publishedReleaseId && !campaign.publishedReleaseId && (
+        {isManager && !releaseId && (
           <Button asChild size="sm" variant="outline" className="min-h-11">
             <Link href="/dashboard/changa-admin">Publish to Maktaba</Link>
           </Button>

@@ -390,7 +390,7 @@ function TaskEditor({
               className="min-h-11 w-full"
               onClick={onComplete}
             >
-              Done for now · View my activity
+              Done for now
             </Button>
             {onChooseTask && (
               <Button variant="ghost" className="min-h-11 w-full" onClick={onChooseTask}>
@@ -534,6 +534,9 @@ function TaskEditor({
                 <span>{audio ? 'I agree that Samiati may store this recording and let authorized community reviewers listen to it.' : 'I agree that Samiati may collect and store this contribution.'}</span>
               </label>
               {audio && <p className="text-sm text-muted-foreground">Recordings in this pilot are for private collection and human review.</p>}
+              {audio && (needsTraining || needsResearch) && (
+                <p role="status" className="text-sm">Recording submission is paused under the current collection terms. Your recording can stay on this device.</p>
+              )}
               {!audio && <>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
                   <input

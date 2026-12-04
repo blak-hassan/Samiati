@@ -351,10 +351,7 @@ export default function ChangaQuickTaskSession({
             capacity.message ??
             'New tasks are paused while contributions are reviewed.'}
         </p>
-        <Button variant="outline" onClick={onActivity}>
-          View my activity
-        </Button>
-      </Card>
+        </Card>
     );
 
   return wrap(

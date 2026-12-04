@@ -702,14 +702,14 @@ export const saveCorrectionDraft = mutation({
 });
 
 const correctionSubmitArgs = {
-    parentSubmissionId: v.id('changaSubmissions'),
-    expectedClerkId: v.string(),
-    expectedRevision: v.number(),
-    expectedReviewRound: v.number(),
-    expectedDraftVersion: v.number(),
-    requestKey: v.string(),
-    consent: consentValidator,
-    consentPolicyVersion: v.string(),
+  parentSubmissionId: v.id('changaSubmissions'),
+  expectedClerkId: v.string(),
+  expectedRevision: v.number(),
+  expectedReviewRound: v.number(),
+  expectedDraftVersion: v.number(),
+  requestKey: v.string(),
+  consent: consentValidator,
+  consentPolicyVersion: v.string(),
 };
 const correctionSubmitValidator = v.object(correctionSubmitArgs);
 type CorrectionSubmitArgs = Infer<typeof correctionSubmitValidator>;
@@ -719,189 +719,186 @@ async function submitContributionCorrection(
   args: CorrectionSubmitArgs,
   recording?: PrivateRecording
 ): Promise<{ submissionId: Id<'changaSubmissions'> }> {
-    requireCapability('changaIntake');
-    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    const user = access.account;
-    assertFiniteVersion(args.expectedRevision);
-    assertFiniteVersion(args.expectedReviewRound);
-    assertFiniteVersion(args.expectedDraftVersion);
-    assertRequestKey(args.requestKey);
-    const binding = JSON.stringify([
-      user._id,
-      args.parentSubmissionId,
-      args.expectedRevision,
-      args.expectedReviewRound,
-      args.expectedDraftVersion,
-      args.consent,
-      args.consentPolicyVersion,
-      ...(recording ? [recording.sha256, recording.mimeType] : []),
-    ]);
-    const receiptRows = await ctx.db
-      .query('changaCorrectionOperations')
-      .withIndex('by_owner_key', (q) => q.eq('ownerId', user._id).eq('requestKey', args.requestKey))
-      .take(2);
-    if (receiptRows.length > 1) throw new Error('Submit request key history is ambiguous');
-    if (receiptRows[0]) {
-      const receipt = receiptRows[0];
-      if (
-        receipt.operation !== 'submit' ||
-        receipt.parentSubmissionId !== args.parentSubmissionId ||
-        receipt.binding !== binding ||
-        !receipt.successorSubmissionId
-      )
-        throw new Error('Submit request key was reused with different scope or consent');
-      const parent = await ctx.db.get(args.parentSubmissionId);
-      if (!parent || parent.userId !== user._id) throw new Error('Submit receipt owner is invalid');
-      const chain = await boundedChain(ctx, parent, user._id);
-      const saved = await ctx.db
-        .query('changaCorrectionDrafts')
-        .withIndex('by_owner_parent', (q) =>
-          q.eq('ownerId', user._id).eq('parentSubmissionId', parent._id)
-        )
-        .take(2);
-      if (
-        parent.correctionSuccessorId !== receipt.successorSubmissionId ||
-        !chain.rows.some(
-          (row) =>
-            row._id === receipt.successorSubmissionId && row.correctionPredecessorId === parent._id
-        ) ||
-        saved.length !== 1 ||
-        saved[0].submittedSuccessorId !== receipt.successorSubmissionId ||
-        saved[0].submitRequestKey !== args.requestKey ||
-        saved[0].submitBinding !== binding ||
-        saved[0].draftVersion !== args.expectedDraftVersion ||
-        revisionOf(parent) !== args.expectedRevision ||
-        roundOf(parent) !== args.expectedReviewRound
-      )
-        throw new Error('Submit receipt lineage is invalid');
-      return { submissionId: receipt.successorSubmissionId };
-    }
-    const parent = await ctx.db.get(args.parentSubmissionId);
-    if (!parent || parent.userId !== user._id) throw new Error('Unauthorized');
-    const chain = await boundedChain(ctx, parent, user._id);
-    if (chain.current._id !== parent._id || isWithdrawn(parent) || parent.status !== 'needs_fix')
-      throw new Error('Only the current needs-fix submission can be corrected');
+  requireCapability('changaIntake');
+  const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+  const user = access.account;
+  assertFiniteVersion(args.expectedRevision);
+  assertFiniteVersion(args.expectedReviewRound);
+  assertFiniteVersion(args.expectedDraftVersion);
+  assertRequestKey(args.requestKey);
+  const binding = JSON.stringify([
+    user._id,
+    args.parentSubmissionId,
+    args.expectedRevision,
+    args.expectedReviewRound,
+    args.expectedDraftVersion,
+    args.consent,
+    args.consentPolicyVersion,
+    ...(recording ? [recording.sha256, recording.mimeType] : []),
+  ]);
+  const receiptRows = await ctx.db
+    .query('changaCorrectionOperations')
+    .withIndex('by_owner_key', (q) => q.eq('ownerId', user._id).eq('requestKey', args.requestKey))
+    .take(2);
+  if (receiptRows.length > 1) throw new Error('Submit request key history is ambiguous');
+  if (receiptRows[0]) {
+    const receipt = receiptRows[0];
     if (
-      revisionOf(parent) !== args.expectedRevision ||
-      roundOf(parent) !== args.expectedReviewRound
+      receipt.operation !== 'submit' ||
+      receipt.parentSubmissionId !== args.parentSubmissionId ||
+      receipt.binding !== binding ||
+      !receipt.successorSubmissionId
     )
-      throw new Error('Correction source revision or review round is stale');
-    if ((parent.correctionDepth ?? 0) >= 50)
-      throw new Error('Correction lineage has reached 50 submitted corrections');
-    const draftRows = await ctx.db
+      throw new Error('Submit request key was reused with different scope or consent');
+    const parent = await ctx.db.get(args.parentSubmissionId);
+    if (!parent || parent.userId !== user._id) throw new Error('Submit receipt owner is invalid');
+    const chain = await boundedChain(ctx, parent, user._id);
+    const saved = await ctx.db
       .query('changaCorrectionDrafts')
       .withIndex('by_owner_parent', (q) =>
         q.eq('ownerId', user._id).eq('parentSubmissionId', parent._id)
       )
       .take(2);
     if (
-      draftRows.length !== 1 ||
-      draftRows[0].draftVersion !== args.expectedDraftVersion ||
-      draftRows[0].sourceRevision !== args.expectedRevision ||
-      draftRows[0].sourceReviewRound !== args.expectedReviewRound
+      parent.correctionSuccessorId !== receipt.successorSubmissionId ||
+      !chain.rows.some(
+        (row) =>
+          row._id === receipt.successorSubmissionId && row.correctionPredecessorId === parent._id
+      ) ||
+      saved.length !== 1 ||
+      saved[0].submittedSuccessorId !== receipt.successorSubmissionId ||
+      saved[0].submitRequestKey !== args.requestKey ||
+      saved[0].submitBinding !== binding ||
+      saved[0].draftVersion !== args.expectedDraftVersion ||
+      revisionOf(parent) !== args.expectedRevision ||
+      roundOf(parent) !== args.expectedReviewRound
     )
-      throw new Error('Correction draft is missing or stale');
-    const draft = draftRows[0];
-    const task = await ctx.db.get(parent.taskId);
-    if (
-      !task ||
-      requireChangaPilotTask(access, task.languageCode, task.taskType) !== task.languageCode ||
-      parent.submissionType !== task.taskType ||
-      parent.recordingMode !== task.recordingMode ||
-      parent.languageCode !== task.languageCode
+      throw new Error('Submit receipt lineage is invalid');
+    return { submissionId: receipt.successorSubmissionId };
+  }
+  const parent = await ctx.db.get(args.parentSubmissionId);
+  if (!parent || parent.userId !== user._id) throw new Error('Unauthorized');
+  const chain = await boundedChain(ctx, parent, user._id);
+  if (chain.current._id !== parent._id || isWithdrawn(parent) || parent.status !== 'needs_fix')
+    throw new Error('Only the current needs-fix submission can be corrected');
+  if (revisionOf(parent) !== args.expectedRevision || roundOf(parent) !== args.expectedReviewRound)
+    throw new Error('Correction source revision or review round is stale');
+  if ((parent.correctionDepth ?? 0) >= 50)
+    throw new Error('Correction lineage has reached 50 submitted corrections');
+  const draftRows = await ctx.db
+    .query('changaCorrectionDrafts')
+    .withIndex('by_owner_parent', (q) =>
+      q.eq('ownerId', user._id).eq('parentSubmissionId', parent._id)
     )
-      throw new Error('Task scope is unavailable');
-    requireCorrectionTask(task);
-    if (Boolean(task.recordingMode) !== Boolean(recording))
-      throw new Error('Submit the required recording for this correction');
-    if (recording) {
-      requireCapability('changaAudio');
-      requirePrivateRecordingConsent(args.consent);
-    }
-    const consent = await taskConsent(ctx, task, args.consent, args.consentPolicyVersion);
-    assertTextLengths(draft);
-    if (task.recordingMode !== 'read_phrase' && !draft.targetText.trim())
-      throw new Error('Please provide an answer before submitting this correction');
-    await requireSourceGrant(ctx, parent);
-    const claim = await requireSubmittedClaim(ctx, parent, user._id, task);
-    const claimId = claim._id;
-    const now = Date.now();
-    const hour = await ctx.db
-      .query('changaSubmissions')
-      .withIndex('by_user_submittedAt', (q) =>
-        q.eq('userId', user._id).gt('submittedAt', now - VELOCITY_WINDOW_MS)
-      )
-      .take(MAX_SUBMISSIONS_PER_HOUR + 1);
-    const day = await ctx.db
-      .query('changaSubmissions')
-      .withIndex('by_user_submittedAt', (q) =>
-        q.eq('userId', user._id).gt('submittedAt', now - DAY_WINDOW_MS)
-      )
-      .take(MAX_SUBMISSIONS_PER_DAY + 1);
-    if (hour.length >= MAX_SUBMISSIONS_PER_HOUR || day.length >= MAX_SUBMISSIONS_PER_DAY)
-      throw new Error('You have reached the submission limit for now.');
-    const activeVersion =
-      (await getCurrentConsentPolicy(ctx.db))?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION;
-    if (activeVersion !== consent.activeVersion)
-      throw new Error('Consent policy changed; retry with current consent');
-    const childId = await ctx.db.insert('changaSubmissions', {
-      taskId: task._id,
-      userId: user._id,
-      submissionType: parent.submissionType,
-      ...(parent.recordingMode ? { recordingMode: parent.recordingMode } : {}),
-      languageCode: parent.languageCode,
-      dialectCode: parent.dialectCode,
-      regionCode: parent.regionCode,
-      sourceText: parent.sourceText,
-      targetText: task.recordingMode === 'read_phrase' ? '' : draft.targetText,
-      contextNote: draft.contextNote,
-      gloss: draft.gloss,
-      partOfSpeech: draft.partOfSpeech,
-      consent: { ...args.consent, grantedAt: now },
-      consentPolicyVersion: args.consentPolicyVersion,
-      license: parent.license,
-      qualityFlags: [],
-      status: 'submitted',
-      revision: revisionOf(parent) + 1,
-      reviewRound: 0,
-      submittedAt: now,
-      updatedAt: now,
-      taskClaimId: claimId,
-      correctionPredecessorId: parent._id,
-      correctionRootId: chain.root._id,
-      correctionDepth: (parent.correctionDepth ?? 0) + 1,
-    });
-    await withdrawOwnedSubmission(ctx, parent._id, parent, user._id);
-    await ctx.db.patch(parent._id, { correctionSuccessorId: childId });
-    await ctx.db.patch(chain.root._id, { correctionCurrentId: childId });
-    await ctx.db.patch(claimId, { submissionId: childId });
-    await insertConsentRecord(ctx.db, {
-      userId: user._id,
-      submissionId: childId,
-      policyVersion: args.consentPolicyVersion,
-      scopes: consent.scopes,
-      attributionPreference: args.consent.allowPublicAttribution ? 'public' : 'private',
-    });
-    await ctx.db.patch(draft._id, {
-      submittedSuccessorId: childId,
-      submitRequestKey: args.requestKey,
-      submitBinding: binding,
-      submittedAt: now,
-    });
-    await ctx.db.insert('changaCorrectionOperations', {
-      ownerId: user._id,
-      parentSubmissionId: parent._id,
-      operation: 'submit',
-      requestKey: args.requestKey,
-      binding,
-      successorSubmissionId: childId,
-      updatedAt: now,
-      createdAt: now,
-    });
-    if (recording) await attachPrivateRecording(ctx, childId, recording);
-    await enqueueSubmissionProcessing(ctx.db, childId, task.taskType, Boolean(recording));
-    await runSubmissionChecks(ctx, childId);
-    return { submissionId: childId };
+    .take(2);
+  if (
+    draftRows.length !== 1 ||
+    draftRows[0].draftVersion !== args.expectedDraftVersion ||
+    draftRows[0].sourceRevision !== args.expectedRevision ||
+    draftRows[0].sourceReviewRound !== args.expectedReviewRound
+  )
+    throw new Error('Correction draft is missing or stale');
+  const draft = draftRows[0];
+  const task = await ctx.db.get(parent.taskId);
+  if (
+    !task ||
+    requireChangaPilotTask(access, task.languageCode, task.taskType) !== task.languageCode ||
+    parent.submissionType !== task.taskType ||
+    parent.recordingMode !== task.recordingMode ||
+    parent.languageCode !== task.languageCode
+  )
+    throw new Error('Task scope is unavailable');
+  requireCorrectionTask(task);
+  if (Boolean(task.recordingMode) !== Boolean(recording))
+    throw new Error('Submit the required recording for this correction');
+  if (recording) {
+    requireCapability('changaAudio');
+    requirePrivateRecordingConsent(args.consent);
+  }
+  const consent = await taskConsent(ctx, task, args.consent, args.consentPolicyVersion);
+  assertTextLengths(draft);
+  if (task.recordingMode !== 'read_phrase' && !draft.targetText.trim())
+    throw new Error('Please provide an answer before submitting this correction');
+  await requireSourceGrant(ctx, parent);
+  const claim = await requireSubmittedClaim(ctx, parent, user._id, task);
+  const claimId = claim._id;
+  const now = Date.now();
+  const hour = await ctx.db
+    .query('changaSubmissions')
+    .withIndex('by_user_submittedAt', (q) =>
+      q.eq('userId', user._id).gt('submittedAt', now - VELOCITY_WINDOW_MS)
+    )
+    .take(MAX_SUBMISSIONS_PER_HOUR + 1);
+  const day = await ctx.db
+    .query('changaSubmissions')
+    .withIndex('by_user_submittedAt', (q) =>
+      q.eq('userId', user._id).gt('submittedAt', now - DAY_WINDOW_MS)
+    )
+    .take(MAX_SUBMISSIONS_PER_DAY + 1);
+  if (hour.length >= MAX_SUBMISSIONS_PER_HOUR || day.length >= MAX_SUBMISSIONS_PER_DAY)
+    throw new Error('You have reached the submission limit for now.');
+  const activeVersion =
+    (await getCurrentConsentPolicy(ctx.db))?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION;
+  if (activeVersion !== consent.activeVersion)
+    throw new Error('Consent policy changed; retry with current consent');
+  const childId = await ctx.db.insert('changaSubmissions', {
+    taskId: task._id,
+    userId: user._id,
+    submissionType: parent.submissionType,
+    ...(parent.recordingMode ? { recordingMode: parent.recordingMode } : {}),
+    languageCode: parent.languageCode,
+    dialectCode: parent.dialectCode,
+    regionCode: parent.regionCode,
+    sourceText: parent.sourceText,
+    targetText: task.recordingMode === 'read_phrase' ? '' : draft.targetText,
+    contextNote: draft.contextNote,
+    gloss: draft.gloss,
+    partOfSpeech: draft.partOfSpeech,
+    consent: { ...args.consent, grantedAt: now },
+    consentPolicyVersion: args.consentPolicyVersion,
+    license: parent.license,
+    qualityFlags: [],
+    status: 'submitted',
+    revision: revisionOf(parent) + 1,
+    reviewRound: 0,
+    submittedAt: now,
+    updatedAt: now,
+    taskClaimId: claimId,
+    correctionPredecessorId: parent._id,
+    correctionRootId: chain.root._id,
+    correctionDepth: (parent.correctionDepth ?? 0) + 1,
+  });
+  await withdrawOwnedSubmission(ctx, parent._id, parent, user._id);
+  await ctx.db.patch(parent._id, { correctionSuccessorId: childId });
+  await ctx.db.patch(chain.root._id, { correctionCurrentId: childId });
+  await ctx.db.patch(claimId, { submissionId: childId });
+  await insertConsentRecord(ctx.db, {
+    userId: user._id,
+    submissionId: childId,
+    policyVersion: args.consentPolicyVersion,
+    scopes: consent.scopes,
+    attributionPreference: args.consent.allowPublicAttribution ? 'public' : 'private',
+  });
+  await ctx.db.patch(draft._id, {
+    submittedSuccessorId: childId,
+    submitRequestKey: args.requestKey,
+    submitBinding: binding,
+    submittedAt: now,
+  });
+  await ctx.db.insert('changaCorrectionOperations', {
+    ownerId: user._id,
+    parentSubmissionId: parent._id,
+    operation: 'submit',
+    requestKey: args.requestKey,
+    binding,
+    successorSubmissionId: childId,
+    updatedAt: now,
+    createdAt: now,
+  });
+  if (recording) await attachPrivateRecording(ctx, childId, recording);
+  await enqueueSubmissionProcessing(ctx.db, childId, task.taskType, Boolean(recording));
+  await runSubmissionChecks(ctx, childId);
+  return { submissionId: childId };
 }
 
 export const submitCorrection = mutation({
@@ -916,10 +913,26 @@ export const submitRecordedCorrection = internalMutation({
 
 export const submitAudioCorrection = action({
   args: { ...correctionSubmitArgs, bytes: v.bytes(), mimeType: v.string() },
-  handler: async (ctx, { bytes, mimeType, ...args }): Promise<{ submissionId: Id<'changaSubmissions'> }> => {
+  handler: async (
+    ctx,
+    { bytes, mimeType, ...args }
+  ): Promise<{ submissionId: Id<'changaSubmissions'> }> => {
     const { expectedClerkId, consent, consentPolicyVersion } = args;
-    return withPrivateRecording(ctx, { submissionId: args.parentSubmissionId, expectedClerkId, consent, consentPolicyVersion, correction: true }, { bytes, mimeType },
-      (recording) => ctx.runMutation(internal.changa.corrections.submitRecordedCorrection, { ...args, recording })
+    return withPrivateRecording(
+      ctx,
+      {
+        submissionId: args.parentSubmissionId,
+        expectedClerkId,
+        consent,
+        consentPolicyVersion,
+        correction: true,
+      },
+      { bytes, mimeType },
+      (recording) =>
+        ctx.runMutation(internal.changa.corrections.submitRecordedCorrection, {
+          ...args,
+          recording,
+        })
     );
   },
 });

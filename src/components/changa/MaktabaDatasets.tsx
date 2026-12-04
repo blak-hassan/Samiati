@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { useConvexAuth, usePaginatedQuery, useQuery } from 'convex/react';
-import { ArrowRight, Check, Copy, Database, Download, Languages, Search } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, Search } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
-import type { Id } from '../../../convex/_generated/dataModel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -16,18 +15,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { isDemoMode } from '@/lib/appMode';
-import { getProductLanguage } from '@/lib/productLanguages';
-import { useDemoEcosystem } from '@/demo/ecosystem/store';
-import { ChangaQueryBoundary, changaLanguageName } from './ChangaPilotView';
+import { maktabaLanguageName, maktabaSearchText } from '@/lib/maktabaLanguages';
+import { maktabaHref } from '@/lib/maktabaLocation';
+import { demoChallengeRecords, useDemoEcosystem } from '@/demo/ecosystem/store';
+import { ChangaQueryBoundary } from './ChangaPilotView';
+import { MaktabaCard, MaktabaNotice } from './MaktabaCard';
 
-function datasetLanguageName(code: string) {
-  return getProductLanguage(code)?.name ?? changaLanguageName(code);
-}
+const PAGE_SIZE = 12;
+const MAX_AUTOMATIC_PAGES = 3;
+const releaseDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
 
 type Dataset = {
   id: string;
   name: string;
   version: string;
+  challengeTitle: string;
   languages: string[];
   count?: number;
   createdAt?: number;
@@ -44,13 +46,14 @@ type LibraryRecord = {
   license?: string;
 };
 
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card/50 p-6 text-sm leading-relaxed text-muted-foreground">
-      {children}
-    </div>
-  );
-}
+type DatasetFilters = { search: string; language: string };
+type DatasetViewProps = DatasetFilters & {
+  selected?: string;
+  onSelect: (id: string | undefined) => void;
+};
+type DatasetResults = ReturnType<
+  typeof usePaginatedQuery<typeof api.changa.library.listDatasetReleases>
+>;
 
 function buildCitation(record: LibraryRecord, dataset?: Dataset) {
   const parts = [
@@ -59,6 +62,14 @@ function buildCitation(record: LibraryRecord, dataset?: Dataset) {
     record.transcript ? `Transcript: ${record.transcript}` : null,
     record.context ? `Context: ${record.context}` : null,
     dataset ? `Dataset: ${dataset.name} (${dataset.version})` : null,
+    dataset ? `Challenge: ${dataset.challengeTitle}` : null,
+    `Record: ${record.id}`,
+    dataset
+      ? new URL(
+          maktabaHref({ category: 'datasets', search: '', language: 'all', dataset: dataset.id }),
+          window.location.origin
+        ).href
+      : null,
     `Language: ${record.language}`,
     record.license ? `License: ${record.license}` : null,
   ].filter(Boolean);
@@ -70,6 +81,7 @@ function downloadJsonl(records: LibraryRecord[], dataset?: Dataset) {
     JSON.stringify({
       dataset: dataset?.name,
       version: dataset?.version,
+      challenge: dataset?.challengeTitle,
       id: record.id,
       language: record.language,
       type: record.type,
@@ -98,6 +110,7 @@ function downloadJsonl(records: LibraryRecord[], dataset?: Dataset) {
 function RecordList({ records, dataset }: { records: LibraryRecord[]; dataset?: Dataset }) {
   const [filter, setFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const query = filter.trim().toLocaleLowerCase();
   const visibleRecords = records.filter(
     (record) =>
@@ -117,20 +130,40 @@ function RecordList({ records, dataset }: { records: LibraryRecord[]; dataset?: 
         .includes(query)
   );
 
+  const licenses = [
+    ...new Set(visibleRecords.flatMap(({ license }) => (license ? [license] : []))),
+  ];
+
   async function copyRecordCitation(record: LibraryRecord) {
+    setCopyFailed(false);
     try {
-      await navigator.clipboard?.writeText(buildCitation(record, dataset));
+      await navigator.clipboard.writeText(buildCitation(record, dataset));
       setCopiedId(record.id);
       window.setTimeout(() => {
         setCopiedId((current) => (current === record.id ? null : current));
       }, 2000);
     } catch {
       setCopiedId(null);
+      setCopyFailed(true);
     }
   }
 
   return (
     <div className="space-y-4">
+      {records.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Download includes {visibleRecords.length} loaded matching{' '}
+          {visibleRecords.length === 1 ? 'record' : 'records'}.
+          {dataset && ` Version ${dataset.version}.`}
+          {licenses.length > 0 && ` Licenses for these records ${licenses.join(', ')}.`}
+          {isDemoMode && ' Demo samples.'}
+        </p>
+      )}
+      {copyFailed && (
+        <p role="status" className="text-sm">
+          Citation could not be copied. You can select and copy the record details.
+        </p>
+      )}
       {records.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -160,7 +193,7 @@ function RecordList({ records, dataset }: { records: LibraryRecord[]; dataset?: 
         </div>
       )}
       {records.length > 0 && visibleRecords.length === 0 ? (
-        <Notice>No loaded records match your filter.</Notice>
+        <MaktabaNotice>No loaded records match your filter.</MaktabaNotice>
       ) : (
         <div className="space-y-3">
           {visibleRecords.map((record) => (
@@ -219,225 +252,181 @@ function RecordList({ records, dataset }: { records: LibraryRecord[]; dataset?: 
 
 function DatasetCards({
   datasets,
-  search,
-  language,
   onOpen,
-  moreAvailable = false,
-  onLoadMore,
 }: {
   datasets: Dataset[];
-  search: string;
-  language?: string;
-  onOpen: (id: string, trigger?: HTMLButtonElement | null) => void;
-  moreAvailable?: boolean;
-  onLoadMore?: () => void;
+  onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
-  const activeLanguage = language && language !== 'all' ? language.toLocaleLowerCase() : '';
-  const matches = datasets.filter((item) => {
-    const matchesSearch =
-      !search ||
-      [item.name, item.version, ...item.languages].join(' ').toLocaleLowerCase().includes(search);
-    const matchesLanguage =
-      !activeLanguage ||
-      item.languages.some((itemLang) => itemLang.toLocaleLowerCase() === activeLanguage);
-    return matchesSearch && matchesLanguage;
-  });
-  return matches.length ? (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {matches.map((item) => (
-        <article
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {datasets.map((item) => (
+        <MaktabaCard
           key={item.id}
-          className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5"
-        >
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary-ink">
-              <Database className="size-5" aria-hidden="true" />
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {isDemoMode ? 'Sample dataset' : 'Public release'}
-            </span>
-          </div>
-          <h3 className="font-editorial text-2xl leading-tight tracking-tight [overflow-wrap:anywhere]">
-            {item.name}
-          </h3>
-          <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-            <Languages className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{' '}
-            {item.languages.join(' · ')}
-          </p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {item.version}
-            {item.count !== undefined &&
-              ` · ${item.count} ${item.count === 1 ? 'record' : 'records'}`}
-          </p>
-          {item.createdAt !== undefined && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Released{' '}
-              {new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-                item.createdAt
-              )}
-            </p>
-          )}
-          <div className="mt-auto pt-6">
+          title={item.name}
+          type={isDemoMode ? 'Demo dataset' : 'Published dataset'}
+          source={item.challengeTitle === item.name ? 'Completed challenge' : item.challengeTitle}
+          languages={item.languages}
+          detail={[
+            `Version ${item.version}`,
+            item.count !== undefined
+              ? `${item.count} sample ${item.count === 1 ? 'record' : 'records'}`
+              : null,
+            item.createdAt !== undefined ? `Created ${releaseDate.format(item.createdAt)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          action={
             <Button
+              type="button"
               variant="outline"
-              className="min-h-11 w-full justify-between"
+              className="min-h-11"
               onClick={(event) => onOpen(item.id, event.currentTarget)}
               aria-label={`View records in ${item.name}`}
             >
               View records <ArrowRight aria-hidden="true" />
             </Button>
-          </div>
-        </article>
+          }
+        />
       ))}
     </div>
-  ) : (
-    <Notice>
-      <p>
-        {search || activeLanguage
-          ? 'No loaded datasets match your search or language filter.'
-          : moreAvailable
-            ? 'No public datasets on the pages loaded so far. Load more to continue exploring.'
-            : 'No publicly released datasets yet. Community contributions will appear here once they are reviewed and released.'}
-      </p>
-      {moreAvailable && onLoadMore && (search || activeLanguage) && (
-        <Button variant="outline" onClick={onLoadMore} className="mt-3 min-h-11">
-          Search more releases
-        </Button>
-      )}
-    </Notice>
   );
 }
 
 function DatasetDialog({
-  dataset,
+  open,
   onClose,
   returnFocusTo,
   children,
 }: {
-  dataset: Dataset | undefined;
+  open: boolean;
   onClose: () => void;
-  returnFocusTo: React.RefObject<HTMLButtonElement | null>;
+  returnFocusTo: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
   return (
     <Dialog
-      open={Boolean(dataset)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       <DialogContent
         className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           const trigger = returnFocusTo.current;
-          if (trigger && document.contains(trigger)) {
+          const target =
+            trigger && document.contains(trigger)
+              ? trigger
+              : document.getElementById('maktaba-search');
+          if (target) {
             event.preventDefault();
-            trigger.focus();
+            target.focus();
           }
         }}
       >
-        <DialogHeader className="pr-8 text-left">
-          <DialogTitle className="font-editorial text-3xl">{dataset?.name}</DialogTitle>
-          <DialogDescription>
-            {isDemoMode
-              ? 'Approved sample contributions from this browser.'
-              : 'Records shared by contributors for public release. Availability follows their current consent.'}
-          </DialogDescription>
-        </DialogHeader>
         {children}
       </DialogContent>
     </Dialog>
   );
 }
 
-function DemoDatasets({
-  search,
-  language,
-  selected,
-  onSelect,
-}: {
-  search: string;
-  language?: string;
-  selected?: string;
-  onSelect: (id: string | undefined) => void;
-}) {
-  const { contributions } = useDemoEcosystem();
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const approved = contributions.filter((item) => item.status === 'Approved' && !item.recordingMode);
-  const datasets: Dataset[] = [...new Set(approved.map((item) => item.language))].map(
-    (language) => ({
-      id: language,
-      name: `${language} community collection`,
-      version: 'Demo collection',
-      languages: [language],
-      count: approved.filter((item) => item.language === language).length,
-    })
+function DatasetHeading({ dataset }: { dataset?: Dataset }) {
+  return (
+    <DialogHeader className="pr-8 text-left">
+      <DialogTitle className="font-display text-xl">
+        {dataset?.name ?? 'Dataset records'}
+      </DialogTitle>
+      <DialogDescription>
+        {dataset && `Version ${dataset.version} · `}
+        {dataset && dataset.challengeTitle !== dataset.name && `${dataset.challengeTitle} · `}
+        {isDemoMode
+          ? 'Sample records published from a completed demo challenge.'
+          : 'Records published from a completed challenge with contributor permission.'}
+      </DialogDescription>
+    </DialogHeader>
+  );
+}
+
+function DemoDatasets({ search, language, selected, onSelect }: DatasetViewProps) {
+  const { challenges, contributions } = useDemoEcosystem();
+  const datasets = challenges.flatMap((challenge) => {
+    if (challenge.status !== 'completed' || !challenge.publishedToMaktaba) return [];
+    const records = demoChallengeRecords(challenge, contributions);
+    if (records.length === 0) return [];
+    return [
+      {
+        id: challenge.id,
+        name: challenge.title,
+        challengeTitle: challenge.title,
+        version: 'demo',
+        languages: [...new Set(records.map(({ language }) => language))],
+        count: records.length,
+        records,
+      },
+    ];
+  });
+  const query = maktabaSearchText(search);
+  const matches = datasets.filter(
+    (item) =>
+      (language === 'all' || item.languages.includes(language)) &&
+      (!query ||
+        maktabaSearchText([item.name, item.version, ...item.languages].join(' ')).includes(query))
   );
   const dataset = datasets.find((item) => item.id === selected);
-  const records = approved
-    .filter((item) => item.language === selected)
-    .map((item) => ({
+  const records =
+    dataset?.records.map((item) => ({
       id: item.id,
       language: item.language,
       type: item.type,
       source: item.title,
       text: item.text,
-    }));
-  const handleOpen = (id: string, trigger?: HTMLButtonElement | null) => {
-    triggerRef.current = trigger ?? null;
-    onSelect(id);
-  };
+    })) ?? [];
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   return (
     <>
-      <p className="text-xs text-muted-foreground">
-        Sample datasets · Built from approved demo contributions.
-      </p>
-      <DatasetCards datasets={datasets} search={search} language={language} onOpen={handleOpen} />
+      {matches.length ? (
+        <DatasetCards
+          datasets={matches}
+          onOpen={(id, trigger) => {
+            triggerRef.current = trigger;
+            onSelect(id);
+          }}
+        />
+      ) : (
+        <MaktabaNotice>
+          {search || language !== 'all'
+            ? 'No demo datasets match these filters.'
+            : 'No completed demo challenges have a published dataset yet.'}
+        </MaktabaNotice>
+      )}
       <DatasetDialog
-        dataset={dataset}
-        returnFocusTo={triggerRef}
+        open={Boolean(selected)}
         onClose={() => onSelect(undefined)}
+        returnFocusTo={triggerRef}
       >
-        <RecordList records={records} dataset={dataset} />
+        <DatasetHeading dataset={dataset} />
+        {dataset ? (
+          <RecordList key={dataset.id} records={records} dataset={dataset} />
+        ) : (
+          <MaktabaNotice>This demo dataset is unavailable in this browser.</MaktabaNotice>
+        )}
       </DatasetDialog>
     </>
   );
 }
 
-function ConnectedRecords({
-  releaseId,
-  dataset,
-}: {
-  releaseId: Id<'changaDatasetReleases'>;
-  dataset: Dataset;
-}) {
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.changa.library.listDatasetExamples,
-    { releaseId },
-    { initialNumItems: 12 }
-  );
-  if (status === 'LoadingFirstPage') return <p role="status">Loading records…</p>;
-  return (
-    <>
-      <RecordList
-        dataset={dataset}
-        records={results.map((item) => ({
-          id: item._id,
-          language: datasetLanguageName(item.languageCode),
-          type: item.exampleType,
-          source: item.sourceText,
-          text: item.targetText,
-          transcript: item.transcriptText,
-          context: item.contextText,
-          license: item.license,
-        }))}
-      />
-      {!results.length && (
-        <Notice>No public records are available on the pages loaded so far.</Notice>
-      )}
-      <LoadMore status={status} onClick={() => loadMore(12)} label="Load more records" />
-    </>
-  );
+function useScanSparsePages(
+  status: DatasetResults['status'],
+  empty: boolean,
+  loadMore: DatasetResults['loadMore']
+) {
+  const pagesRequested = useRef(0);
+  useEffect(() => {
+    if (empty && status === 'CanLoadMore' && pagesRequested.current < MAX_AUTOMATIC_PAGES) {
+      pagesRequested.current++;
+      loadMore(PAGE_SIZE);
+    }
+  }, [empty, loadMore, status]);
 }
 
 function LoadMore({
@@ -445,45 +434,91 @@ function LoadMore({
   onClick,
   label,
 }: {
-  status: string;
+  status: DatasetResults['status'];
   onClick: () => void;
   label: string;
 }) {
-  if (status === 'Exhausted') return null;
+  if (status === 'Exhausted' || status === 'LoadingFirstPage') return null;
   return (
     <Button
+      type="button"
       variant="outline"
+      className="min-h-11 self-start"
       disabled={status !== 'CanLoadMore'}
       onClick={onClick}
-      className="min-h-11 self-start"
     >
-      {status === 'LoadingMore' ? 'Loading…' : label}
+      {status === 'LoadingMore' ? 'Checking more…' : label}
     </Button>
   );
 }
 
-function ConnectedDatasets({
+function ConnectedRecords({ releaseId }: { releaseId: string }) {
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.changa.library.listDatasetExamples,
+    { releaseId, includeReleaseSummary: true },
+    { initialNumItems: PAGE_SIZE }
+  );
+  useScanSparsePages(status, results.length === 0, loadMore);
+  const release = results[0]?.release;
+  const dataset = release
+    ? {
+        id: release._id,
+        name: release.name,
+        version: release.version,
+        challengeTitle: release.challengeTitle,
+        languages: [...new Set(results.map((item) => maktabaLanguageName(item.languageCode)))],
+      }
+    : undefined;
+  const records = results.map((item) => ({
+    id: item._id,
+    language: maktabaLanguageName(item.languageCode),
+    type: item.exampleType,
+    source: item.sourceText,
+    text: item.targetText,
+    transcript: item.transcriptText,
+    context: item.contextText,
+    license: item.license,
+  }));
+  return (
+    <>
+      <DatasetHeading dataset={dataset} />
+      {dataset ? (
+        <RecordList records={records} dataset={dataset} />
+      ) : (
+        <MaktabaNotice>
+          <p role="status">
+            {status === 'LoadingFirstPage' || status === 'LoadingMore'
+              ? 'Checking for published records…'
+              : status === 'Exhausted'
+                ? 'This dataset is unavailable or has no current public records.'
+                : 'There are more records to check for this dataset.'}
+          </p>
+        </MaktabaNotice>
+      )}
+      <LoadMore
+        status={status}
+        onClick={() => loadMore(PAGE_SIZE)}
+        label={dataset ? 'Load more records' : 'Check more records'}
+      />
+    </>
+  );
+}
+
+function ConnectedDatasetResults({
   search,
   language,
-  selected,
-  onSelect,
-}: {
-  search: string;
-  language?: string;
-  selected?: string;
-  onSelect: (id: string | undefined) => void;
+  onOpen,
+}: DatasetFilters & {
+  onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
-  const availability = useQuery(api.changa.library.getLibraryAvailability, {});
-  const releaseDisabled = availability?.datasetReleaseEnabled === false;
   const { results, status, loadMore } = usePaginatedQuery(
     api.changa.library.listDatasetReleases,
-    releaseDisabled ? 'skip' : {},
-    { initialNumItems: 12 }
+    {
+      ...(search ? { search } : {}),
+      ...(language !== 'all' ? { language } : {}),
+    },
+    { initialNumItems: PAGE_SIZE }
   );
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const autoScanRef = useRef<{ key: string; pages: number }>({ key: '', pages: 0 });
-  // A release can occur on several source pages. Merge its visible languages
-  // while retaining one card for each release.
   const merged = new Map<string, Dataset>();
   for (const item of results) {
     const previous = merged.get(item._id);
@@ -491,108 +526,77 @@ function ConnectedDatasets({
       id: item._id,
       name: item.name,
       version: item.version,
+      challengeTitle: item.challengeTitle,
       createdAt: item.createdAt,
       languages: [
         ...new Set([
           ...(previous?.languages ?? []),
-          ...item.languageScope.map(datasetLanguageName),
+          ...item.languageScope.map(maktabaLanguageName),
         ]),
       ],
     });
   }
   const datasets = [...merged.values()];
-  const activeLanguage = language && language !== 'all' ? language.toLocaleLowerCase() : '';
-  const hasFilter = Boolean(search || activeLanguage);
-  const hasVisibleMatch = datasets.some((item) => {
-    const matchesSearch =
-      !search ||
-      [item.name, item.version, ...item.languages].join(' ').toLocaleLowerCase().includes(search);
-    const matchesLanguage =
-      !activeLanguage ||
-      item.languages.some((itemLang) => itemLang.toLocaleLowerCase() === activeLanguage);
-    return matchesSearch && matchesLanguage;
-  });
-  const filterKey = `${search}|${activeLanguage}`;
-
-  useEffect(() => {
-    if (releaseDisabled || !hasFilter || hasVisibleMatch || status !== 'CanLoadMore') return;
-    if (autoScanRef.current.key !== filterKey) {
-      autoScanRef.current = { key: filterKey, pages: 0 };
-    }
-    if (autoScanRef.current.pages >= 3) return;
-    autoScanRef.current.pages += 1;
-    loadMore(12);
-  }, [filterKey, hasFilter, hasVisibleMatch, loadMore, releaseDisabled, status]);
-
-  if (releaseDisabled) {
-    return (
-      <Notice>
-        Community dataset releases are not enabled in this environment yet. You can still explore
-        the cultural collections below.
-      </Notice>
-    );
-  }
-  const dataset = datasets.find((item) => item.id === selected);
-  const handleOpen = (id: string, trigger?: HTMLButtonElement | null) => {
-    triggerRef.current = trigger ?? null;
-    onSelect(id);
-  };
+  const hasFilters = Boolean(search || language !== 'all');
+  useScanSparsePages(status, datasets.length === 0, loadMore);
   if (status === 'LoadingFirstPage')
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading community datasets…
+      <p role="status" className="text-sm">
+        Checking community releases…
       </p>
     );
   return (
     <>
-      <DatasetCards
-        datasets={datasets}
-        search={search}
-        language={language}
-        onOpen={handleOpen}
-        moreAvailable={status !== 'Exhausted'}
-        onLoadMore={status === 'CanLoadMore' ? () => loadMore(12) : undefined}
-      />
-      {status !== 'Exhausted' && (
-        <p className="text-xs text-muted-foreground">
-          Search covers the datasets loaded so far. Load more to explore further releases.
-        </p>
+      {datasets.length > 0 ? (
+        <DatasetCards datasets={datasets} onOpen={onOpen} />
+      ) : (
+        <MaktabaNotice>
+          <p role="status">
+            {status === 'Exhausted'
+              ? hasFilters
+                ? 'No published datasets match these filters.'
+                : 'No completed challenges have a published dataset yet.'
+              : hasFilters
+                ? 'No matches on the pages checked so far.'
+                : 'No published datasets on the pages checked so far.'}
+          </p>
+        </MaktabaNotice>
       )}
-      <LoadMore status={status} onClick={() => loadMore(12)} label="Load more datasets" />
-      <DatasetDialog
-        dataset={dataset}
-        returnFocusTo={triggerRef}
-        onClose={() => onSelect(undefined)}
-      >
-        {dataset && (
-          <DatasetBoundary key={dataset.id}>
-            <ConnectedRecords
-              releaseId={dataset.id as Id<'changaDatasetReleases'>}
-              dataset={dataset}
-            />
-          </DatasetBoundary>
-        )}
-      </DatasetDialog>
+      {status !== 'Exhausted' && datasets.length > 0 && (
+        <p className="text-sm text-muted-foreground">More releases are available to check.</p>
+      )}
+      <LoadMore
+        status={status}
+        onClick={() => loadMore(PAGE_SIZE)}
+        label={hasFilters ? 'Continue search' : 'Load more datasets'}
+      />
     </>
   );
 }
 
-function DatasetBoundary({ children }: { children: ReactNode }) {
+function DatasetBoundary({ children, dialog = false }: { children: ReactNode; dialog?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   return (
     <ChangaQueryBoundary
       key={attempt}
       fallback={() => (
-        <Notice>
-          <p role="alert">We couldn’t load the community collection.</p>
-          <Button
-            variant="outline"
-            onClick={() => setAttempt(attempt + 1)}
-            className="mt-3 min-h-11"
-          >
-            Try again
-          </Button>
-        </Notice>
+        <>
+          {dialog && <DatasetHeading />}
+          <MaktabaNotice>
+            <p role="alert">
+              {dialog
+                ? 'The dataset records could not be loaded.'
+                : 'Community datasets could not be loaded.'}
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => setAttempt(attempt + 1)}
+              className="min-h-11 self-start"
+            >
+              Try again
+            </Button>
+          </MaktabaNotice>
+        </>
       )}
     >
       {children}
@@ -600,43 +604,73 @@ function DatasetBoundary({ children }: { children: ReactNode }) {
   );
 }
 
-function AccountDatasets({
-  search,
-  language,
-  selected,
-  onSelect,
-}: {
-  search: string;
-  language?: string;
-  selected?: string;
-  onSelect: (id: string | undefined) => void;
-}) {
+function ConnectedDatasets({ search, language, selected, onSelect }: DatasetViewProps) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  return (
+    <>
+      <DatasetBoundary key={JSON.stringify([search, language])}>
+        <ConnectedDatasetResults
+          search={search}
+          language={language}
+          onOpen={(id, trigger) => {
+            triggerRef.current = trigger;
+            onSelect(id);
+          }}
+        />
+      </DatasetBoundary>
+      <DatasetDialog
+        open={Boolean(selected)}
+        onClose={() => onSelect(undefined)}
+        returnFocusTo={triggerRef}
+      >
+        {selected && (
+          <DatasetBoundary dialog key={selected}>
+            <ConnectedRecords releaseId={selected} />
+          </DatasetBoundary>
+        )}
+      </DatasetDialog>
+    </>
+  );
+}
+
+function AccountDatasets({ returnHref, ...props }: DatasetViewProps & { returnHref: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  if (isLoading)
+  const availability = useQuery(api.changa.library.getLibraryAvailability, isLoading ? 'skip' : {});
+  if (isLoading || !availability)
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-sm">
         Connecting to community datasets…
       </p>
     );
+  if (!availability.datasetReleaseEnabled)
+    return (
+      <MaktabaNotice>
+        Community dataset releases are not enabled in this environment yet. Cultural resources are
+        available.
+      </MaktabaNotice>
+    );
   if (!isAuthenticated)
     return (
-      <Notice>
-        <p>Sign in to browse community datasets. You can explore the cultural resources below.</p>
-        <Button asChild variant="outline" className="mt-3 min-h-11">
-          <Link href="/sign-in?redirect_url=%2Fdashboard%2Fmaktaba">Sign in</Link>
+      <MaktabaNotice>
+        <p>
+          Sign in to browse community datasets. Cultural resources are available without an account.
+        </p>
+        <Button asChild variant="outline" className="min-h-11 self-start">
+          <Link href={`/sign-in?redirect_url=${encodeURIComponent(returnHref)}`}>Sign in</Link>
         </Button>
-      </Notice>
+      </MaktabaNotice>
     );
-  return (
-    <DatasetBoundary>
-      <ConnectedDatasets
-        search={search}
-        language={language}
-        selected={selected}
-        onSelect={onSelect}
-      />
-    </DatasetBoundary>
-  );
+  if (availability.accountReady === false)
+    return (
+      <MaktabaNotice>
+        <p>Finish setting up your Samiati account to browse community datasets.</p>
+        <Button asChild variant="outline" className="min-h-11 self-start">
+          <Link href="/dashboard/profile">Open profile</Link>
+        </Button>
+      </MaktabaNotice>
+    );
+  return <ConnectedDatasets {...props} />;
 }
 
 export default function MaktabaDatasets({
@@ -644,48 +678,35 @@ export default function MaktabaDatasets({
   language,
   selectedDataset,
   onSelectDataset,
+  returnHref,
 }: {
   search: string;
-  language?: string;
+  language: string;
   selectedDataset?: string;
-  onSelectDataset?: (id: string | undefined) => void;
+  onSelectDataset: (id: string | undefined) => void;
+  returnHref: string;
 }) {
-  const [internalSelected, setInternalSelected] = useState<string>();
-  const selected = onSelectDataset ? selectedDataset : internalSelected;
-  const onSelect = onSelectDataset ?? setInternalSelected;
+  const props = { search, language, selected: selectedDataset, onSelect: onSelectDataset };
   return (
-    <section aria-labelledby="maktaba-datasets-heading" className="space-y-5">
-      <div>
-        <p className="mb-1 text-xs font-semibold tracking-widest text-primary-ink uppercase">
-          Made together
-        </p>
-        <h2 id="maktaba-datasets-heading" className="font-editorial text-3xl tracking-tight">
-          Community datasets
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Language and cultural knowledge contributed by the Changa community, reviewed and shared
-          with permission.
-        </p>
-      </div>
+    <section aria-labelledby="maktaba-datasets-heading" className="space-y-3">
+      <h2 id="maktaba-datasets-heading" className="font-display text-xl font-semibold">
+        Community datasets
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        {isDemoMode
+          ? 'Explore sample datasets published from completed demo challenges.'
+          : 'Browse datasets published from completed challenges.'}
+      </p>
       {isDemoMode ? (
-        <DemoDatasets
-          search={search}
-          language={language}
-          selected={selected}
-          onSelect={onSelect}
-        />
+        <DemoDatasets {...props} />
       ) : process.env.NEXT_PUBLIC_CONVEX_URL ? (
-        <AccountDatasets
-          search={search}
-          language={language}
-          selected={selected}
-          onSelect={onSelect}
-        />
+        <DatasetBoundary>
+          <AccountDatasets {...props} returnHref={returnHref} />
+        </DatasetBoundary>
       ) : (
-        <Notice>
-          Community datasets need a connection to Samiati. Explore the cultural collections below
-          while they’re unavailable.
-        </Notice>
+        <MaktabaNotice>
+          Community datasets need a connection to Samiati. You can still browse cultural resources.
+        </MaktabaNotice>
       )}
     </section>
   );

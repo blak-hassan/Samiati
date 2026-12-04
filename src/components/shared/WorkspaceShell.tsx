@@ -1,5 +1,29 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
+
+export function WorkspaceTopLinks({ showProfile = true }: { showProfile?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <Link
+        href="/dashboard"
+        className="inline-flex min-h-11 items-center text-sm font-medium text-primary-ink hover:underline"
+      >
+        ← Back to chat
+      </Link>
+      {showProfile && (
+        <div className="flex items-center gap-3 text-sm">
+          <Link
+            href="/dashboard/profile"
+            className="inline-flex min-h-11 items-center text-muted-foreground hover:text-foreground"
+          >
+            Profile
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function WorkspaceShell({
   children,

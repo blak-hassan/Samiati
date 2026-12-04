@@ -19,10 +19,13 @@ import {
   type ChallengeTypeId,
 } from '@/lib/challengeTemplates';
 import { cn } from '@/lib/utils';
+import { maktabaHref } from '@/lib/maktabaLocation';
 import {
+  demoChallengeRecords,
   demoId,
   type DemoChallenge,
   type DemoChallengeContributor,
+  type DemoContribution,
   type DemoEcosystem,
 } from './store';
 
@@ -51,6 +54,57 @@ const DEMO_COMMUNITY_MEMBERS: readonly { name: string; handle: string }[] = [
 ] as const;
 
 type ChangeFn = (callback: (data: DemoEcosystem) => void, message: string) => void;
+
+function DemoChallengeMaktabaAction({
+  challenge,
+  contributions,
+  onChange,
+}: {
+  challenge: DemoChallenge;
+  contributions: DemoContribution[];
+  onChange: ChangeFn;
+}) {
+  if (challenge.status !== 'completed') return null;
+  const records = demoChallengeRecords(challenge, contributions);
+  if (records.length === 0) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {challenge.publishedToMaktaba ? 'Dataset has no available records.' : 'No records available to publish.'}
+      </span>
+    );
+  }
+  if (challenge.publishedToMaktaba) {
+    return (
+      <Button asChild variant="outline" size="sm" className="min-h-11">
+        <Link
+          href={maktabaHref({ category: 'datasets', search: '', language: 'all', dataset: challenge.id })}
+        >
+          View dataset in Maktaba
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="min-h-11"
+      onClick={() =>
+        onChange((data) => {
+          const row = data.challenges.find((item) => item.id === challenge.id);
+          if (row?.status !== 'completed' || row.publishedToMaktaba) return;
+          const currentRecords = demoChallengeRecords(row, data.contributions);
+          if (currentRecords.length === 0) return;
+          row.publishedRecordIds = currentRecords.map(({ id }) => id);
+          row.publishedToMaktaba = true;
+        }, 'Challenge dataset published to Maktaba.')
+      }
+    >
+      Publish to Maktaba
+    </Button>
+  );
+}
 
 function challengeMetrics(item: DemoChallenge) {
   const goal = item.goalCount ?? 50;
@@ -279,9 +333,11 @@ function ChallengeInvitePanel({
 
 export function DemoChallengesList({
   challenges,
+  contributions,
   onChange,
 }: {
   challenges: DemoChallenge[];
+  contributions: DemoContribution[];
   onChange: ChangeFn;
 }) {
   const [tab, setTab] = useState<'active' | 'completed'>('active');
@@ -329,9 +385,6 @@ export function DemoChallengesList({
               <Plus className="size-4" aria-hidden="true" />
               Add a challenge
             </Link>
-          </Button>
-          <Button variant="outline" asChild className="min-h-11">
-            <Link href="/dashboard/changa">Browse tasks</Link>
           </Button>
         </div>
         <label className="grid gap-1 text-xs font-medium">
@@ -508,25 +561,12 @@ export function DemoChallengesList({
                         <Link href={`/dashboard/submit-entry?id=${item.id}`}>Add entry</Link>
                       </Button>
                     </>
-                  ) : item.publishedToMaktaba ? (
-                    <Button asChild variant="outline" size="sm" className="min-h-11">
-                      <Link href="/dashboard/maktaba">View dataset in Maktaba</Link>
-                    </Button>
                   ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="min-h-11"
-                      onClick={() =>
-                        onChange((data) => {
-                          const row = data.challenges.find((r) => r.id === item.id);
-                          if (row) row.publishedToMaktaba = true;
-                        }, 'Accepted items published to Maktaba.')
-                      }
-                    >
-                      Publish to Maktaba
-                    </Button>
+                    <DemoChallengeMaktabaAction
+                      challenge={item}
+                      contributions={contributions}
+                      onChange={onChange}
+                    />
                   )}
                   <Button asChild variant="ghost" size="sm" className="min-h-11">
                     <Link href={`/dashboard/challenge-details?id=${item.id}`}>Overview</Link>
@@ -960,9 +1000,11 @@ export function DemoAddChallengeView({
 
 export function DemoChallengeDetailsView({
   challenge,
+  contributions,
   onChange,
 }: {
   challenge: DemoChallenge;
+  contributions: DemoContribution[];
   onChange: ChangeFn;
 }) {
   const { goal, accepted, inReview, needsFix, acceptedPct, pendingPct } =
@@ -984,10 +1026,12 @@ export function DemoChallengeDetailsView({
           <Button asChild variant="outline" className="min-h-11">
             <Link href={`/dashboard/challenge-winners?id=${challenge.id}`}>View recognition</Link>
           </Button>
-          {challenge.publishedToMaktaba ? (
-            <Button asChild variant="outline" className="min-h-11">
-              <Link href="/dashboard/maktaba">View in Maktaba</Link>
-            </Button>
+          {challenge.status === 'completed' ? (
+            <DemoChallengeMaktabaAction
+              challenge={challenge}
+              contributions={contributions}
+              onChange={onChange}
+            />
           ) : (
             <Button
               type="button"
@@ -998,13 +1042,12 @@ export function DemoChallengeDetailsView({
                   const row = data.challenges.find((r) => r.id === challenge.id);
                   if (row) {
                     row.status = 'completed';
-                    row.publishedToMaktaba = true;
                     row.timelineLabel = 'Completed';
                   }
-                }, 'Challenge completed and published to Maktaba.')
+                }, 'Challenge marked completed.')
               }
             >
-              Publish accepted to Maktaba
+              Mark complete
             </Button>
           )}
         </div>

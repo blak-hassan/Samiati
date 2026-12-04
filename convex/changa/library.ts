@@ -1,10 +1,11 @@
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import { query, type QueryCtx } from '../_generated/server';
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import { isCapabilityEnabled } from '../lib/capabilities';
 import { getCurrentUser } from '../users/utils';
-import { getCurrentSourceRights } from './rights';
+import { getCurrentSourceRights, matchesCurrentReleasePayload } from './rights';
+import { maktabaLanguageName, maktabaSearchText } from '../../src/lib/maktabaLanguages';
 
 const MAX_PAGE_SIZE = 50;
 
@@ -19,8 +20,20 @@ async function requireLibraryAccount(ctx: QueryCtx) {
   if (!user || user.isGuest) throw new Error('Sign in to browse community datasets');
 }
 
+async function completedReleaseCampaign(ctx: QueryCtx, releaseId: Id<'changaDatasetReleases'>) {
+  const campaigns = await ctx.db
+    .query('changaCampaigns')
+    .withIndex('by_publishedReleaseId', (q) => q.eq('publishedReleaseId', releaseId))
+    .take(2);
+  return campaigns.length === 1 && campaigns[0].status === 'completed' ? campaigns[0] : null;
+}
+
 /** A release membership alone never proves that an example is still public. */
-async function publicExample(ctx: QueryCtx, example: Doc<'changaCuratedExamples'>) {
+async function publicExample(
+  ctx: QueryCtx,
+  example: Doc<'changaCuratedExamples'>,
+  campaignId: Id<'changaCampaigns'>
+) {
   if (example.releaseStatus !== 'exported' || !example.datasetReleaseId) return null;
   const members = await ctx.db
     .query('changaReleaseMembers')
@@ -31,6 +44,7 @@ async function publicExample(ctx: QueryCtx, example: Doc<'changaCuratedExamples'
   const rights = await getCurrentSourceRights(ctx.db, example.sourceSubmissionId);
   if (
     !rights ||
+    rights.source.recordingMode ||
     rights.source.status !== 'curated' ||
     rights.source.curatedExampleId !== example._id ||
     rights.source.correctionSuccessorId ||
@@ -46,29 +60,37 @@ async function publicExample(ctx: QueryCtx, example: Doc<'changaCuratedExamples'
   // Legacy curated copies have no revision field. Compare the complete copied
   // payload to its current source and require the source's active copy pointer;
   // a changed/corrected source cannot make an obsolete copy public here.
-  const source = rights.source;
-  if (
-    source.languageCode !== example.languageCode ||
-    source.dialectCode !== example.dialectCode ||
-    source.regionCode !== example.regionCode ||
-    source.sourceText !== example.sourceText ||
-    source.targetText !== example.targetText ||
-    source.transcriptText !== example.transcriptText ||
-    source.contextNote !== example.contextText
-  ) {
-    return null;
-  }
+  if (!matchesCurrentReleasePayload(rights.source, example)) return null;
+  const task = await ctx.db.get(rights.source.taskId);
+  if (task?.campaignId !== campaignId) return null;
 
-  const release = await ctx.db.get(example.datasetReleaseId);
-  return release ? { release, member: members[0], license: source.license } : null;
+  return { member: members[0], license: rights.source.license };
 }
 
 export const getLibraryAvailability = query({
   args: {},
-  handler: async () => ({
-    datasetReleaseEnabled: isCapabilityEnabled('datasetRelease'),
-  }),
+  handler: async (ctx) => {
+    const datasetReleaseEnabled = isCapabilityEnabled('datasetRelease');
+    if (!datasetReleaseEnabled) return { datasetReleaseEnabled };
+    const user = await getCurrentUser(ctx);
+    return { datasetReleaseEnabled, accountReady: Boolean(user && !user.isGuest) };
+  },
 });
+
+function releaseSummary(
+  release: Doc<'changaDatasetReleases'>,
+  challengeTitle: string,
+  languageCode: string
+) {
+  return {
+    _id: release._id,
+    name: release.name,
+    challengeTitle,
+    version: release.version,
+    languageScope: [languageCode],
+    createdAt: release.createdAt,
+  };
+}
 
 /**
  * Scan exported examples, rather than trusting denormalized release counts.
@@ -78,45 +100,62 @@ export const getLibraryAvailability = query({
  * omitted because a bounded scan cannot prove an exact current public total.
  */
 export const listDatasetReleases = query({
-  args: { paginationOpts: paginationOptsValidator },
+  args: {
+    paginationOpts: paginationOptsValidator,
+    search: v.optional(v.string()),
+    language: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     checkPageSize(args.paginationOpts.numItems);
+    if ((args.search?.length ?? 0) > 120 || (args.language?.length ?? 0) > 128)
+      throw new Error('Library search filters are too long');
     if (!isCapabilityEnabled('datasetRelease')) {
       return { page: [], isDone: true, continueCursor: '', capabilityEnabled: false };
     }
     await requireLibraryAccount(ctx);
+    const search = maktabaSearchText(args.search ?? '');
+    const language = maktabaSearchText(args.language ?? '');
     const result = await ctx.db
       .query('changaCuratedExamples')
       .withIndex('by_releaseStatus_createdAt', (q) => q.eq('releaseStatus', 'exported'))
       .order('desc')
       .paginate(args.paginationOpts);
-    const releases = new Map<
+    const releases = new Map<string, ReturnType<typeof releaseSummary>>();
+    const sourceReleases = new Map<
       string,
-      {
-        _id: Doc<'changaDatasetReleases'>['_id'];
-        name: string;
-        version: string;
-        languageScope: string[];
-        createdAt: number;
-      }
+      { release: Doc<'changaDatasetReleases'>; campaign: Doc<'changaCampaigns'> } | null
     >();
     for (const example of result.page) {
-      const eligible = await publicExample(ctx, example);
-      if (!eligible) continue;
-      const { release } = eligible;
+      if (!example.datasetReleaseId) continue;
+      const code = maktabaSearchText(example.languageCode);
+      const name = maktabaSearchText(maktabaLanguageName(example.languageCode));
+      if (language && language !== code && language !== name) continue;
+      if (!sourceReleases.has(example.datasetReleaseId)) {
+        const campaign = await completedReleaseCampaign(ctx, example.datasetReleaseId);
+        const release = campaign ? await ctx.db.get(example.datasetReleaseId) : null;
+        sourceReleases.set(
+          example.datasetReleaseId,
+          campaign && release ? { release, campaign } : null
+        );
+      }
+      const source = sourceReleases.get(example.datasetReleaseId);
+      if (!source) continue;
+      const { release, campaign } = source;
+      if (
+        search &&
+        !maktabaSearchText(
+          [release.name, release.version, code, name, campaign.title].join(' ')
+        ).includes(search)
+      )
+        continue;
+      if (!(await publicExample(ctx, example, campaign._id))) continue;
       const summary = releases.get(release._id);
       if (summary) {
         if (!summary.languageScope.includes(example.languageCode)) {
           summary.languageScope.push(example.languageCode);
         }
       } else {
-        releases.set(release._id, {
-          _id: release._id,
-          name: release.name,
-          version: release.version,
-          languageScope: [example.languageCode],
-          createdAt: release.createdAt,
-        });
+        releases.set(release._id, releaseSummary(release, campaign.title, example.languageCode));
       }
     }
     return { ...result, page: [...releases.values()], capabilityEnabled: true };
@@ -125,8 +164,9 @@ export const listDatasetReleases = query({
 
 export const listDatasetExamples = query({
   args: {
-    releaseId: v.id('changaDatasetReleases'),
+    releaseId: v.string(),
     paginationOpts: paginationOptsValidator,
+    includeReleaseSummary: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     checkPageSize(args.paginationOpts.numItems);
@@ -134,15 +174,20 @@ export const listDatasetExamples = query({
       return { page: [], isDone: true, continueCursor: '', capabilityEnabled: false };
     }
     await requireLibraryAccount(ctx);
+    const releaseId = ctx.db.normalizeId('changaDatasetReleases', args.releaseId);
+    const campaign = releaseId ? await completedReleaseCampaign(ctx, releaseId) : null;
+    const release = releaseId && campaign ? await ctx.db.get(releaseId) : null;
+    if (!releaseId || !campaign || !release)
+      return { page: [], isDone: true, continueCursor: '', capabilityEnabled: true };
     const result = await ctx.db
       .query('changaReleaseMembers')
-      .withIndex('by_release', (q) => q.eq('releaseId', args.releaseId))
+      .withIndex('by_release', (q) => q.eq('releaseId', releaseId))
       .paginate(args.paginationOpts);
     const page = [];
     for (const member of result.page) {
       const example = await ctx.db.get(member.exampleId);
-      if (!example || example.datasetReleaseId !== args.releaseId) continue;
-      const eligible = await publicExample(ctx, example);
+      if (!example || example.datasetReleaseId !== releaseId) continue;
+      const eligible = await publicExample(ctx, example, campaign._id);
       if (!eligible || eligible.member._id !== member._id) continue;
       page.push({
         _id: example._id,
@@ -156,6 +201,9 @@ export const listDatasetExamples = query({
         contextText: example.contextText,
         split: member.split,
         license: eligible.license,
+        ...(args.includeReleaseSummary
+          ? { release: releaseSummary(release, campaign.title, example.languageCode) }
+          : {}),
       });
     }
     return { ...result, page, capabilityEnabled: true };

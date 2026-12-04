@@ -58,6 +58,19 @@ export async function getCurrentSourceRights(
     return { source, grant };
 }
 
+export function matchesCurrentReleasePayload(
+    source: Doc<"changaSubmissions">,
+    example: Doc<"changaCuratedExamples">,
+): boolean {
+    return source.languageCode === example.languageCode &&
+        source.dialectCode === example.dialectCode &&
+        source.regionCode === example.regionCode &&
+        source.sourceText === example.sourceText &&
+        source.targetText === example.targetText &&
+        source.transcriptText === example.transcriptText &&
+        source.contextNote === example.contextText;
+}
+
 export function validatedLimit(limit: number | undefined): number {
     const value = limit ?? 50;
     if (!Number.isInteger(value) || value < 1 || value > MAX_CANDIDATE_LIMIT) {

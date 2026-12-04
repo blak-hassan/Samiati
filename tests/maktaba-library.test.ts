@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
+import type { FunctionReturnType } from 'convex/server';
 import schema from '../convex/schema';
 import { api } from '../convex/_generated/api';
 
@@ -20,15 +21,6 @@ async function fixture() {
       role: 'member',
       isGuest: false,
     });
-    const taskId = await ctx.db.insert('changaTasks', {
-      taskType: 'phrase_translation',
-      languageCode: 'sw',
-      priority: 'normal',
-      status: 'open',
-      targetSubmissionCount: 10,
-      targetValidationCount: 0,
-      createdAt: 1,
-    });
     const releaseId = await ctx.db.insert('changaDatasetReleases', {
       name: 'Community Swahili',
       version: '1.0',
@@ -38,6 +30,29 @@ async function fixture() {
       criteria: 'Private criteria',
       createdAt: 1,
       createdBy: userId,
+    });
+    const campaignId = await ctx.db.insert('changaCampaigns', {
+      title: 'Greetings Sprint',
+      description: 'Collect Swahili greetings',
+      taskTypes: ['phrase_translation'],
+      goalCount: 10,
+      currentCount: 10,
+      languageCode: 'sw',
+      startAt: 1,
+      status: 'completed',
+      publishedReleaseId: releaseId,
+      createdAt: 1,
+      createdBy: userId,
+    });
+    const taskId = await ctx.db.insert('changaTasks', {
+      campaignId,
+      taskType: 'phrase_translation',
+      languageCode: 'sw',
+      priority: 'normal',
+      status: 'open',
+      targetSubmissionCount: 10,
+      targetValidationCount: 0,
+      createdAt: 1,
     });
     const submissionId = await ctx.db.insert('changaSubmissions', {
       taskId,
@@ -87,7 +102,16 @@ async function fixture() {
       split: 'train',
       addedAt: 1,
     });
-    return { userId, releaseId, submissionId, exampleId, consentId, membershipId };
+    return {
+      userId,
+      campaignId,
+      taskId,
+      releaseId,
+      submissionId,
+      exampleId,
+      consentId,
+      membershipId,
+    };
   });
   return { t, ...ids, account: t.withIdentity({ subject: 'member' }) };
 }
@@ -112,6 +136,7 @@ describe('Maktaba community dataset library', () => {
       {
         _id: f.releaseId,
         name: 'Community Swahili',
+        challengeTitle: 'Greetings Sprint',
         version: '1.0',
         languageScope: ['sw'],
         createdAt: 1,
@@ -130,6 +155,41 @@ describe('Maktaba community dataset library', () => {
       },
     ]);
     expect(JSON.stringify([releases, examples])).not.toMatch(/Private|private-language|9999/);
+  });
+
+  it.each(['draft', 'active', 'paused', 'archived'] as const)(
+    'hides releases from %s challenges in the catalog and on direct links',
+    async (status) => {
+      const f = await fixture();
+      await f.t.run((ctx) => ctx.db.patch(f.campaignId, { status }));
+      for (const result of await results(f)) expect(result.page).toEqual([]);
+    }
+  );
+
+  it('hides standalone approved exports even with valid rights and release membership', async () => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch(f.campaignId, { publishedReleaseId: undefined }));
+    for (const result of await results(f)) expect(result.page).toEqual([]);
+  });
+
+  it('excludes an approved record attached to the wrong challenge release', async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      const otherCampaignId = await ctx.db.insert('changaCampaigns', {
+        title: 'Unrelated challenge',
+        description: 'Collect useful phrases',
+        taskTypes: ['phrase_translation'],
+        goalCount: 10,
+        currentCount: 10,
+        languageCode: 'sw',
+        startAt: 1,
+        status: 'completed',
+        createdAt: 1,
+        createdBy: f.userId,
+      });
+      await ctx.db.patch(f.taskId, { campaignId: otherCampaignId });
+    });
+    for (const result of await results(f)) expect(result.page).toEqual([]);
   });
 
   it.each(['public_release', 'commercial_use'] as const)(
@@ -203,6 +263,87 @@ describe('Maktaba community dataset library', () => {
       paginationOpts: { numItems: 1, cursor: next.continueCursor },
     });
     expect(final.isDone).toBe(true);
+  });
+
+  it('searches eligible names and languages past several catalog pages', async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      for (let copy = 2; copy <= 7; copy++) {
+        await ctx.db.insert('changaCuratedExamples', {
+          sourceSubmissionId: f.submissionId,
+          exampleType: 'parallel_text',
+          languageCode: 'sw',
+          sourceText: 'Ineligible copy',
+          releaseStatus: 'exported',
+          datasetReleaseId: f.releaseId,
+          createdAt: copy,
+        });
+      }
+    });
+    let cursor: string | null = null;
+    for (let checked = 0; checked < 7; checked++) {
+      const result: FunctionReturnType<typeof api.changa.library.listDatasetReleases> =
+        await f.account.query(api.changa.library.listDatasetReleases, {
+          paginationOpts: { numItems: 1, cursor },
+          search: 'community swahili',
+          language: 'Kiswahili',
+        });
+      expect(result.page.map(({ _id }) => _id)).toEqual(checked === 6 ? [f.releaseId] : []);
+      expect(result.isDone).toBe(false);
+      cursor = result.continueCursor;
+    }
+    await expect(
+      f.account.query(api.changa.library.listDatasetReleases, {
+        paginationOpts: { numItems: 1, cursor },
+        search: 'community swahili',
+        language: 'Kiswahili',
+      })
+    ).resolves.toMatchObject({ page: [], isDone: true });
+    await expect(
+      f.account.query(api.changa.library.listDatasetReleases, {
+        paginationOpts: page,
+        search: 'private-language',
+      })
+    ).resolves.toMatchObject({ page: [], isDone: true });
+    await expect(
+      f.account.query(api.changa.library.listDatasetReleases, {
+        paginationOpts: page,
+        language: 'English',
+      })
+    ).resolves.toMatchObject({ page: [], isDone: true });
+    await expect(
+      f.account.query(api.changa.library.listDatasetReleases, {
+        paginationOpts: page,
+        search: 'Greetings Sprint',
+      })
+    ).resolves.toMatchObject({ page: [{ _id: f.releaseId }], isDone: true });
+  });
+
+  it('resolves shared dataset details independently of catalog pages and closes access on revocation', async () => {
+    const f = await fixture();
+    const linked = (releaseId: string) =>
+      f.account.query(api.changa.library.listDatasetExamples, {
+        releaseId,
+        includeReleaseSummary: true,
+        paginationOpts: page,
+      });
+    await expect(linked(f.releaseId)).resolves.toMatchObject({
+      page: [
+        {
+          targetText: 'Habari',
+          release: { _id: f.releaseId, version: '1.0', languageScope: ['sw'] },
+        },
+      ],
+    });
+    await expect(linked('unrecognized-id')).resolves.toMatchObject({ page: [], isDone: true });
+    await f.t.run(async (ctx) => ctx.db.patch(f.consentId, { revokedAt: Date.now() }));
+    await expect(linked(f.releaseId)).resolves.toMatchObject({ page: [], isDone: true });
+  });
+
+  it('excludes Changa private review recordings even from otherwise eligible releases', async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => ctx.db.patch(f.submissionId, { recordingMode: 'pronunciation' }));
+    for (const result of await results(f)) expect(result.page).toEqual([]);
   });
 
   it('requires a signed-in, registered non-guest account while enabled', async () => {

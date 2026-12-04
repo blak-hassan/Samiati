@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from 'convex/react';
-import { ClipboardCheck, Flag, History, Settings } from 'lucide-react';
+import { ClipboardCheck, Flag, Settings } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -132,9 +132,6 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
                 </Link>
               </Button>
             )}
-            <Button variant="outline" className="min-h-11" onClick={openActivity}>
-              <History aria-hidden="true" /> My activity
-            </Button>
           </div>
         }
       />

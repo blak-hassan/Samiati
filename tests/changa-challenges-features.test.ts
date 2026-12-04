@@ -362,14 +362,52 @@ describe('Challenges end-to-end capabilities', () => {
       totalChallengeConversions: 1,
     });
 
-    // 5. Publish accepted items directly into Maktaba dataset release
-    const published = await admin.mutation(api.changa.admin.publishChallengeToMaktaba, {
+    // 5. Finish the challenge before publishing its eligible records.
+    const release = {
       expectedClerkId: 'admin',
       campaignId,
       releaseName: 'Coastal Swahili Pack',
       version: 'coastal-sw-v1',
       releaseNotes: 'Verified community phrases.',
+    };
+    await expect(admin.mutation(api.changa.admin.publishChallengeToMaktaba, release)).rejects.toThrow(
+      'Only completed challenges'
+    );
+    await admin.mutation(api.changa.admin.updateCampaign, {
+      expectedClerkId: 'admin',
+      campaignId,
+      status: 'completed',
     });
+    // Large draft queues must not crowd accepted submissions out of a release.
+    await t.run(async (ctx) => {
+      for (let draft = 0; draft < 501; draft++) {
+        const submissionId = await ctx.db.insert('changaSubmissions', {
+          taskId: batch.taskIds[0],
+          userId: ids.aliceId,
+          submissionType: 'phrase_translation',
+          languageCode: 'sw',
+          consent: {
+            isGranted: false,
+            allowTraining: false,
+            allowResearch: false,
+            allowPublicAttribution: false,
+            grantedAt: now,
+          },
+          license: 'internal',
+          status: 'draft',
+          updatedAt: now,
+        });
+        await ctx.db.insert('changaTaskClaims', {
+          taskId: batch.taskIds[0],
+          userId: ids.aliceId,
+          submissionId,
+          status: 'expired',
+          claimedAt: now - 2000,
+          expiresAt: now - 1000,
+        });
+      }
+    });
+    const published = await admin.mutation(api.changa.admin.publishChallengeToMaktaba, release);
     expect(published).toMatchObject({
       exportedCount: 2, // Alice public + Hidden public
       candidateCount: 1, // Alice internal training-only
@@ -386,6 +424,9 @@ describe('Challenges end-to-end capabilities', () => {
       paginationOpts: { numItems: 20, cursor: null },
     });
     expect(maktabaExamples.page).toHaveLength(2);
+    await expect(
+      admin.mutation(api.changa.admin.publishChallengeToMaktaba, { ...release, version: 'retry' })
+    ).rejects.toThrow('already has a Maktaba dataset');
 
     // 6. Completed challenge appears in listCompletedCampaigns with publishedReleaseId
     const completed = await alice.query(api.changa.campaigns.listCompletedCampaigns, {
@@ -403,11 +444,29 @@ describe('Challenges end-to-end capabilities', () => {
     });
 
     // 7. Cron completes expired active challenges
-    await t.run((ctx) => ctx.db.patch(otherCampaignId, { endAt: Date.now() - 1000 }));
+    await t.run((ctx) =>
+      ctx.db.patch(otherCampaignId, { startAt: Date.now() - 2000, endAt: Date.now() - 1000 })
+    );
     const completedCount = await t.mutation(internal.changa.campaigns.completeExpiredCampaigns, {});
     expect(completedCount).toBe(1);
     const updatedOther = await t.run((ctx) => ctx.db.get(otherCampaignId));
     expect(updatedOther?.status).toBe('completed');
+    await expect(
+      admin.mutation(api.changa.admin.publishChallengeToMaktaba, {
+        ...release,
+        campaignId: otherCampaignId,
+        version: 'empty-challenge-v1',
+      })
+    ).rejects.toThrow('no records eligible for public release');
+    const emptyRelease = await t.run(async (ctx) => ({
+      campaign: await ctx.db.get(otherCampaignId),
+      release: await ctx.db
+        .query('changaDatasetReleases')
+        .withIndex('by_version', (q) => q.eq('version', 'empty-challenge-v1'))
+        .first(),
+    }));
+    expect(emptyRelease.campaign?.publishedReleaseId).toBeUndefined();
+    expect(emptyRelease.release).toBeNull();
     expect(hidden).toBeTruthy();
   });
 

@@ -1144,7 +1144,7 @@ function AdminWorkspace({
               )}
 
               {canWrite &&
-                ['active', 'paused', 'completed'].includes(campaign.status) &&
+                campaign.status === 'completed' &&
                 !campaign.publishedReleaseId && (
                   <div className="border-t border-border/60 pt-3">
                     {publishingId === campaign._id ? (
@@ -1170,7 +1170,7 @@ function AdminWorkspace({
                                 candidateCount: number;
                                 skippedCount: number;
                               };
-                              return `Published to Maktaba: ${r.exportedCount} public records, ${r.candidateCount} training candidates, ${r.skippedCount} skipped for consent.`;
+                              return `Published to Maktaba: ${r.exportedCount} public records, ${r.candidateCount} training candidates, ${r.skippedCount} skipped.`;
                             }
                           );
                         }}

@@ -261,7 +261,7 @@ describe('connected Changa consumer screens', () => {
     expect(activeArgs(names.tasks).at(-1)).toMatchObject({ excludeTaskIds: ['task-a'] });
     answers[names.tasks] = { page: [], isDone: false, continueCursor: 'page-two' };
     act(() => button('Skip this task')?.click());
-    expect(button('Find more tasks')).not.toBeUndefined();
+    expect(button('Find more tasks')).toBeDefined();
     act(() => button('Find more tasks')?.click());
     expect(activeArgs(names.tasks).at(-1)).toMatchObject({
       paginationOpts: { cursor: 'page-two', numItems: 6 },
@@ -287,7 +287,7 @@ describe('connected Changa consumer screens', () => {
     expect(container.textContent).toContain('reviewing contributions');
     act(() => button('Skip this task')?.click());
     expect(container.querySelector('textarea')).toBeNull();
-    expect(button('View my activity')).not.toBeUndefined();
+    expect(button('View my activity')).toBeUndefined();
   });
 
   it('reopens this account’s unsynced task before a changed recommendation', () => {
@@ -359,7 +359,7 @@ describe('connected Changa consumer screens', () => {
       expect(container.textContent).toContain('Keep my unsent words');
       expect(container.textContent).toContain('could not be reopened');
       expect(container.textContent).toContain('Available prompt');
-      expect(button('Retry saved task')).not.toBeUndefined();
+      expect(button('Retry saved task')).toBeDefined();
     }
   );
 

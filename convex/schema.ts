@@ -436,6 +436,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_status', ['status'])
+    .index('by_publishedReleaseId', ['publishedReleaseId'])
     .index('by_language_status_endAt', ['languageCode', 'status', 'endAt'])
     .index('by_language_status', ['languageCode', 'status']),
 
@@ -682,6 +683,7 @@ export default defineSchema({
     completedAt: v.optional(v.number()),
   })
     .index('by_submission', ['submissionId'])
+    .index('by_submission_status', ['submissionId', 'status'])
     .index('by_status', ['status']),
 
   changaConsentPolicies: defineTable({

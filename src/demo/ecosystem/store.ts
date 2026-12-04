@@ -66,6 +66,7 @@ export type DemoChallenge = {
   timelineLabel?: string;
   status?: 'active' | 'completed';
   publishedToMaktaba?: boolean;
+  publishedRecordIds?: string[];
   reviewQuorum?: number;
   participants: number;
   joined: boolean;
@@ -93,6 +94,17 @@ export type DemoEcosystem = {
   blocked: string[];
   muted: string[];
 };
+
+export function demoChallengeRecords(challenge: DemoChallenge, contributions: DemoContribution[]) {
+  return contributions.filter(
+    (item) =>
+      item.challengeId === challenge.id &&
+      item.status === 'Approved' &&
+      !item.recordingMode &&
+      (challenge.publishedRecordIds?.includes(item.id) ?? true)
+  );
+}
+
 export function seedDemoEcosystem(): DemoEcosystem {
   return {
     version: 1,
@@ -280,6 +292,26 @@ export function seedDemoEcosystem(): DemoEcosystem {
         status: 'Needs Revision',
         reviews: ['Otieno: Add when the expression is normally used.'],
       },
+      {
+        id: 'demo-greetings-1',
+        challengeId: 'demo-challenge-4',
+        title: 'Good morning',
+        text: 'Habari za asubuhi?',
+        language: 'Kiswahili',
+        type: 'Translation',
+        status: 'Approved',
+        reviews: [],
+      },
+      {
+        id: 'demo-greetings-2',
+        challengeId: 'demo-challenge-4',
+        title: 'Welcome home',
+        text: 'Karibu nyumbani.',
+        language: 'Kiswahili',
+        type: 'Translation',
+        status: 'Approved',
+        reviews: [],
+      },
     ],
     challenges: [
       {
@@ -366,6 +398,7 @@ export function seedDemoEcosystem(): DemoEcosystem {
         timelineLabel: 'Completed',
         status: 'completed',
         publishedToMaktaba: true,
+        publishedRecordIds: ['demo-greetings-1', 'demo-greetings-2'],
         reviewQuorum: 2,
         participants: 31,
         joined: true,
@@ -463,9 +496,27 @@ function hydrateDemoEcosystem(raw: DemoEcosystem): DemoEcosystem {
   if (completedStarter && !hydratedChallenges.some((item) => item.status === 'completed')) {
     hydratedChallenges.push(completedStarter);
   }
+  const existingRecords = new Set(raw.contributions.map((item) => item.id));
+  const existingStarter = raw.challenges.find((item) => item.id === completedStarter?.id);
+  const hydrateStarterRecords =
+    hydratedChallenges.some((item) => item.id === completedStarter?.id) &&
+    (!existingStarter || (existingStarter.publishedToMaktaba && !existingStarter.publishedRecordIds));
+  const contributions = hydrateStarterRecords
+    ? [
+        ...raw.contributions,
+        ...starter.contributions.filter(
+          (item) => item.challengeId === completedStarter?.id && !existingRecords.has(item.id)
+        ),
+      ]
+    : raw.contributions;
   return {
     ...raw,
-    challenges: hydratedChallenges,
+    contributions,
+    challenges: hydratedChallenges.map((item) =>
+      item.status === 'completed' && item.publishedToMaktaba && !item.publishedRecordIds
+        ? { ...item, publishedRecordIds: demoChallengeRecords(item, contributions).map(({ id }) => id) }
+        : item
+    ),
     auditLog: Array.isArray(raw.auditLog) ? raw.auditLog : [],
     reviewStats:
       typeof raw.reviewStats?.reviewed === 'number' &&

@@ -21,6 +21,28 @@ const PHRASES: Record<string, string> = {
   Dholuo: 'Idhi nade?',
 };
 
+const CUSTOM_PROMPT_VALUE = '__custom__';
+
+const TEXT_PROMPT_SUGGESTIONS = [
+  'A greeting used at home, and when you would say it',
+  'A phrase used at the market to ask the price of something',
+  'A warm way to welcome a visitor into your home',
+  'A saying elders use to give advice or encouragement',
+  'How you ask someone how their day has been',
+  'A phrase used to wish someone a safe journey',
+  'A common expression used during meals or celebrations',
+  'A polite way to ask for help in your community',
+];
+
+const PRONUNCIATION_PROMPT_SUGGESTIONS = [
+  'A word for “home” in your language',
+  'How you say “thank you” warmly',
+  'A word for “water” used in everyday life',
+  'A local name for a common food',
+  'A word elders use that young people should know',
+  'How you greet someone in the morning',
+];
+
 export function DemoRecordingPlayback({ entry }: { entry: DemoContribution }) {
   const { recording, status } = useChangaRecordingDraft('demo-changa', entry.id);
   return recording ? (
@@ -51,15 +73,26 @@ export function DemoChangaContribution({
   const [keep, setKeep] = useState(false);
   const [recordingActive, setRecordingActive] = useState(false);
   const [saved, setSaved] = useState(Boolean(entry));
+  const [promptChoice, setPromptChoice] = useState<string>(TEXT_PROMPT_SUGGESTIONS[0]);
+  const [customPrompt, setCustomPrompt] = useState('');
   const audio = useChangaRecordingDraft('demo-changa', id);
   const read = format === 'read_phrase';
   const editable = phase === 'Draft' || phase === 'Needs Revision';
-  const ready = (read || !!answer.trim()) && (format === 'text' || audio.status === 'saved');
+  const promptSuggestions =
+    format === 'pronunciation' ? PRONUNCIATION_PROMPT_SUGGESTIONS : TEXT_PROMPT_SUGGESTIONS;
+  const activePromptChoice =
+    promptChoice === CUSTOM_PROMPT_VALUE || promptSuggestions.includes(promptChoice)
+      ? promptChoice
+      : promptSuggestions[0];
   const prompt = read
     ? PHRASES[language]
-    : format === 'pronunciation'
-      ? 'What word do you use for “home”?'
-      : 'Share a familiar greeting and when you would use it.';
+    : activePromptChoice === CUSTOM_PROMPT_VALUE
+      ? customPrompt.trim() || 'Describe what you want to contribute'
+      : activePromptChoice;
+  const ready =
+    (read || !!answer.trim()) &&
+    (format === 'text' || audio.status === 'saved') &&
+    (!read && activePromptChoice === CUSTOM_PROMPT_VALUE ? Boolean(customPrompt.trim()) : true);
 
   function save(submit: boolean) {
     if (recordingActive || (submit && (!keep || !ready))) return;
@@ -104,7 +137,15 @@ export function DemoChangaContribution({
             className="min-h-11 rounded-xl border bg-background px-3"
             onChange={(event) => {
               const value = event.target.value;
-              if (value === 'text' || isChangaRecordingMode(value)) setFormat(value);
+              if (value === 'text' || isChangaRecordingMode(value)) {
+                setFormat(value);
+                setPromptChoice(
+                  value === 'pronunciation'
+                    ? PRONUNCIATION_PROMPT_SUGGESTIONS[0]
+                    : TEXT_PROMPT_SUGGESTIONS[0]
+                );
+                setCustomPrompt('');
+              }
             }}
           >
             {Object.entries(CHANGA_FORMAT_LABELS).map(([value, label]) => (
@@ -117,7 +158,45 @@ export function DemoChangaContribution({
       </div>
       {editable ? (
         <>
-          <p className="rounded-xl bg-muted p-4 text-sm">{prompt}</p>
+          {read ? (
+            <p className="rounded-xl bg-muted p-4 text-sm">{prompt}</p>
+          ) : (
+            <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
+              <label className="grid gap-2 text-sm font-medium">
+                Samiati suggestion
+                <select
+                  value={activePromptChoice}
+                  disabled={!editable || recordingActive}
+                  className="min-h-11 rounded-xl border bg-background px-3 text-sm"
+                  onChange={(event) => setPromptChoice(event.target.value)}
+                >
+                  {promptSuggestions.map((suggestion) => (
+                    <option key={suggestion} value={suggestion}>
+                      {suggestion}
+                    </option>
+                  ))}
+                  <option value={CUSTOM_PROMPT_VALUE}>Write my own prompt…</option>
+                </select>
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Suggestions highlight language data Samiati needs. Pick one, or write your own.
+              </p>
+              {activePromptChoice === CUSTOM_PROMPT_VALUE ? (
+                <label className="grid gap-2 text-sm font-medium">
+                  Your prompt
+                  <textarea
+                    className="min-h-20 rounded-xl border bg-background p-3 text-sm"
+                    value={customPrompt}
+                    maxLength={280}
+                    placeholder="Describe what you want to contribute…"
+                    onChange={(event) => setCustomPrompt(event.target.value)}
+                  />
+                </label>
+              ) : (
+                <p className="text-sm text-foreground">{prompt}</p>
+              )}
+            </div>
+          )}
           {!read && (
             <label className="grid gap-2 text-sm font-medium">
               {format === 'pronunciation' ? 'Your local word' : 'Your answer'}

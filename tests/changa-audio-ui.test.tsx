@@ -20,8 +20,14 @@ vi.mock('convex/react', () => ({
 vi.mock('../src/hooks/useChangaPilotTelemetry', () => ({ useChangaPilotTelemetry: () => vi.fn() }));
 vi.mock('../src/hooks/useChangaDraft', () => ({
   useChangaDraft: () => ({
-    ready: true, answer: '', saving: false, submitting: false, isCurrent: () => true,
-    savedAt: 1, saveLatest: editor.save, submit: editor.submit,
+    ready: true,
+    answer: '',
+    saving: false,
+    submitting: false,
+    isCurrent: () => true,
+    savedAt: 1,
+    saveLatest: editor.save,
+    submit: editor.submit,
   }),
 }));
 
@@ -119,16 +125,26 @@ it('explains a denied permission and cleans up a pending microphone request afte
 });
 
 it('keeps a recorded take available when the contributor retries an upload', async () => {
-  editor.submit.mockRejectedValueOnce(new Error('Connection dropped')).mockResolvedValueOnce('submitted');
-  await act(async () => root.render(
-    <TaskContributionScreen
-      accountId="writer"
-      task={{ _id: 'phrase-task' as never, languageCode: 'sw', taskType: 'audio_reading', recordingMode: 'read_phrase', promptSourceText: 'Karibu nyumbani.' }}
-      canWrite
-      onNext={vi.fn()}
-      onComplete={vi.fn()}
-    />
-  ));
+  editor.submit
+    .mockRejectedValueOnce(new Error('Connection dropped'))
+    .mockResolvedValueOnce('submitted');
+  await act(async () =>
+    root.render(
+      <TaskContributionScreen
+        accountId="writer"
+        task={{
+          _id: 'phrase-task' as never,
+          languageCode: 'sw',
+          taskType: 'audio_reading',
+          recordingMode: 'read_phrase',
+          promptSourceText: 'Karibu nyumbani.',
+        }}
+        canWrite
+        onNext={vi.fn()}
+        onComplete={vi.fn()}
+      />
+    )
+  );
   expect(host.querySelector('textarea#changa-answer')).toBeNull();
   expect(button('Submit contribution').disabled).toBe(true);
   await act(async () => button('Record').click());
@@ -142,5 +158,9 @@ it('keeps a recorded take available when the contributor retries an upload', asy
   const take = editor.submit.mock.calls[0][1];
   expect(take.recording.clip.size).toBe(80);
   await act(async () => button('Retry submission').click());
-  expect(editor.submit).toHaveBeenNthCalledWith(2, { allowTraining: false, allowResearch: false }, take);
+  expect(editor.submit).toHaveBeenNthCalledWith(
+    2,
+    { allowTraining: false, allowResearch: false },
+    take
+  );
 });

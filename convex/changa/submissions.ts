@@ -214,11 +214,15 @@ export const getSubmission = query({
     if (
       !task ||
       task.taskType !== submission.submissionType ||
-      task.languageCode !== submission.languageCode
+      task.languageCode !== submission.languageCode ||
+      task.recordingMode !== submission.recordingMode
     )
       throw new Error('Submission task binding is invalid');
+    assertRecordingTaskContract(task);
 
-    const assets = await ctx.db
+    // The authenticated playback action supplies the bytes for these records.
+    // Storage identifiers are usable outside this authorization boundary.
+    const assets = submission.recordingMode ? [] : await ctx.db
       .query('changaSubmissionAssets')
       .withIndex('by_submission', (q) => q.eq('submissionId', args.submissionId))
       .take(101);
@@ -798,20 +802,20 @@ export const startClaimedSubmission = mutation({
 // review) when no unresolved quality flag exists, and curation additionally
 // requires the processing evidence produced by the worker.
 const submitArgs = {
-    submissionId: v.id('changaSubmissions'),
-    sourceText: v.optional(v.string()),
-    targetText: v.optional(v.string()),
-    transcriptText: v.optional(v.string()),
-    contextNote: v.optional(v.string()),
-    gloss: v.optional(v.string()),
-    partOfSpeech: v.optional(v.string()),
-    clientIdempotencyKey: v.optional(v.string()),
-    submitRequestKey: v.optional(v.string()),
-    pilotSessionId: v.optional(v.string()),
-    consent: v.optional(changaConsentValidator),
-    consentPolicyVersion: v.optional(v.string()),
-    expectedDraftVersion: v.optional(v.number()),
-    expectedClerkId: v.optional(v.string()),
+  submissionId: v.id('changaSubmissions'),
+  sourceText: v.optional(v.string()),
+  targetText: v.optional(v.string()),
+  transcriptText: v.optional(v.string()),
+  contextNote: v.optional(v.string()),
+  gloss: v.optional(v.string()),
+  partOfSpeech: v.optional(v.string()),
+  clientIdempotencyKey: v.optional(v.string()),
+  submitRequestKey: v.optional(v.string()),
+  pilotSessionId: v.optional(v.string()),
+  consent: v.optional(changaConsentValidator),
+  consentPolicyVersion: v.optional(v.string()),
+  expectedDraftVersion: v.optional(v.number()),
+  expectedClerkId: v.optional(v.string()),
 };
 const submitValidator = v.object(submitArgs);
 type SubmitArgs = Infer<typeof submitValidator>;
@@ -821,280 +825,291 @@ async function submitContribution(
   args: SubmitArgs,
   recording?: PrivateRecording
 ): Promise<Id<'changaSubmissions'>> {
-    requireCapability('changaIntake');
-    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    const user = access.account;
-    const submission = await ctx.db.get(args.submissionId);
-    if (!submission) throw new Error('Submission not found');
-    if (submission.userId !== user._id) {
-      throw new Error('Unauthorized: You can only update your own submissions');
-    }
-    if (isWithdrawn(submission)) throw new Error('Withdrawn drafts cannot be submitted');
-    if (args.expectedDraftVersion !== undefined) {
-      assertFiniteVersion(args.expectedDraftVersion);
-      if ((submission.draftVersion ?? 0) !== args.expectedDraftVersion)
-        throw new Error('Draft version conflict; reload before submitting');
-    }
-    if (args.submitRequestKey !== undefined) assertRequestKey(args.submitRequestKey);
-    const task = await ctx.db.get(submission.taskId);
-    if (!task) throw new Error('This task is no longer available');
-    if (task.domain === AI_CORRECTION_DOMAIN)
-      throw new Error('Feedback review tasks cannot be submitted as contributor work');
-    const language = requireChangaPilotTask(access, task.languageCode, task.taskType);
-    assertRecordingTaskContract(task);
-    if (submission.submissionType !== task.taskType || submission.languageCode !== language) {
-      throw new Error('Submission type or language does not match the task');
-    }
-    if (Boolean(task.recordingMode) !== Boolean(recording) || submission.recordingMode !== task.recordingMode)
-      throw new Error('Submit this task with its required contribution format');
-    if (recording) {
-      requireCapability('changaAudio');
-      requirePrivateRecordingConsent(args.consent);
-    }
+  requireCapability('changaIntake');
+  const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+  const user = access.account;
+  const submission = await ctx.db.get(args.submissionId);
+  if (!submission) throw new Error('Submission not found');
+  if (submission.userId !== user._id) {
+    throw new Error('Unauthorized: You can only update your own submissions');
+  }
+  if (isWithdrawn(submission)) throw new Error('Withdrawn drafts cannot be submitted');
+  if (args.expectedDraftVersion !== undefined) {
+    assertFiniteVersion(args.expectedDraftVersion);
+    if ((submission.draftVersion ?? 0) !== args.expectedDraftVersion)
+      throw new Error('Draft version conflict; reload before submitting');
+  }
+  if (args.submitRequestKey !== undefined) assertRequestKey(args.submitRequestKey);
+  const task = await ctx.db.get(submission.taskId);
+  if (!task) throw new Error('This task is no longer available');
+  if (task.domain === AI_CORRECTION_DOMAIN)
+    throw new Error('Feedback review tasks cannot be submitted as contributor work');
+  const language = requireChangaPilotTask(access, task.languageCode, task.taskType);
+  assertRecordingTaskContract(task);
+  if (submission.submissionType !== task.taskType || submission.languageCode !== language) {
+    throw new Error('Submission type or language does not match the task');
+  }
+  if (
+    Boolean(task.recordingMode) !== Boolean(recording) ||
+    submission.recordingMode !== task.recordingMode
+  )
+    throw new Error('Submit this task with its required contribution format');
+  if (recording) {
+    requireCapability('changaAudio');
+    requirePrivateRecordingConsent(args.consent);
+  }
 
-    let claimId = submission.taskClaimId;
-    if (!claimId) {
-      const claims = await ctx.db
-        .query('changaTaskClaims')
-        .withIndex('by_user_task', (q) => q.eq('userId', user._id).eq('taskId', task._id))
-        .take(101);
-      const links = claims.filter((claim) => claim.submissionId === submission._id);
-      if (claims.length > 100 || links.length !== 1)
-        throw new Error('Submission claim link is missing or ambiguous');
-      claimId = links[0]._id;
-    }
-    const claim = await ctx.db.get(claimId);
-    if (
-      !claim ||
-      claim.userId !== user._id ||
-      claim.taskId !== task._id ||
-      claim.submissionId !== submission._id
-    ) {
+  let claimId = submission.taskClaimId;
+  if (!claimId) {
+    const claims = await ctx.db
+      .query('changaTaskClaims')
+      .withIndex('by_user_task', (q) => q.eq('userId', user._id).eq('taskId', task._id))
+      .take(101);
+    const links = claims.filter((claim) => claim.submissionId === submission._id);
+    if (claims.length > 100 || links.length !== 1)
       throw new Error('Submission claim link is missing or ambiguous');
-    }
+    claimId = links[0]._id;
+  }
+  const claim = await ctx.db.get(claimId);
+  if (
+    !claim ||
+    claim.userId !== user._id ||
+    claim.taskId !== task._id ||
+    claim.submissionId !== submission._id
+  ) {
+    throw new Error('Submission claim link is missing or ambiguous');
+  }
 
-    const now = Date.now();
-    await requireEligibleTask(ctx, access, task, now, false);
-    await requireTaskCapacity(ctx, task, now, false);
-    const targetText = task.recordingMode === 'read_phrase' ? '' : args.targetText ?? submission.targetText ?? '';
-    const contextNote = args.contextNote ?? submission.contextNote;
-    const gloss = args.gloss ?? submission.gloss;
-    const partOfSpeech = args.partOfSpeech ?? submission.partOfSpeech;
-    assertTextLengths({ targetText, contextNote, gloss, partOfSpeech });
-    if (task.recordingMode !== 'read_phrase') ensureRequiredTaskAnswer(task.taskType, { targetText });
+  const now = Date.now();
+  await requireEligibleTask(ctx, access, task, now, false);
+  await requireTaskCapacity(ctx, task, now, false);
+  const targetText =
+    task.recordingMode === 'read_phrase' ? '' : (args.targetText ?? submission.targetText ?? '');
+  const contextNote = args.contextNote ?? submission.contextNote;
+  const gloss = args.gloss ?? submission.gloss;
+  const partOfSpeech = args.partOfSpeech ?? submission.partOfSpeech;
+  assertTextLengths({ targetText, contextNote, gloss, partOfSpeech });
+  if (task.recordingMode !== 'read_phrase') ensureRequiredTaskAnswer(task.taskType, { targetText });
 
-    const keyedRequest = args.submitRequestKey;
-    if (keyedRequest) {
-      const keyRows = await ctx.db
-        .query('changaSubmissions')
-        .withIndex('by_user_submit_key', (q) =>
-          q.eq('userId', user._id).eq('submitRequestKey', keyedRequest)
-        )
-        .take(2);
-      if (keyRows.length > 1) throw new Error('Submit request key history is ambiguous');
-      if (keyRows[0] && keyRows[0]._id !== submission._id)
-        throw new Error('Submit request key is already bound to another target');
-      if (
-        keyRows[0] &&
-        (submission.targetText !== targetText ||
-          submission.contextNote !== contextNote ||
-          submission.gloss !== gloss ||
-          submission.partOfSpeech !== partOfSpeech)
-      ) {
-        throw new Error('Submit request key was already used with different content');
-      }
-    }
-    if (submission.status !== 'draft') {
-      if (submission.status === 'submitted' || submission.status === 'in_validation' || (recording && keyedRequest && submission.submitRequestKey === keyedRequest)) {
-        if (keyedRequest && submission.submitRequestKey !== keyedRequest)
-          throw new Error('Submission was already completed with another request key');
-        if (
-          submission.targetText !== targetText ||
-          submission.contextNote !== contextNote ||
-          submission.gloss !== gloss ||
-          submission.partOfSpeech !== partOfSpeech
-        ) {
-          throw new Error('Submission was already completed with different content');
-        }
-        if (
-          args.consent &&
-          (args.consent.isGranted !== submission.consent.isGranted ||
-            args.consent.allowTraining !== submission.consent.allowTraining ||
-            args.consent.allowResearch !== submission.consent.allowResearch ||
-            args.consent.allowPublicAttribution !== submission.consent.allowPublicAttribution ||
-            args.consentPolicyVersion !== submission.consentPolicyVersion)
-        )
-          throw new Error('Submit request was already used with different consent');
-        if (recording) {
-          const asset = await ctx.db.query('changaSubmissionAssets').withIndex('by_submission', (q) => q.eq('submissionId', submission._id)).unique();
-          if (asset?.sha256 !== recording.sha256 || asset.mimeType !== recording.mimeType)
-            throw new Error('This request was already used for another recording');
-        }
-        return args.submissionId;
-      }
-      throw new Error('This submission is no longer editable');
-    }
-
-    const activePolicy = await getCurrentConsentPolicy(ctx.db);
-    const activePolicyVersion = activePolicy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION;
-    const template = task.templateId ? await ctx.db.get(task.templateId) : null;
-    const requiredScopes = new Set<string>([
-      ...(activePolicy?.requiredScopes ?? ['collection_storage']),
-      ...(template?.requiredConsentScopes ?? []),
-    ]);
-    const supportedScopes = new Set(['collection_storage', 'training', 'research']);
-    if ([...requiredScopes].some((scope) => !supportedScopes.has(scope))) {
-      throw new Error('This task requires consent scopes that the text pilot cannot record');
-    }
-
-    const records = await ctx.db
-      .query('changaConsentRecords')
-      .withIndex('by_user_submission', (q) =>
-        q.eq('userId', user._id).eq('submissionId', submission._id)
+  const keyedRequest = args.submitRequestKey;
+  if (keyedRequest) {
+    const keyRows = await ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_submit_key', (q) =>
+        q.eq('userId', user._id).eq('submitRequestKey', keyedRequest)
       )
       .take(2);
-    if (records.length > 1)
-      throw new Error('Consent history is ambiguous; submission cannot proceed');
-    const record = records[0];
-    let consent = args.consent;
-    let consentPolicyVersion = args.consentPolicyVersion;
-    if (consent && !consent.isGranted)
-      throw new Error('Explicit consent is required to submit this task');
-    if (consentPolicyVersion !== undefined && consentPolicyVersion !== activePolicyVersion) {
+    if (keyRows.length > 1) throw new Error('Submit request key history is ambiguous');
+    if (keyRows[0] && keyRows[0]._id !== submission._id)
+      throw new Error('Submit request key is already bound to another target');
+    if (
+      keyRows[0] &&
+      (submission.targetText !== targetText ||
+        submission.contextNote !== contextNote ||
+        submission.gloss !== gloss ||
+        submission.partOfSpeech !== partOfSpeech)
+    ) {
+      throw new Error('Submit request key was already used with different content');
+    }
+  }
+  if (submission.status !== 'draft') {
+    if (
+      submission.status === 'submitted' ||
+      submission.status === 'in_validation' ||
+      (recording && keyedRequest && submission.submitRequestKey === keyedRequest)
+    ) {
+      if (keyedRequest && submission.submitRequestKey !== keyedRequest)
+        throw new Error('Submission was already completed with another request key');
+      if (
+        submission.targetText !== targetText ||
+        submission.contextNote !== contextNote ||
+        submission.gloss !== gloss ||
+        submission.partOfSpeech !== partOfSpeech
+      ) {
+        throw new Error('Submission was already completed with different content');
+      }
+      if (
+        args.consent &&
+        (args.consent.isGranted !== submission.consent.isGranted ||
+          args.consent.allowTraining !== submission.consent.allowTraining ||
+          args.consent.allowResearch !== submission.consent.allowResearch ||
+          args.consent.allowPublicAttribution !== submission.consent.allowPublicAttribution ||
+          args.consentPolicyVersion !== submission.consentPolicyVersion)
+      )
+        throw new Error('Submit request was already used with different consent');
+      if (recording) {
+        const asset = await ctx.db
+          .query('changaSubmissionAssets')
+          .withIndex('by_submission', (q) => q.eq('submissionId', submission._id))
+          .unique();
+        if (asset?.sha256 !== recording.sha256 || asset.mimeType !== recording.mimeType)
+          throw new Error('This request was already used for another recording');
+      }
+      return args.submissionId;
+    }
+    throw new Error('This submission is no longer editable');
+  }
+
+  const activePolicy = await getCurrentConsentPolicy(ctx.db);
+  const activePolicyVersion = activePolicy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION;
+  const template = task.templateId ? await ctx.db.get(task.templateId) : null;
+  const requiredScopes = new Set<string>([
+    ...(activePolicy?.requiredScopes ?? ['collection_storage']),
+    ...(template?.requiredConsentScopes ?? []),
+  ]);
+  const supportedScopes = new Set(['collection_storage', 'training', 'research']);
+  if ([...requiredScopes].some((scope) => !supportedScopes.has(scope))) {
+    throw new Error('This task requires consent scopes that the text pilot cannot record');
+  }
+
+  const records = await ctx.db
+    .query('changaConsentRecords')
+    .withIndex('by_user_submission', (q) =>
+      q.eq('userId', user._id).eq('submissionId', submission._id)
+    )
+    .take(2);
+  if (records.length > 1)
+    throw new Error('Consent history is ambiguous; submission cannot proceed');
+  const record = records[0];
+  let consent = args.consent;
+  let consentPolicyVersion = args.consentPolicyVersion;
+  if (consent && !consent.isGranted)
+    throw new Error('Explicit consent is required to submit this task');
+  if (consentPolicyVersion !== undefined && consentPolicyVersion !== activePolicyVersion) {
+    throw new Error('This task needs the latest consent policy. Please refresh and try again.');
+  }
+  if (record) {
+    if (record.revokedAt !== undefined)
+      throw new Error('Revoked consent cannot be used to submit this task');
+    if (
+      record.policyVersion !== activePolicyVersion ||
+      submission.consentPolicyVersion !== activePolicyVersion
+    ) {
       throw new Error('This task needs the latest consent policy. Please refresh and try again.');
     }
-    if (record) {
-      if (record.revokedAt !== undefined)
-        throw new Error('Revoked consent cannot be used to submit this task');
-      if (
-        record.policyVersion !== activePolicyVersion ||
-        submission.consentPolicyVersion !== activePolicyVersion
-      ) {
-        throw new Error('This task needs the latest consent policy. Please refresh and try again.');
-      }
-      if (consent && consentPolicyVersion !== activePolicyVersion)
-        throw new Error('Consent policy version is required');
-      consent = consent ?? submission.consent;
-      consentPolicyVersion = consentPolicyVersion ?? submission.consentPolicyVersion;
-      if (!consent.isGranted || consentPolicyVersion !== activePolicyVersion)
-        throw new Error('Current explicit consent is required');
-      const expectedScopes = [
-        'collection_storage',
-        ...(consent.allowTraining ? ['training'] : []),
-        ...(consent.allowResearch ? ['research'] : []),
-      ].sort();
-      if (
-        [...record.scopes].sort().join('|') !== expectedScopes.join('|') ||
-        record.attributionPreference !== (consent.allowPublicAttribution ? 'public' : 'private') ||
-        [...requiredScopes].some(
-          (scope) => !record.scopes.includes(scope as (typeof record.scopes)[number])
-        )
-      ) {
-        throw new Error('Consent grant does not match the current task and submission snapshot');
-      }
-      if (
-        consent.isGranted !== submission.consent.isGranted ||
-        consent.allowTraining !== submission.consent.allowTraining ||
-        consent.allowResearch !== submission.consent.allowResearch ||
-        consent.allowPublicAttribution !== submission.consent.allowPublicAttribution
-      ) {
-        throw new Error('Consent snapshot cannot be changed after it was recorded');
-      }
-    } else {
-      if (!consent || !consent.isGranted || consentPolicyVersion !== activePolicyVersion) {
-        throw new Error('Current explicit consent is required to submit this draft');
-      }
-      const scopes: Array<'collection_storage' | 'training' | 'research'> = ['collection_storage'];
-      if (consent.allowTraining) scopes.push('training');
-      if (consent.allowResearch) scopes.push('research');
-      if (
-        [...requiredScopes].some(
-          (scope) => !scopes.includes(scope as 'collection_storage' | 'training' | 'research')
-        )
-      ) {
-        throw new Error('Consent is missing a required scope for this task');
-      }
-      if (
-        submission.consentPolicyVersion !== undefined &&
-        submission.consentPolicyVersion !== activePolicyVersion &&
-        args.consentPolicyVersion === undefined
-      ) {
-        throw new Error('This task needs the latest consent policy. Please refresh and try again.');
-      }
+    if (consent && consentPolicyVersion !== activePolicyVersion)
+      throw new Error('Consent policy version is required');
+    consent = consent ?? submission.consent;
+    consentPolicyVersion = consentPolicyVersion ?? submission.consentPolicyVersion;
+    if (!consent.isGranted || consentPolicyVersion !== activePolicyVersion)
+      throw new Error('Current explicit consent is required');
+    const expectedScopes = [
+      'collection_storage',
+      ...(consent.allowTraining ? ['training'] : []),
+      ...(consent.allowResearch ? ['research'] : []),
+    ].sort();
+    if (
+      [...record.scopes].sort().join('|') !== expectedScopes.join('|') ||
+      record.attributionPreference !== (consent.allowPublicAttribution ? 'public' : 'private') ||
+      [...requiredScopes].some(
+        (scope) => !record.scopes.includes(scope as (typeof record.scopes)[number])
+      )
+    ) {
+      throw new Error('Consent grant does not match the current task and submission snapshot');
     }
+    if (
+      consent.isGranted !== submission.consent.isGranted ||
+      consent.allowTraining !== submission.consent.allowTraining ||
+      consent.allowResearch !== submission.consent.allowResearch ||
+      consent.allowPublicAttribution !== submission.consent.allowPublicAttribution
+    ) {
+      throw new Error('Consent snapshot cannot be changed after it was recorded');
+    }
+  } else {
+    if (!consent || !consent.isGranted || consentPolicyVersion !== activePolicyVersion) {
+      throw new Error('Current explicit consent is required to submit this draft');
+    }
+    const scopes: Array<'collection_storage' | 'training' | 'research'> = ['collection_storage'];
+    if (consent.allowTraining) scopes.push('training');
+    if (consent.allowResearch) scopes.push('research');
+    if (
+      [...requiredScopes].some(
+        (scope) => !scopes.includes(scope as 'collection_storage' | 'training' | 'research')
+      )
+    ) {
+      throw new Error('Consent is missing a required scope for this task');
+    }
+    if (
+      submission.consentPolicyVersion !== undefined &&
+      submission.consentPolicyVersion !== activePolicyVersion &&
+      args.consentPolicyVersion === undefined
+    ) {
+      throw new Error('This task needs the latest consent policy. Please refresh and try again.');
+    }
+  }
 
-    const hourRows = await ctx.db
-      .query('changaSubmissions')
-      .withIndex('by_user_submittedAt', (q) =>
-        q.eq('userId', user._id).gt('submittedAt', now - VELOCITY_WINDOW_MS)
-      )
-      .take(MAX_SUBMISSIONS_PER_HOUR + 1);
-    const dayRows = await ctx.db
-      .query('changaSubmissions')
-      .withIndex('by_user_submittedAt', (q) =>
-        q.eq('userId', user._id).gt('submittedAt', now - DAY_WINDOW_MS)
-      )
-      .take(MAX_SUBMISSIONS_PER_DAY + 1);
-    if (hourRows.length >= MAX_SUBMISSIONS_PER_HOUR || dayRows.length >= MAX_SUBMISSIONS_PER_DAY) {
-      throw new Error('You have reached the submission limit for now. Please come back later.');
-    }
-    await requireTaskCapacity(ctx, task, now, false);
-    if (claim.status === 'released') throw new Error('Released claims cannot be reopened');
-    if (claim.status === 'submitted' && submission.status === 'draft') {
+  const hourRows = await ctx.db
+    .query('changaSubmissions')
+    .withIndex('by_user_submittedAt', (q) =>
+      q.eq('userId', user._id).gt('submittedAt', now - VELOCITY_WINDOW_MS)
+    )
+    .take(MAX_SUBMISSIONS_PER_HOUR + 1);
+  const dayRows = await ctx.db
+    .query('changaSubmissions')
+    .withIndex('by_user_submittedAt', (q) =>
+      q.eq('userId', user._id).gt('submittedAt', now - DAY_WINDOW_MS)
+    )
+    .take(MAX_SUBMISSIONS_PER_DAY + 1);
+  if (hourRows.length >= MAX_SUBMISSIONS_PER_HOUR || dayRows.length >= MAX_SUBMISSIONS_PER_DAY) {
+    throw new Error('You have reached the submission limit for now. Please come back later.');
+  }
+  await requireTaskCapacity(ctx, task, now, false);
+  if (claim.status === 'released') throw new Error('Released claims cannot be reopened');
+  if (claim.status === 'submitted' && submission.status === 'draft') {
+    await assertCanReacquireClaim(ctx, user._id, claim, now);
+    await requireTaskCapacity(ctx, task, now, true);
+    await ctx.db.patch(claim._id, { status: 'active', expiresAt: now + TASK_CLAIM_DURATION_MS });
+  } else if (claim.status !== 'active' || claim.expiresAt <= now) {
+    if (claim.status === 'expired' || claim.status === 'active') {
       await assertCanReacquireClaim(ctx, user._id, claim, now);
       await requireTaskCapacity(ctx, task, now, true);
-      await ctx.db.patch(claim._id, { status: 'active', expiresAt: now + TASK_CLAIM_DURATION_MS });
-    } else if (claim.status !== 'active' || claim.expiresAt <= now) {
-      if (claim.status === 'expired' || claim.status === 'active') {
-        await assertCanReacquireClaim(ctx, user._id, claim, now);
-        await requireTaskCapacity(ctx, task, now, true);
-        await ctx.db.patch(claim._id, {
-          status: 'active',
-          expiresAt: now + TASK_CLAIM_DURATION_MS,
-        });
-      } else {
-        throw new Error('Task claim is not available for submission');
-      }
-    }
-    const qualityFlags: string[] = [];
-    if (!record && consent && consentPolicyVersion) {
-      const scopes: Array<'collection_storage' | 'training' | 'research'> = ['collection_storage'];
-      if (consent.allowTraining) scopes.push('training');
-      if (consent.allowResearch) scopes.push('research');
-      await insertConsentRecord(ctx.db, {
-        userId: user._id,
-        submissionId: args.submissionId,
-        policyVersion: consentPolicyVersion,
-        scopes,
-        attributionPreference: consent.allowPublicAttribution ? 'public' : 'private',
+      await ctx.db.patch(claim._id, {
+        status: 'active',
+        expiresAt: now + TASK_CLAIM_DURATION_MS,
       });
+    } else {
+      throw new Error('Task claim is not available for submission');
     }
-    await recordPilotSubmission(ctx, user._id, now, args.pilotSessionId);
-    await ctx.db.patch(args.submissionId, {
-      targetText,
-      contextNote,
-      gloss,
-      partOfSpeech,
-      taskClaimId: claim._id,
-      consent,
-      consentPolicyVersion,
-      submitRequestKey: keyedRequest,
-      qualityFlags,
-      revision: (submission.revision ?? 0) + 1,
-      status: 'submitted',
-      submittedAt: now,
-      updatedAt: now,
+  }
+  const qualityFlags: string[] = [];
+  if (!record && consent && consentPolicyVersion) {
+    const scopes: Array<'collection_storage' | 'training' | 'research'> = ['collection_storage'];
+    if (consent.allowTraining) scopes.push('training');
+    if (consent.allowResearch) scopes.push('research');
+    await insertConsentRecord(ctx.db, {
+      userId: user._id,
+      submissionId: args.submissionId,
+      policyVersion: consentPolicyVersion,
+      scopes,
+      attributionPreference: consent.allowPublicAttribution ? 'public' : 'private',
     });
-    await ctx.db.patch(claim._id, { status: 'submitted', submissionId: submission._id });
-    if (recording) await attachPrivateRecording(ctx, submission._id, recording);
+  }
+  await recordPilotSubmission(ctx, user._id, now, args.pilotSessionId);
+  await ctx.db.patch(args.submissionId, {
+    targetText,
+    contextNote,
+    gloss,
+    partOfSpeech,
+    taskClaimId: claim._id,
+    consent,
+    consentPolicyVersion,
+    submitRequestKey: keyedRequest,
+    qualityFlags,
+    revision: (submission.revision ?? 0) + 1,
+    status: 'submitted',
+    submittedAt: now,
+    updatedAt: now,
+  });
+  await ctx.db.patch(claim._id, { status: 'submitted', submissionId: submission._id });
+  if (recording) await attachPrivateRecording(ctx, submission._id, recording);
 
-    // Enqueue the required processing runs, then run the deterministic
-    // checks inline so the submission can route to review (or stay
-    // submitted for human attention) with stored evidence.
-    await enqueueSubmissionProcessing(ctx.db, args.submissionId, task.taskType, Boolean(recording));
-    await runSubmissionChecks(ctx, args.submissionId);
+  // Enqueue the required processing runs, then run the deterministic
+  // checks inline so the submission can route to review (or stay
+  // submitted for human attention) with stored evidence.
+  await enqueueSubmissionProcessing(ctx.db, args.submissionId, task.taskType, Boolean(recording));
+  await runSubmissionChecks(ctx, args.submissionId);
 
-    return args.submissionId;
+  return args.submissionId;
 }
 
 export const submitSubmission = mutation({
@@ -1113,8 +1128,15 @@ export const submitAudioContribution = action({
     if (!args.submitRequestKey || args.expectedDraftVersion === undefined)
       throw new Error('A saved draft and submission request are required');
     const { submissionId, expectedClerkId, consent, consentPolicyVersion } = args;
-    return withPrivateRecording(ctx, { submissionId, expectedClerkId, consent, consentPolicyVersion }, { bytes, mimeType },
-      (recording) => ctx.runMutation(internal.changa.submissions.submitRecordedContribution, { ...args, recording })
+    return withPrivateRecording(
+      ctx,
+      { submissionId, expectedClerkId, consent, consentPolicyVersion },
+      { bytes, mimeType },
+      (recording) =>
+        ctx.runMutation(internal.changa.submissions.submitRecordedContribution, {
+          ...args,
+          recording,
+        })
     );
   },
 });
@@ -1133,8 +1155,12 @@ export const authorizeRecordingUpload = internalMutation({
     requirePrivateRecordingConsent(args.consent);
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const submission = await ctx.db.get(args.submissionId);
-    if (!submission || submission.userId !== access.account._id || !submission.recordingMode ||
-      (isWithdrawn(submission) && !(args.correction && submission.correctionSuccessorId)))
+    if (
+      !submission ||
+      submission.userId !== access.account._id ||
+      !submission.recordingMode ||
+      (isWithdrawn(submission) && !(args.correction && submission.correctionSuccessorId))
+    )
       throw new Error('This recording draft is unavailable');
     const task = await ctx.db.get(submission.taskId);
     if (!task || task.recordingMode !== submission.recordingMode)
@@ -1145,8 +1171,14 @@ export const authorizeRecordingUpload = internalMutation({
     if (
       args.consentPolicyVersion !== (policy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION) ||
       policy?.requiredScopes.some((scope) => scope !== 'collection_storage')
-    ) throw new Error('Review the current private recording consent before submitting');
-    const limit = await checkRateLimit(ctx.db, `changa-recording:${access.account._id}`, 15 * 60_000, 20);
+    )
+      throw new Error('Review the current private recording consent before submitting');
+    const limit = await checkRateLimit(
+      ctx.db,
+      `changa-recording:${access.account._id}`,
+      15 * 60_000,
+      20
+    );
     if (!limit.allowed) throw new Error('Too many recording uploads. Please try again later.');
     return null;
   },
@@ -1155,8 +1187,11 @@ export const authorizeRecordingUpload = internalMutation({
 export const discardUnusedRecording = internalMutation({
   args: { storageId: v.id('_storage') },
   handler: async (ctx, { storageId }) => {
-    const asset = await ctx.db.query('changaSubmissionAssets').withIndex('by_storage', (q) => q.eq('storageId', storageId)).first();
-    if (!asset && await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+    const asset = await ctx.db
+      .query('changaSubmissionAssets')
+      .withIndex('by_storage', (q) => q.eq('storageId', storageId))
+      .first();
+    if (!asset && (await ctx.db.system.get(storageId))) await ctx.storage.delete(storageId);
     return null;
   },
 });

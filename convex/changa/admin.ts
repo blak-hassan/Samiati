@@ -18,7 +18,11 @@ import {
   computeCampaignAccounting,
   validAccountingCampaign,
 } from './campaignAccounting';
-import { getCurrentSourceRights, transitionReleaseMembership } from './rights';
+import {
+  getCurrentSourceRights,
+  matchesCurrentReleasePayload,
+  transitionReleaseMembership,
+} from './rights';
 import { assertRecordingTaskContract, assertSafeCapacity, requireEligibleTask } from './taskLifecycle';
 import {
   changaCampaignStatusValidator,
@@ -687,8 +691,11 @@ export const publishChallengeToMaktaba = mutation({
     ) {
       throw new Error('Changa manager access denied');
     }
-    if (campaign.status === 'draft' || campaign.status === 'archived') {
-      throw new Error('Only active, paused, or completed challenges can be published to Maktaba');
+    if (campaign.status !== 'completed') {
+      throw new Error('Only completed challenges can be published to Maktaba');
+    }
+    if (campaign.publishedReleaseId) {
+      throw new Error('This challenge already has a Maktaba dataset');
     }
 
     const name = editableText(args.releaseName, 'Release name', 200);
@@ -716,26 +723,36 @@ export const publishChallengeToMaktaba = mutation({
     const tasks = await ctx.db
       .query('changaTasks')
       .withIndex('by_campaign_status', (q) => q.eq('campaignId', campaign._id))
-      .take(CAMPAIGN_ACCOUNTING_LIMITS.tasks);
+      .take(CAMPAIGN_ACCOUNTING_LIMITS.tasks + 1);
+    if (tasks.length > CAMPAIGN_ACCOUNTING_LIMITS.tasks) {
+      throw new Error('Challenge task budget exceeded');
+    }
 
     let exportedCount = 0;
     let candidateCount = 0;
     let skippedCount = 0;
-    let remaining = 500;
+    let remaining = CAMPAIGN_ACCOUNTING_LIMITS.submissions;
 
     for (const task of tasks) {
-      if (remaining <= 0) break;
-      const submissions = await ctx.db
-        .query('changaSubmissions')
-        .withIndex('by_task_status', (q) => q.eq('taskId', task._id))
-        .take(remaining);
+      const [validated, curated] = await Promise.all([
+        ctx.db
+          .query('changaSubmissions')
+          .withIndex('by_task_status', (q) => q.eq('taskId', task._id).eq('status', 'validated'))
+          .take(remaining + 1),
+        ctx.db
+          .query('changaSubmissions')
+          .withIndex('by_task_status', (q) => q.eq('taskId', task._id).eq('status', 'curated'))
+          .take(remaining + 1),
+      ]);
+      const submissions = [...validated, ...curated];
       remaining -= submissions.length;
+      if (remaining < 0) throw new Error('Challenge submission budget exceeded');
 
       for (const sub of submissions) {
         if (
-          (sub.status !== 'validated' && sub.status !== 'curated') ||
           sub.withdrawnAt !== undefined ||
-          sub.correctionSuccessorId !== undefined
+          sub.correctionSuccessorId !== undefined ||
+          (sub.correctionCurrentId && sub.correctionCurrentId !== sub._id)
         ) {
           continue;
         }
@@ -744,11 +761,13 @@ export const publishChallengeToMaktaba = mutation({
           skippedCount += 1;
           continue;
         }
-        const runs = await ctx.db
+        const processingRun = await ctx.db
           .query('changaProcessingRuns')
-          .withIndex('by_submission', (q) => q.eq('submissionId', sub._id))
-          .take(51);
-        if (!runs.some((run) => run.status === 'completed')) {
+          .withIndex('by_submission_status', (q) =>
+            q.eq('submissionId', sub._id).eq('status', 'completed')
+          )
+          .first();
+        if (!processingRun) {
           skippedCount += 1;
           continue;
         }
@@ -792,12 +811,17 @@ export const publishChallengeToMaktaba = mutation({
           });
         }
 
-        if (!example || example.releaseStatus === 'retired') {
+        if (
+          !example ||
+          example.releaseStatus === 'retired' ||
+          !matchesCurrentReleasePayload(sub, example)
+        ) {
           skippedCount += 1;
           continue;
         }
 
         const canExportPublic =
+          !rights.source.recordingMode &&
           rights.grant.scopes.includes('public_release') &&
           rights.grant.scopes.includes('commercial_use') &&
           rights.source.license !== 'internal';
@@ -815,10 +839,10 @@ export const publishChallengeToMaktaba = mutation({
       }
     }
 
-    await ctx.db.patch(campaign._id, {
-      status: 'completed',
-      publishedReleaseId: releaseId,
-    });
+    if (exportedCount === 0) {
+      throw new Error('This challenge has no records eligible for public release');
+    }
+    await ctx.db.patch(campaign._id, { publishedReleaseId: releaseId });
 
     return {
       releaseId,
