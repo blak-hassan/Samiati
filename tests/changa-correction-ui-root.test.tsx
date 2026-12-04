@@ -277,13 +277,21 @@ describe('root correction UI acceptance regressions', () => {
       );
       renderEditor();
       await act(async () => button('Withdraw contribution').click());
+      const confirmButton = [...document.querySelectorAll('button')].find((el) =>
+        el.textContent?.includes('Confirm withdrawal')
+      )!;
+      expect(confirmButton).toBeDefined();
+      await act(async () => confirmButton.click());
       m.context = {
         status: 'blocked',
         currentSubmissionId: id('parent-a'),
         reason: 'intake_closed',
       };
       renderEditor();
-      await act(async () => finish());
+      await act(async () => {
+        finish();
+        await Promise.resolve();
+      });
       expect(host.textContent).toMatch(
         outcome === 'acknowledged'
           ? /withdrawal request received/i

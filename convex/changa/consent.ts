@@ -243,6 +243,11 @@ export async function withdrawOwnedSubmission(
     for (const record of records.page) {
         if (record.revokedAt === undefined) await ctx.db.patch(record._id, { revokedAt: now });
     }
+    if (submission.recordingMode) {
+        const asset = await ctx.db.query("changaSubmissionAssets")
+            .withIndex("by_submission", (q) => q.eq("submissionId", submissionId)).unique();
+        if (asset && await ctx.db.system.get(asset.storageId)) await ctx.storage.delete(asset.storageId);
+    }
     const cleanup = await retireSourceCopies(ctx.db, submissionId);
     if (!records.isDone || !cleanup.copiesDone) {
         await ctx.scheduler.runAfter(0, internal.changa.consent.cleanupWithdrawal, {

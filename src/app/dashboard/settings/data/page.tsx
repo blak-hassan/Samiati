@@ -1,8 +1,9 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useClerk as useClerkAuth, useUser as useClerkUser } from '@clerk/nextjs';
-import { useClerk as useMockClerk } from '@/app/MockProviders';
 import { isDemoMode } from '@/lib/appMode';
+import { readDemoEcosystem } from '@/demo/ecosystem/store';
 import SettingsDataScreen from '@/components/screens/SettingsDataScreen';
 import { useConvex, useConvexAuth } from 'convex/react';
 import { api } from '../../../../../convex/_generated/api';
@@ -14,8 +15,15 @@ function openIdentityPanel(clerk: unknown) {
 }
 
 function DemoSettingsDataPage() {
-  const clerk = useMockClerk();
-  return <SettingsDataScreen exportUnavailable onManageAccount={() => openIdentityPanel(clerk)} />;
+  const router = useRouter();
+  return (
+    <SettingsDataScreen
+      exportIdentity="demo-account"
+      exportReady
+      exportAccountData={async () => ({ demo: true, ...readDemoEcosystem() })}
+      onManageAccount={() => router.push('/dashboard/settings/account')}
+    />
+  );
 }
 
 function AuthenticatedExportSettings({ clerkId }: { clerkId: string }) {

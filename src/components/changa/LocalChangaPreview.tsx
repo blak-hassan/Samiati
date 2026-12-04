@@ -35,11 +35,10 @@ import {
 } from './previewExamples';
 
 const navigation = [
-  { view: 'tasks', label: 'Tasks', icon: Languages },
-  { view: 'campaigns', label: 'Campaigns', icon: Flag },
-  { view: 'maktaba', label: 'Maktaba', icon: LibraryBig },
+  { view: 'tasks', label: 'Changa', icon: Languages },
   { view: 'review', label: 'Review', icon: ClipboardCheck },
-  { view: 'activity', label: 'My activity', icon: History },
+  { view: 'campaigns', label: 'Challenges', icon: Flag },
+  { view: 'maktaba', label: 'Maktaba', icon: LibraryBig },
 ] as const;
 
 const taskDetails = {
@@ -66,7 +65,7 @@ const headings = {
     description: 'Share the words, phrases, and everyday expressions you use in your language.',
   },
   campaigns: {
-    title: 'Campaigns',
+    title: 'Challenges',
     description: 'Work with other speakers on a shared language goal.',
   },
   review: {
@@ -198,9 +197,25 @@ export default function LocalChangaPreview({ view }: { view: ChangaPreviewView }
                 Back to Samiati
               </Link>
             </Button>
-            <Badge variant="outline" className="border-primary/50 bg-primary/10">
-              Local preview
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                asChild
+                variant={section === 'activity' ? 'secondary' : 'outline'}
+                size="sm"
+                className="min-h-11"
+              >
+                <Link
+                  href={CHANGA_PREVIEW_PATHS.activity}
+                  aria-current={section === 'activity' ? 'page' : undefined}
+                >
+                  <History className="size-4" aria-hidden="true" />
+                  My activity
+                </Link>
+              </Button>
+              <Badge variant="outline" className="border-primary/50 bg-primary/10">
+                Local preview
+              </Badge>
+            </div>
           </div>
           <nav
             aria-label="Changa"

@@ -34,7 +34,13 @@ const state = vi.hoisted(() => ({
   canManage: false,
   language: 'sw',
   queueDone: true,
-  queueRequests: [] as Array<{ paginationOpts: { cursor: string | null; numItems: number } }>,
+  queueRequests: [] as Array<{
+    languageCode: string;
+    paginationOpts: { cursor: string | null; numItems: number };
+  }>,
+  queueSummary: undefined as
+    | Array<{ languageCode: string; pendingCount: number; moderationCount: number }>
+    | undefined,
   role: 'community_reviewer' as string | null,
   queue: [
     {
@@ -80,6 +86,7 @@ vi.mock('../convex/_generated/api', () => ({
       reputation: { getMyChangaRole: 'role' },
       validation: {
         listValidationQueuePage: 'queue',
+        getReviewQueueSummary: 'summary',
         prepareHeldReviewPage: 'prepare-held',
         getValidationBundle: 'bundle',
         submitValidationVote: 'vote',
@@ -105,8 +112,15 @@ vi.mock('convex/react', () => ({
         canManage: state.canManage,
       };
     if (ref === 'role') return state.role;
+    if (ref === 'summary')
+      return state.queueSummary?.map((entry) => ({
+        ...entry,
+        campaigns: [],
+        role: 'peer',
+        qualified: true,
+      }));
     if (ref === 'queue') {
-      const selection = args as { paginationOpts: { cursor: string | null; numItems: number } };
+      const selection = args as (typeof state.queueRequests)[number];
       state.queueRequests.push(selection);
       return {
         page: state.queue,
@@ -161,6 +175,13 @@ const render = (mode: 'review' | 'moderation' = 'review', languageCode = 'sw') =
 const button = (text: string) =>
   [...host.querySelectorAll('button')].find((item) => item.textContent?.includes(text))!;
 const area = (id: string) => host.querySelector(`#${id}`) as HTMLTextAreaElement;
+const languageMenu = () => host.querySelector<HTMLSelectElement>('#review-language')!;
+const selectLanguage = (value: string) =>
+  act(() => {
+    const node = languageMenu();
+    node.value = value;
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 const setText = (node: HTMLTextAreaElement, value: string) =>
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(node, value);
@@ -178,6 +199,8 @@ beforeEach(() => {
     .mockResolvedValue({ preparedCount: 2, isDone: true, continueCursor: '' });
   state.queueDone = true;
   state.queueRequests = [];
+  state.queueSummary = undefined;
+  localStorage.clear();
   state.role = 'community_reviewer';
   state.queue = [
     {
@@ -244,12 +267,15 @@ describe('account bound Changa review screen and hook', () => {
     );
     render();
     expect(button('Next queue page').disabled).toBe(false);
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     expect(button('Next queue page').disabled).toBe(true);
+    expect(languageMenu().disabled).toBe(true);
     act(() => button('Next queue page').click());
     expect(state.queueRequests.at(-1)?.paginationOpts.cursor).toBeNull();
     await act(async () => fail(new Error('Lost acknowledgement')));
     expect(button('Next queue page').disabled).toBe(true);
+    expect(languageMenu().disabled).toBe(true);
     expect(host.textContent).toContain('Retry exact same action');
   });
   it('lets an authorized manager prepare older held pages without bypassing assignment', async () => {
@@ -273,6 +299,9 @@ describe('account bound Changa review screen and hook', () => {
     expect(host.textContent).toContain('Prompt');
     expect(host.textContent).toContain('Answer');
     expect(host.textContent).not.toMatch(/audio|recording|storage|contributor id/i);
+    expect(button('Submit review').disabled).toBe(true);
+    act(() => button('Accept').click());
+    expect(button('Submit review').disabled).toBe(false);
     await act(async () => button('Submit review').click());
     expect(state.vote).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -367,6 +396,7 @@ describe('account bound Changa review screen and hook', () => {
       })
     );
     render();
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     expect(state.vote).toHaveBeenCalledOnce();
     const first = state.vote.mock.calls[0][0];
@@ -381,6 +411,7 @@ describe('account bound Changa review screen and hook', () => {
   it('retries an uncertain vote with the same request key and immutable payload', async () => {
     state.vote.mockRejectedValueOnce(new Error('transport timeout')).mockResolvedValueOnce({});
     render();
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     const submitted = state.vote.mock.calls[0][0];
     expect(host.textContent).toContain('Retry exact same action');
@@ -397,6 +428,7 @@ describe('account bound Changa review screen and hook', () => {
       })
     );
     render();
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     state.account = 'clerk-b';
     render();
@@ -447,6 +479,7 @@ describe('account bound Changa review screen and hook', () => {
   it('starts a fresh form when the same submission resumes in a new review round', async () => {
     render();
     setText(area('review-comment'), 'Old round private note');
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     state.queue = [{ ...state.queue[0], revision: 1, reviewRound: 1 }];
     state.bundle = { ...state.bundle, revision: 1, reviewRound: 1 };
@@ -502,6 +535,7 @@ it('keeps the active form and notes on the same item through a harmless queue re
   render();
   expect(host.textContent).toContain('Prompt');
   expect(area('review-comment').value).toBe('Keep this note on A');
+  act(() => button('Accept').click());
   await act(async () => button('Submit review').click());
   expect(state.vote).toHaveBeenCalledWith(
     expect.objectContaining({ submissionId: 'item-a', comment: 'Keep this note on A' })
@@ -574,10 +608,129 @@ describe('root review UI regressions', () => {
         reviewRound: state.queue[0].reviewRound,
       };
       render();
+      expect(button('Submit review').disabled).toBe(true);
+      expect(button('Unsafe content').getAttribute('aria-pressed')).toBe('false');
       await act(async () => button('Submit review').click());
-      expect(state.vote.mock.calls[0][0].vote).toBe('accept');
+      expect(state.vote).not.toHaveBeenCalled();
     }
   );
+
+  it('displays human-readable language labels and protects unsaved notes on queue page switch', () => {
+    state.queueDone = false;
+    render();
+    const options = [...host.querySelectorAll<HTMLOptionElement>('#review-language option')].map(
+      (opt) => opt.textContent
+    );
+    expect(options).toContain('Kiswahili');
+    expect(options).toContain('Yorùbá');
+    setText(area('review-comment'), 'Draft review note');
+    act(() => button('Next queue page').click());
+    expect(host.textContent).toContain('discard your unsaved notes');
+    expect(state.queueRequests.at(-1)?.paginationOpts.cursor).toBeNull();
+    act(() => button('Keep editing').click());
+    expect(area('review-comment').value).toBe('Draft review note');
+    act(() => button('Next queue page').click());
+    act(() => button('Discard notes and continue').click());
+    expect(state.queueRequests.at(-1)?.paginationOpts.cursor).toBe('later-page');
+  });
+
+  it('keeps live review queues in one menu and preserves stars and guarded language switching', () => {
+    state.queueSummary = [
+      { languageCode: 'sw', pendingCount: 3, moderationCount: 1 },
+      { languageCode: 'yo', pendingCount: 2, moderationCount: 0 },
+    ];
+    render('review', '');
+    expect(languageMenu().labels?.[0]?.textContent).toBe('Language queue');
+    expect([...languageMenu().options].map((option) => option.textContent)).toEqual([
+      'Choose a permitted language',
+      'Kiswahili (3)',
+      'Yorùbá (2)',
+    ]);
+    expect(button('☆ Star this language').disabled).toBe(true);
+    expect(button('Kiswahili')).toBeUndefined();
+
+    selectLanguage('sw');
+    act(() => button('☆ Star this language').click());
+    setText(area('review-comment'), 'Unsent review note');
+    selectLanguage('yo');
+    expect(languageMenu().value).toBe('sw');
+    expect(state.queueRequests.at(-1)?.languageCode).toBe('sw');
+    act(() => button('Keep editing').click());
+    expect(area('review-comment').value).toBe('Unsent review note');
+    selectLanguage('yo');
+    act(() => button('Discard notes and continue').click());
+    expect(languageMenu().value).toBe('yo');
+    expect(state.queueRequests.at(-1)?.languageCode).toBe('yo');
+
+    act(() => root.render(null));
+    render('review', 'yo');
+    const firstGroup = languageMenu().querySelector('optgroup');
+    expect(firstGroup?.label).toBe('★ Starred');
+    expect(firstGroup?.textContent).toBe('Kiswahili (3)');
+    selectLanguage('sw');
+    expect(button('★ Starred').getAttribute('aria-pressed')).toBe('true');
+    act(() => button('★ Starred').click());
+    expect(languageMenu().querySelector('optgroup')?.label).toBe('Languages');
+  });
+
+  it('shows a Review-to-Moderation queue switcher only for language moderators', () => {
+    render('review', 'sw');
+    expect(host.querySelector('nav[aria-label="Review queues"]')).toBeNull();
+
+    state.role = 'language_moderator';
+    state.bundle.viewerRole = 'moderator';
+    render('review', 'sw');
+    const switcher = host.querySelector('nav[aria-label="Review queues"]');
+    expect(switcher).not.toBeNull();
+    const links = [...switcher!.querySelectorAll('a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/dashboard/validate?language=sw',
+      '/dashboard/moderation-dashboard?language=sw',
+    ]);
+  });
+
+  it('supports keyboard shortcuts (1-5 and Ctrl+Enter) and safe local Skip for now', async () => {
+    const a = state.queue[0];
+    const b = { ...a, _id: 'item-b', sourceText: 'Second prompt', targetText: 'Second answer' };
+    state.queue = [a, b];
+    render();
+
+    // Pressing '2' while focused in textarea must NOT change verdict
+    act(() => {
+      area('review-comment').dispatchEvent(
+        new KeyboardEvent('keydown', { key: '2', bubbles: true })
+      );
+    });
+    expect(button('Submit review').disabled).toBe(true);
+
+    // Pressing '2' outside input selects 'Needs a small fix'
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    });
+    expect(button('Needs a small fix').getAttribute('aria-pressed')).toBe('true');
+
+    // Skip moves to item B without submitting or escalating
+    act(() => button('Skip for now').click());
+    expect(state.vote).not.toHaveBeenCalled();
+    expect(state.escalate).not.toHaveBeenCalled();
+    state.bundle = { ...state.bundle, _id: 'item-b', sourceText: 'Second prompt', targetText: 'Second answer' };
+    render();
+    expect(host.textContent).toContain('Second prompt');
+
+    // Select '1' (Accept) and submit via Ctrl+Enter
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
+      );
+    });
+    expect(state.vote).toHaveBeenCalledWith(
+      expect.objectContaining({ submissionId: 'item-b', vote: 'accept' })
+    );
+    expect(button('Show 1 skipped item again')).toBeDefined();
+  });
 
   it.each(['denied', 'empty', 'active'] as const)(
     'keeps language recovery reachable in the %s view',
@@ -646,6 +799,7 @@ describe('root review UI regressions', () => {
       })
     );
     render();
+    act(() => button('Accept').click());
     await act(async () => button('Submit review').click());
     state.queue = [{ ...state.queue[0], requiresModerator: true }];
     state.bundle = {

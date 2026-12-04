@@ -33,7 +33,12 @@ const SettingsMutedScreen: React.FC = () => {
   };
 
   return (
-    <SettingsShell title="Muted words" activeSection="privacy">
+    <SettingsShell
+      title="Muted words"
+      activeSection="privacy"
+      backHref="/dashboard/settings/privacy"
+      backLabel="Back to Privacy & Safety"
+    >
       <div className="space-y-6">
         <div className="flex gap-2">
           <input

@@ -1,8 +1,8 @@
 'use client';
 
-import { Suspense, use } from 'react';
+import { Suspense, use, useEffect } from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useMutation } from 'convex/react';
 import { api } from '../../../../convex/_generated/api';
@@ -59,6 +59,32 @@ const ChangaHome = dynamic(() => import('@/components/changa/ChangaHome'), { ssr
 const ChangaCampaigns = dynamic(() => import('@/components/changa/ChangaCampaigns'), {
   ssr: false,
 });
+
+function RedirectToValidate() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const language = searchParams.get('language');
+  const destination = language
+    ? `/dashboard/validate?language=${encodeURIComponent(language)}`
+    : '/dashboard/validate';
+
+  useEffect(() => {
+    router.replace(destination);
+  }, [destination, router]);
+
+  return (
+    <WorkspaceShell contentClassName="max-w-lg">
+      <Card className="gap-4 p-6 text-center">
+        <p role="status" className="text-sm text-muted-foreground">
+          Opening Community review…
+        </p>
+        <Button asChild variant="outline" className="min-h-11 self-center">
+          <Link href={destination}>Continue to Review</Link>
+        </Button>
+      </Card>
+    </WorkspaceShell>
+  );
+}
 
 type DashboardScreenProps = {
   params: Promise<{ slug: string }>;
@@ -124,8 +150,7 @@ function ConnectedDashboardScreen({ params }: DashboardScreenProps) {
     : {
         name: 'Guest',
         handle: '@guest',
-        avatar:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo',
+        avatar: '',
         isGuest: true,
       };
 
@@ -212,6 +237,9 @@ function ConnectedDashboardScreen({ params }: DashboardScreenProps) {
             />
           );
         return <ChangaCampaigns navigate={navigate} goBack={goBack} />;
+
+      case Screen.CHANGA_VALIDATE:
+        return <RedirectToValidate />;
 
       default:
         return <div>Screen {slug} not found</div>;

@@ -106,12 +106,21 @@ export default function LegalDocument({ document, goBack }: Props) {
             className="flex flex-wrap gap-1 text-xs font-semibold sm:text-sm"
           >
             {[
-              { kind: 'privacy', href: '/privacy-policy', label: 'Privacy Policy' },
-              { kind: 'terms', href: '/terms-of-service', label: 'Terms of Service' },
+              {
+                kind: 'privacy',
+                href: goBack ? '/dashboard/privacy-policy' : '/privacy-policy',
+                label: 'Privacy Policy',
+              },
+              {
+                kind: 'terms',
+                href: goBack ? '/dashboard/terms-of-service' : '/terms-of-service',
+                label: 'Terms of Service',
+              },
             ].map((item) => (
               <Link
                 key={item.kind}
                 href={item.href}
+                replace={Boolean(goBack)}
                 aria-current={document.kind === item.kind ? 'page' : undefined}
                 className={`inline-flex min-h-11 items-center rounded-xl px-3 transition-colors ${focusStyle} ${
                   document.kind === item.kind

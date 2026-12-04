@@ -6,6 +6,7 @@ import {
   changaCampaignStatusValidator,
   changaConsentScopeValidator,
   changaConsentValidator,
+  changaRecordingModeValidator,
   changaExampleTypeValidator,
   changaInputFieldValidator,
   changaLicenseValidator,
@@ -28,6 +29,12 @@ import {
 } from './changa/validators';
 
 export const productFeedbackKind = v.union(v.literal('feature'), v.literal('bug'));
+// Mirrors FEEDBACK_TONES in src/lib/productFeedback.ts.
+export const productFeedbackTone = v.union(
+  v.literal('nice'),
+  v.literal('want'),
+  v.literal('urgent')
+);
 export const productFeedbackStatus = v.union(
   v.literal('open'),
   v.literal('gathering-interest'),
@@ -38,8 +45,17 @@ export const productFeedbackStatus = v.union(
   v.literal('declined')
 );
 export const productFeedbackTag = v.union(
-  v.literal('chat'), v.literal('languages'), v.literal('accessibility'),
-  v.literal('mobile'), v.literal('account'), v.literal('other')
+  v.literal('chat'),
+  v.literal('languages'),
+  v.literal('accessibility'),
+  v.literal('mobile'),
+  v.literal('account'),
+  v.literal('other')
+);
+export const productChangelogCategory = v.union(
+  v.literal('new'),
+  v.literal('improved'),
+  v.literal('fixed')
 );
 
 export default defineSchema({
@@ -119,22 +135,29 @@ export default defineSchema({
     kind: productFeedbackKind,
     status: productFeedbackStatus,
     tag: v.optional(productFeedbackTag),
+    tone: v.optional(productFeedbackTone),
+    updateType: v.optional(productChangelogCategory),
     title: v.string(),
     body: v.string(),
     searchText: v.string(),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
     votes: v.number(),
     commentCount: v.number(),
     trendingScore: v.number(),
     visibility: v.union(v.literal('listed'), v.literal('merged'), v.literal('hidden')),
     mergedInto: v.optional(v.id('productFeedbackPosts')),
+    attachmentIds: v.optional(v.array(v.id('_storage'))),
+    contextRoute: v.optional(v.string()),
   })
     .index('by_new', ['visibility', 'createdAt'])
     .index('by_top', ['visibility', 'votes', 'createdAt'])
     .index('by_trending', ['visibility', 'trendingScore', 'createdAt'])
+    .index('by_status', ['visibility', 'status', 'votes', 'createdAt'])
+    .index('by_kind', ['visibility', 'kind', 'createdAt'])
     .searchIndex('search_text', {
       searchField: 'searchText',
-      filterFields: ['visibility', 'kind', 'status', 'tag'],
+      filterFields: ['visibility', 'kind', 'status', 'tag', 'updateType'],
     }),
 
   productFeedbackComments: defineTable({
@@ -145,7 +168,11 @@ export default defineSchema({
     votes: v.number(),
     pinned: v.boolean(),
     hidden: v.boolean(),
-  }).index('by_post', ['postId']),
+    editedAt: v.optional(v.number()),
+    internal: v.optional(v.boolean()),
+  })
+    .index('by_post', ['postId'])
+    .index('by_post_pinned', ['postId', 'pinned']),
 
   productFeedbackVotes: defineTable({
     target: v.union(v.id('productFeedbackPosts'), v.id('productFeedbackComments')),
@@ -155,7 +182,33 @@ export default defineSchema({
   productFeedbackFollows: defineTable({
     postId: v.id('productFeedbackPosts'),
     userId: v.id('users'),
-  }).index('by_post_user', ['postId', 'userId']),
+  })
+    .index('by_post_user', ['postId', 'userId'])
+    .index('by_user', ['userId']),
+
+  productFeedbackEvents: defineTable({
+    postId: v.id('productFeedbackPosts'),
+    actorId: v.id('users'),
+    kind: v.union(v.literal('status_changed'), v.literal('merged'), v.literal('category_changed')),
+    fromValue: v.optional(v.string()),
+    toValue: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index('by_post', ['postId', 'createdAt']),
+
+  productChangelogEntries: defineTable({
+    title: v.string(),
+    body: v.string(),
+    category: v.optional(productChangelogCategory),
+    stage: v.optional(productFeedbackStatus),
+    version: v.optional(v.string()),
+    authorId: v.id('users'),
+    linkedPostIds: v.optional(v.array(v.id('productFeedbackPosts'))),
+    coverImageId: v.optional(v.id('_storage')),
+    publishedAt: v.number(),
+    updatedAt: v.optional(v.number()),
+    hidden: v.boolean(),
+  }).index('by_published', ['hidden', 'publishedAt']),
 
   conversations: defineTable({
     title: v.string(),
@@ -373,6 +426,8 @@ export default defineSchema({
     taskTypes: v.array(changaTaskTypeValidator),
     goalCount: v.number(),
     currentCount: v.number(),
+    defaultValidationCount: v.optional(v.number()),
+    publishedReleaseId: v.optional(v.id('changaDatasetReleases')),
     rewardProfile: v.optional(changaRewardProfileValidator),
     startAt: v.number(),
     endAt: v.optional(v.number()),
@@ -390,6 +445,7 @@ export default defineSchema({
     languageCode: v.optional(v.string()),
     taskTypes: v.array(changaTaskTypeValidator),
     goalCount: v.number(),
+    suggestedDurationDays: v.optional(v.number()),
     rationale: v.optional(v.string()),
     status: v.union(
       v.literal('pending'),
@@ -397,6 +453,7 @@ export default defineSchema({
       v.literal('adapted'),
       v.literal('rejected')
     ),
+    createdCampaignId: v.optional(v.id('changaCampaigns')),
     proposedBy: v.id('users'),
     reviewedBy: v.optional(v.id('users')),
     reviewedAt: v.optional(v.number()),
@@ -413,6 +470,7 @@ export default defineSchema({
     campaignId: v.optional(v.id('changaCampaigns')),
     challengeId: v.optional(v.id('challenges')),
     taskType: changaTaskTypeValidator,
+    recordingMode: v.optional(changaRecordingModeValidator),
     languageCode: v.string(),
     dialectCode: v.optional(v.string()),
     regionCode: v.optional(v.string()),
@@ -434,7 +492,13 @@ export default defineSchema({
     expiresAt: v.optional(v.number()),
   })
     .index('by_language_status', ['languageCode', 'status'])
-    .index('by_language_status_priority_createdAt', ['languageCode', 'status', 'priority', 'createdAt'])
+    .index('by_language_status_recording', ['languageCode', 'status', 'recordingMode'])
+    .index('by_language_status_priority_createdAt', [
+      'languageCode',
+      'status',
+      'priority',
+      'createdAt',
+    ])
     .index('by_campaign_status', ['campaignId', 'status'])
     .index('by_taskType_status', ['taskType', 'status'])
     .index('by_status', ['status']),
@@ -448,10 +512,12 @@ export default defineSchema({
     firstSubmission: v.boolean(),
     reviews: v.number(),
     reviewDurationMs: v.number(),
-    sessions: v.array(v.object({
-      id: v.string(),
-      submissions: v.number(),
-    })),
+    sessions: v.array(
+      v.object({
+        id: v.string(),
+        submissions: v.number(),
+      })
+    ),
   })
     .index('by_user_day', ['userId', 'day'])
     .index('by_day', ['day']),
@@ -485,6 +551,7 @@ export default defineSchema({
     taskId: v.id('changaTasks'),
     userId: v.optional(v.id('users')),
     submissionType: changaTaskTypeValidator,
+    recordingMode: v.optional(changaRecordingModeValidator),
     languageCode: v.string(),
     dialectCode: v.optional(v.string()),
     regionCode: v.optional(v.string()),
@@ -587,6 +654,7 @@ export default defineSchema({
     sampleRate: v.optional(v.number()),
     channels: v.optional(v.number()),
     sizeBytes: v.optional(v.number()),
+    sha256: v.optional(v.string()),
     waveformPreview: v.optional(v.string()),
     asrText: v.optional(v.string()),
     asrConfidence: v.optional(v.number()),
@@ -595,6 +663,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_submission', ['submissionId'])
+    .index('by_storage', ['storageId'])
     .index('by_assetType', ['assetType']),
 
   changaProcessingRuns: defineTable({
@@ -675,6 +744,7 @@ export default defineSchema({
     confidence: v.optional(v.number()),
     issueCodes: v.optional(v.array(v.string())),
     comment: v.optional(v.string()),
+    suggestedFix: v.optional(v.string()),
     trustSnapshot: v.optional(v.number()),
     createdAt: v.number(),
     sourceRevision: v.optional(v.number()),
@@ -782,6 +852,7 @@ export default defineSchema({
   })
     .index('by_submission', ['submissionId'])
     .index('by_resolver', ['resolverId'])
+    .index('by_createdAt', ['createdAt'])
     .index('by_resolver_request_key', ['resolverId', 'requestKey'])
     .index('by_submission_revision_round', ['submissionId', 'sourceRevision', 'reviewRound'])
     .index('by_submission_request_key', ['submissionId', 'requestKey']),
@@ -819,15 +890,19 @@ export default defineSchema({
 
   changaInvites: defineTable({
     inviterUserId: v.id('users'),
+    campaignId: v.optional(v.id('changaCampaigns')),
     inviteCode: v.string(),
     channel: v.optional(v.string()), // "whatsapp", "sms", "twitter", "clipboard", etc.
+    clickCount: v.optional(v.number()),
     clickedAt: v.optional(v.number()),
     clickedByUserId: v.optional(v.id('users')),
     firstContributionAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index('by_code', ['inviteCode'])
-    .index('by_inviter', ['inviterUserId']),
+    .index('by_inviter', ['inviterUserId'])
+    .index('by_inviter_campaign', ['inviterUserId', 'campaignId'])
+    .index('by_campaign', ['campaignId']),
 
   reports: defineTable({
     type: v.union(v.literal('comment'), v.literal('link'), v.literal('post')),

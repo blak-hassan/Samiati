@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import { isBetaSurfaceDeferred } from '../../../config/betaScope';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { WorkspaceShell } from '@/components/shared/WorkspaceShell';
@@ -24,11 +25,17 @@ import {
   MAKTABA_RESOURCE_CATEGORIES,
   type MaktabaResourceCategory,
 } from '@/lib/maktabaResources';
+import { PRODUCT_LANGUAGES } from '@/lib/productLanguages';
 import { cn } from '@/lib/utils';
 import { ChangaSectionNav } from './ChangaSectionNav';
 import MaktabaDatasets from './MaktabaDatasets';
 
 type Category = 'all' | 'datasets' | MaktabaResourceCategory;
+const VALID_CATEGORIES = new Set<string>([
+  'all',
+  'datasets',
+  ...MAKTABA_RESOURCE_CATEGORIES.map((item) => item.id),
+]);
 const categoryIcons = {
   books: BookOpen,
   myths: Sparkles,
@@ -36,7 +43,36 @@ const categoryIcons = {
   dances: Footprints,
   poems: Feather,
 };
-const resourceLanguages = [...new Set(MAKTABA_RESOURCES.flatMap((item) => item.languages))].sort();
+const libraryLanguages = [
+  ...new Set([
+    ...MAKTABA_RESOURCES.flatMap((item) => item.languages),
+    ...PRODUCT_LANGUAGES.map((item) => item.name),
+    'Sheng',
+    'English',
+  ]),
+].sort();
+
+function readInitialMaktabaParams(): {
+  category: Category;
+  search: string;
+  language: string;
+  dataset: string | undefined;
+} {
+  if (typeof window === 'undefined') {
+    return { category: 'all', search: '', language: 'all', dataset: undefined };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawCategory = params.get('category') ?? 'all';
+  const rawLanguage = params.get('language') ?? 'all';
+  const rawDataset = params.get('dataset') ?? undefined;
+  return {
+    category: VALID_CATEGORIES.has(rawCategory) ? (rawCategory as Category) : 'all',
+    search: params.get('q') ?? '',
+    language:
+      rawLanguage === 'all' || libraryLanguages.includes(rawLanguage) ? rawLanguage : 'all',
+    dataset: rawDataset?.trim() || undefined,
+  };
+}
 
 export function LibraryNotice({ children }: { children: ReactNode }) {
   return (
@@ -47,10 +83,30 @@ export function LibraryNotice({ children }: { children: ReactNode }) {
 }
 
 export default function MaktabaLibrary() {
-  const [category, setCategory] = useState<Category>('all');
-  const [search, setSearch] = useState('');
-  const [language, setLanguage] = useState('all');
+  const [initial] = useState(readInitialMaktabaParams);
+  const [category, setCategory] = useState<Category>(initial.category);
+  const [search, setSearch] = useState(initial.search);
+  const [language, setLanguage] = useState(initial.language);
+  const [selectedDataset, setSelectedDataset] = useState<string | undefined>(initial.dataset);
   const query = search.trim().toLocaleLowerCase();
+  const changaAvailable = isDemoMode || !isBetaSurfaceDeferred('changa');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (category !== 'all') url.searchParams.set('category', category);
+    else url.searchParams.delete('category');
+    if (language !== 'all') url.searchParams.set('language', language);
+    else url.searchParams.delete('language');
+    if (search.trim()) url.searchParams.set('q', search.trim());
+    else url.searchParams.delete('q');
+    if (selectedDataset) url.searchParams.set('dataset', selectedDataset);
+    else url.searchParams.delete('dataset');
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(null, '', next);
+  }, [category, language, search, selectedDataset]);
+
   const resources = MAKTABA_RESOURCES.filter(
     (item) =>
       (category === 'all' || category === item.category) &&
@@ -145,28 +201,24 @@ export default function MaktabaLibrary() {
               className="h-12 bg-card pl-11"
             />
           </div>
-          {showResources && (
-            <>
-              <label className="sr-only" htmlFor="maktaba-language">
-                Resource language
-              </label>
-              <select
-                id="maktaba-language"
-                value={language}
-                onChange={(event) => setLanguage(event.target.value)}
-                className="min-h-12 rounded-xl border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-w-56"
-              >
-                <option value="all">All resource languages</option>
-                {resourceLanguages.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
+          <label className="sr-only" htmlFor="maktaba-language">
+            Library language
+          </label>
+          <select
+            id="maktaba-language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            className="min-h-12 rounded-xl border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-w-56"
+          >
+            <option value="all">All languages</option>
+            {libraryLanguages.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
         </div>
-        <div aria-label="Library categories" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Library categories" className="flex flex-wrap gap-2">
           {[
             { id: 'all', label: 'Everything', icon: LibraryBig },
             { id: 'datasets', label: 'Datasets', icon: Database },
@@ -198,7 +250,14 @@ export default function MaktabaLibrary() {
         )}
       </section>
 
-      {showDatasets && <MaktabaDatasets search={query} />}
+      {showDatasets && (
+        <MaktabaDatasets
+          search={query}
+          language={language}
+          selectedDataset={selectedDataset}
+          onSelectDataset={setSelectedDataset}
+        />
+      )}
 
       {showResources && (
         <section aria-labelledby="maktaba-resources-heading" className="space-y-5">
@@ -282,8 +341,9 @@ export default function MaktabaLibrary() {
           </p>
         </div>
         <Button asChild className="min-h-11">
-          <Link href="/dashboard/changa">
-            Contribute to Changa <ArrowUpRight aria-hidden="true" />
+          <Link href={changaAvailable ? '/dashboard/changa' : '/waitlist'}>
+            {changaAvailable ? 'Contribute to Changa' : 'Join the Changa waitlist'}{' '}
+            <ArrowUpRight aria-hidden="true" />
           </Link>
         </Button>
       </aside>

@@ -3,43 +3,42 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import {
-  Heart,
-  MessageSquare,
-  Bell,
-  Check,
-  Plus,
-  Phone,
-  Video,
-  User,
-  Shield,
-  KeyRound,
-  CreditCard,
-  ChevronRight,
-  Users,
-  Database,
-  Download,
-  HelpCircle,
-  Compass,
-  Ban,
-  VolumeX,
-  Mail,
-} from 'lucide-react';
+import { Heart, Bell, Check, Plus, Phone, Video, ChevronRight, Users } from 'lucide-react';
 import { DASHBOARD_ROUTE_POLICY } from '@/lib/betaRoutes';
 import { useUser } from '@/app/MockProviders';
-import { useSettings } from '@/hooks/useSettings';
+import { useAccountSettings } from '@/hooks/useAccountSettings';
+import { useNavigation } from '@/hooks/useNavigation';
+import { useDemoBilling } from '@/demo/billing';
+import { Screen } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
-import SettingsShell from '@/components/settings/SettingsShell';
-import SettingsSection from '@/components/settings/SettingsSection';
-import SettingsRow from '@/components/settings/SettingsRow';
 import SettingsAppearanceScreen from '@/components/screens/SettingsAppearanceScreen';
+import SettingsAccountScreen from '@/components/screens/SettingsAccountScreen';
+import SettingsNotificationsScreen from '@/components/screens/SettingsNotificationsScreen';
+import SettingsPrivacyScreen from '@/components/screens/SettingsPrivacyScreen';
+import SettingsDataScreen from '@/components/screens/SettingsDataScreen';
+import SettingsHelpScreen from '@/components/screens/SettingsHelpScreen';
+import SettingsBlockedScreen from '@/components/screens/SettingsBlockedScreen';
+import SettingsMutedScreen from '@/components/screens/SettingsMutedScreen';
 import ManageLanguagesPage from '@/app/dashboard/settings/languages/page';
 import { ChangaSectionNav } from '@/components/changa/ChangaSectionNav';
+import { CHANGA_FORMAT_LABELS } from '../../../convex/changa/recordingFormats';
+import { DemoChangaContribution } from './DemoChangaContribution';
 import { WorkspaceHeading, WorkspaceShell } from '@/components/shared/WorkspaceShell';
 import { NATIVE_DEMO_DASHBOARD_PATHS } from '../routes';
+import {
+  DemoAddChallengeView,
+  DemoChallengeDetailsView,
+  DemoChallengesList,
+} from './DemoChallengesViews';
+import {
+  DemoAuditLog,
+  DemoLanguageMenu,
+  DemoModerationTriage,
+  DemoReviewCard,
+  DemoReviewSessionHeader,
+} from './DemoReviewViews';
 import {
   useDemoEcosystem,
   updateDemoEcosystem,
@@ -160,7 +159,7 @@ const musheneeDestinations = [
 ] as const;
 const profileDestinations = [
   ['Profile', '/dashboard/profile'],
-  ['Settings', '/dashboard/settings/account'],
+  ['Settings', '/dashboard/settings/all'],
 ] as const;
 
 function initials(name: string) {
@@ -180,6 +179,10 @@ function DemoNav({ pathname }: { pathname: string }) {
     pathname.startsWith('/dashboard/changa') ||
     pathname.startsWith('/dashboard/validate') ||
     pathname.startsWith('/dashboard/challenges') ||
+    pathname.startsWith('/dashboard/challenge-') ||
+    pathname.startsWith('/dashboard/add-challenge') ||
+    pathname.startsWith('/dashboard/suggest-challenge') ||
+    pathname.startsWith('/dashboard/submit-entry') ||
     pathname === '/dashboard/maktaba' ||
     pathname.startsWith('/dashboard/contributions') ||
     pathname.startsWith('/dashboard/add-contribution') ||
@@ -261,12 +264,19 @@ export function DemoEcosystemRoute({
 
 function DemoPage({ pathname }: { pathname: string }) {
   const state = useDemoEcosystem();
-  const { demoProfile, setDemoProfile, user } = useUser();
-  const { settings, updateSetting } = useSettings();
+  const { demoProfile, user } = useUser();
+  const { navigate } = useNavigation();
+  const { notificationPreferences, privacy, setNotificationPreference, setPrivacyPreference } =
+    useAccountSettings();
+  const demoBilling = useDemoBilling();
   const params = useSearchParams();
   const slug = pathname.replace('/dashboard/', '').replace(/^settings-/, 'settings/');
   const [notice, setNotice] = useState('');
   const [text, setText] = useState('');
+  const [reviewFilter, setReviewFilter] = useState<
+    'pending' | 'all' | 'Approved' | 'Needs Revision' | 'Rejected'
+  >('pending');
+  const [reviewLanguage, setReviewLanguage] = useState('all');
   const [callActive, setCallActive] = useState(false);
   const title = slug
     .split('/')
@@ -313,364 +323,50 @@ function DemoPage({ pathname }: { pathname: string }) {
 
   if (slug === 'settings/appearance') return <SettingsAppearanceScreen />;
   if (slug === 'settings/languages' || slug === 'manage-languages') return <ManageLanguagesPage />;
-  if (slug.startsWith('settings/')) {
-    const section = slug.slice(9);
-    const keys =
-      section === 'privacy'
-        ? ['Visible profile', 'Share contribution activity', 'Allow sample voice consent']
-        : section === 'account'
-          ? ['Two-factor authentication']
-          : ['Email digest', 'Contribution updates', 'Message alerts'];
+  if (slug === 'settings/notifications')
     return (
-      <SettingsShell
-        title={section === 'all' ? 'Chat settings' : title}
-        backHref="/dashboard/settings"
-      >
-        <div className="space-y-5">
-          <p className="text-sm text-muted-foreground">
-            Sample account preferences for {demoProfile.name}. All values and actions here are
-            local.
-          </p>
-          {section === 'all' ? (
-            <>
-              <DemoCard title="Chat and reading">
-                <label className="flex min-h-11 items-center justify-between gap-4 text-sm">
-                  Show prompt starters
-                  <Switch
-                    checked={settings.homepageSuggestions}
-                    onCheckedChange={(value) => updateSetting('homepageSuggestions', value)}
-                  />
-                </label>
-                <label className="flex min-h-11 items-center justify-between gap-4 text-sm">
-                  Send with Enter
-                  <Switch
-                    checked={settings.sendOnEnter}
-                    onCheckedChange={(value) => updateSetting('sendOnEnter', value)}
-                  />
-                </label>
-              </DemoCard>
-              {['account', 'notifications', 'privacy', 'data', 'languages', 'help', 'feedback'].map(
-                (name) => (
-                  <Link
-                    key={name}
-                    className="flex min-h-14 items-center justify-between rounded-xl border border-border bg-card px-4 text-sm font-semibold"
-                    href={`/dashboard/settings/${name}`}
-                  >
-                    {name[0].toUpperCase() + name.slice(1)}
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                )
-              )}
-            </>
-          ) : section === 'feedback' ? (
-            <>
-              <DemoForm
-                fields={[
-                  {
-                    name: 'title',
-                    label: 'Suggestion title',
-                    value: 'Help me explore more language examples',
-                  },
-                  {
-                    name: 'body',
-                    label: 'Details',
-                    long: true,
-                    value: 'A sample suggestion from the demo account.',
-                  },
-                ]}
-                submit="Post demo suggestion"
-                onSubmit={(values) =>
-                  change((data) => {
-                    data.feedback.unshift({
-                      id: demoId('feedback'),
-                      title: values.title,
-                      body: values.body,
-                      votes: 1,
-                      voted: true,
-                    });
-                  }, 'Suggestion posted.')
-                }
-              />
-              {state.feedback.map((item) => (
-                <DemoCard key={item.id} title={item.title}>
-                  <p className="text-sm text-muted-foreground">{item.body}</p>
-                  <Button
-                    variant="outline"
-                    aria-pressed={item.voted}
-                    onClick={() =>
-                      change((data) => {
-                        const row = data.feedback.find((row) => row.id === item.id)!;
-                        row.voted = !row.voted;
-                        row.votes += row.voted ? 1 : -1;
-                      }, 'Vote updated.')
-                    }
-                  >
-                    {item.votes} votes · {item.voted ? 'Voted' : 'Vote'}
-                  </Button>
-                </DemoCard>
-              ))}
-            </>
-          ) : section === 'blocked' || section === 'muted' ? (
-            <>
-              <DemoCard
-                title={section === 'blocked' ? 'Blocked demo profiles' : 'Muted demo phrases'}
-              >
-                {(section === 'blocked' ? state.blocked : state.muted).map((item) => (
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 text-sm"
-                    key={item}
-                  >
-                    <span>{item}</span>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        change((data) => {
-                          data[section] = data[section].filter((value) => value !== item);
-                        }, 'Removed.')
-                      }
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
-                {state[section].length === 0 && <p role="status">This demo list is empty.</p>}
-              </DemoCard>
-              <DemoForm
-                fields={[
-                  {
-                    name: 'value',
-                    label: section === 'blocked' ? 'Fictional profile name' : 'Sample phrase',
-                  },
-                ]}
-                submit="Add to demo list"
-                onSubmit={(values) =>
-                  change((data) => {
-                    data[section].push(values.value);
-                  }, 'Added.')
-                }
-              />
-            </>
-          ) : section === 'help' ? (
-            <SettingsSection
-              title="Explore Samiati"
-              description="Walk through the connected reading, chat, community, and contribution journeys."
-            >
-              <SettingsRow
-                icon={<Compass className="size-4" />}
-                title="Read stories in Rada"
-                description="Bring any story brief into chat, save a conversation, or try a community post or contribution. Use Reset in the toolbar to restore starter data."
-                control={
-                  <Button variant="outline" size="sm" asChild className="min-h-11">
-                    <Link href="/dashboard/discover">Open Rada</Link>
-                  </Button>
-                }
-              />
-              <SettingsRow
-                icon={<HelpCircle className="size-4" />}
-                title="Local workspace behavior"
-                description="Answers are prepared samples. Community messages, reviews, account changes, and receipts stay in this browser with no live billing or email delivery."
-              />
-            </SettingsSection>
-          ) : section === 'data' ? (
-            <>
-              <SettingsSection
-                title="Bandwidth & media"
-                description="Control how Samiati handles local media and data usage."
-              >
-                <SettingsRow
-                  icon={<Database className="size-4" />}
-                  title="Data saver"
-                  description="Prefer lightweight text and reduce background prefetching"
-                  control={
-                    <Switch
-                      aria-label="Data saver"
-                      checked={Boolean(settings.dataSaver)}
-                      onCheckedChange={(value) => {
-                        updateSetting('dataSaver', value);
-                        saved('Data saver updated.');
-                      }}
-                    />
-                  }
-                />
-                <SettingsRow
-                  icon={<Download className="size-4" />}
-                  title="Auto-download media"
-                  description="Load story illustrations and images automatically on mobile data"
-                  control={
-                    <Switch
-                      aria-label="Auto-download media"
-                      checked={Boolean(settings.autoDownloadMedia)}
-                      onCheckedChange={(value) => {
-                        updateSetting('autoDownloadMedia', value);
-                        saved('Auto-download media updated.');
-                      }}
-                    />
-                  }
-                />
-              </SettingsSection>
-              <SettingsSection
-                title="Export & history"
-                description="Reset in the toolbar restores starter data without clearing appearance preferences."
-              >
-                <SettingsRow
-                  icon={<Download className="size-4" />}
-                  title="Export local dataset"
-                  description="Download your current local community and contribution JSON"
-                  control={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="min-h-11"
-                      onClick={() => {
-                        const blob = new Blob([JSON.stringify({ demo: true, ...state }, null, 2)], {
-                          type: 'application/json',
-                        });
-                        const url = URL.createObjectURL(blob);
-                        const anchor = document.createElement('a');
-                        anchor.href = url;
-                        anchor.download = 'samiati-demo-data.json';
-                        anchor.click();
-                        URL.revokeObjectURL(url);
-                        saved('Demo export prepared.');
-                      }}
-                    >
-                      Download JSON
-                    </Button>
-                  }
-                />
-                <SettingsRow
-                  icon={<MessageSquare className="size-4" />}
-                  title="Saved sessions"
-                  description="Review, rename, pin, or clear your saved chat conversations"
-                  control={
-                    <Button variant="outline" size="sm" asChild className="min-h-11">
-                      <Link href="/dashboard/saved-conversations">View sessions</Link>
-                    </Button>
-                  }
-                />
-              </SettingsSection>
-            </>
-          ) : (
-            <>
-              {section === 'account' && (
-                <SettingsSection
-                  title="Profile & identity"
-                  description="Your account details in this workspace."
-                >
-                  <SettingsRow
-                    icon={<User className="size-4" />}
-                    title={demoProfile.name}
-                    description={`${user?.primaryEmailAddress.emailAddress ?? 'amina@example.test'} · ${demoProfile.location}`}
-                    control={
-                      <Button variant="outline" size="sm" asChild className="min-h-11">
-                        <Link href="/dashboard/edit-profile">Edit profile</Link>
-                      </Button>
-                    }
-                  />
-                </SettingsSection>
-              )}
-              <SettingsSection
-                title={section === 'account' ? 'Security & preferences' : 'Preferences'}
-                description="Changes apply immediately in this browser."
-              >
-                {keys.map((key) => {
-                  const rowIcon =
-                    section === 'notifications' ? (
-                      /email/i.test(key) ? (
-                        <Mail className="size-4" />
-                      ) : /message/i.test(key) ? (
-                        <MessageSquare className="size-4" />
-                      ) : (
-                        <Bell className="size-4" />
-                      )
-                    ) : (
-                      <Shield className="size-4" />
-                    );
-                  const rowDescription =
-                    key === 'Two-factor authentication'
-                      ? 'Require an extra verification step when signing in'
-                      : section === 'notifications'
-                        ? 'Choose which local workspace updates appear in your feed'
-                        : 'Control visibility and local consent preferences';
-                  return (
-                    <SettingsRow
-                      key={key}
-                      icon={rowIcon}
-                      title={key}
-                      description={rowDescription}
-                      control={
-                        <Switch
-                          aria-label={key}
-                          checked={Boolean(state.settings[key])}
-                          onCheckedChange={(value) =>
-                            change((data) => {
-                              data.settings[key] = value;
-                            }, `${key} updated.`)
-                          }
-                        />
-                      }
-                    />
-                  );
-                })}
-              </SettingsSection>
-              {section === 'privacy' && (
-                <SettingsSection
-                  title="Safety lists"
-                  description="Manage blocked and muted accounts in this workspace."
-                >
-                  <SettingsRow
-                    icon={<Ban className="size-4" />}
-                    title="Blocked accounts"
-                    description={`${state.blocked.length} blocked`}
-                    control={
-                      <Button variant="outline" size="sm" asChild className="min-h-11">
-                        <Link href="/dashboard/settings/blocked">Manage</Link>
-                      </Button>
-                    }
-                  />
-                  <SettingsRow
-                    icon={<VolumeX className="size-4" />}
-                    title="Muted accounts"
-                    description={`${state.muted.length} muted`}
-                    control={
-                      <Button variant="outline" size="sm" asChild className="min-h-11">
-                        <Link href="/dashboard/settings/muted">Manage</Link>
-                      </Button>
-                    }
-                  />
-                </SettingsSection>
-              )}
-              {section === 'account' && (
-                <SettingsSection title="Password & billing">
-                  <SettingsRow
-                    icon={<KeyRound className="size-4" />}
-                    title="Password"
-                    description="Review the local password update flow"
-                    control={
-                      <Button variant="outline" size="sm" asChild className="min-h-11">
-                        <Link href="/dashboard/change-password">Change password</Link>
-                      </Button>
-                    }
-                  />
-                  <SettingsRow
-                    icon={<CreditCard className="size-4" />}
-                    title="Plan & billing"
-                    description="View usage, plans, and sample invoices"
-                    control={
-                      <Button variant="outline" size="sm" asChild className="min-h-11">
-                        <Link href="/settings/billing">Manage billing</Link>
-                      </Button>
-                    }
-                  />
-                </SettingsSection>
-              )}
-            </>
-          )}
-          {noticeNode}
-        </div>
-      </SettingsShell>
+      <SettingsNotificationsScreen
+        notificationPreferences={notificationPreferences}
+        onChange={setNotificationPreference}
+      />
     );
-  }
+  if (slug === 'settings/privacy')
+    return <SettingsPrivacyScreen privacy={privacy} onChange={setPrivacyPreference} />;
+  if (slug === 'settings/blocked') return <SettingsBlockedScreen />;
+  if (slug === 'settings/muted') return <SettingsMutedScreen />;
+  if (slug === 'settings/help') return <SettingsHelpScreen />;
+  if (slug === 'settings/data')
+    return (
+      <SettingsDataScreen
+        exportIdentity="demo-account"
+        exportReady
+        exportAccountData={async () => ({ demo: true, ...state })}
+        onManageAccount={() => navigate(Screen.SETTINGS_ACCOUNT)}
+      />
+    );
+  if (slug === 'settings/account')
+    return (
+      <SettingsAccountScreen
+        user={{
+          name: demoProfile.name || user?.fullName || 'Amina Njeri',
+          handle: '@amina',
+          avatar: demoProfile.avatar || '',
+          isGuest: false,
+        }}
+        email={user?.primaryEmailAddress?.emailAddress ?? 'amina@example.test'}
+        twoFactorEnabled={false}
+        onManageAccount={() =>
+          setNotice(
+            'Identity controls (email, 2FA, active sessions) are managed by Clerk in live mode.'
+          )
+        }
+        onChangePassword={() => navigate(Screen.CHANGE_PASSWORD)}
+        planLabel={`${demoBilling.plan} (demo)`}
+        plansHref="/pricing?from=account"
+        billingHref="/settings/billing?from=account"
+        notice={notice || null}
+      />
+    );
 
   let content: ReactNode;
   let heading = title;
@@ -725,7 +421,7 @@ function DemoPage({ pathname }: { pathname: string }) {
                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                 : entry.status === 'Under Review'
                   ? 'bg-amber-500/15 text-amber-200 border border-amber-500/25'
-                  : entry.status === 'Needs Revision'
+                  : entry.status === 'Needs Revision' || entry.status === 'Rejected'
                     ? 'bg-destructive/15 text-destructive border border-destructive/25'
                     : 'bg-secondary text-secondary-foreground';
             return (
@@ -742,67 +438,6 @@ function DemoPage({ pathname }: { pathname: string }) {
             );
           })}
         </DemoCard>
-      </>
-    );
-  } else if (slug === 'edit-profile') {
-    content = (
-      <DemoForm
-        fields={[
-          { name: 'name', label: 'Display name', value: demoProfile.name },
-          { name: 'bio', label: 'Bio', value: demoProfile.bio, long: true },
-          { name: 'location', label: 'Location', value: demoProfile.location },
-          {
-            name: 'culturalBackground',
-            label: 'Cultural background',
-            value: demoProfile.culturalBackground,
-          },
-        ]}
-        submit="Save demo profile"
-        onSubmit={(values) => {
-          setDemoProfile(values);
-          saved('Profile updated.');
-        }}
-      />
-    );
-  } else if (slug === 'feed' || slug === 'coming-soon') {
-    heading = 'Mushenee';
-    content = (
-      <>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link href="/dashboard/compose-post">
-              <Plus />
-              Write a demo post
-            </Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/dashboard/communities">Find a community</Link>
-          </Button>
-        </div>
-        {state.posts.map((item) => (
-          <DemoCard key={item.id} title={item.author} href="/dashboard/people-to-follow">
-            <p className="text-xs text-muted-foreground">
-              {item.language} · Fictional community post
-            </p>
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">{item.text}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="ghost"
-                aria-pressed={item.liked}
-                onClick={() => likeDemoPost(item.id)}
-              >
-                <Heart className="size-4" />
-                {item.likes} likes
-              </Button>
-              <Button variant="ghost" asChild>
-                <Link href={`/dashboard/post-thread?id=${item.id}`}>
-                  <MessageSquare className="size-4" />
-                  {item.comments.length} replies
-                </Link>
-              </Button>
-            </div>
-          </DemoCard>
-        ))}
       </>
     );
   } else if (slug === 'post-thread' || slug === 'comments') {
@@ -1116,201 +751,302 @@ function DemoPage({ pathname }: { pathname: string }) {
         ))}
       </>
     );
+  } else if (slug === 'changa-campaigns' || slug === 'challenges') {
+    heading = 'Challenges';
+    content = <DemoChallengesList challenges={state.challenges} onChange={change} />;
+  } else if (slug === 'add-challenge' || slug === 'suggest-challenge') {
+    heading = slug === 'suggest-challenge' ? 'Propose a challenge' : 'Add a challenge';
+    content = (
+      <DemoAddChallengeView
+        challenges={state.challenges}
+        creatorName={demoProfile.name}
+        onChange={change}
+      />
+    );
+  } else if (slug === 'moderation-log') {
+    heading = 'Moderation audit log';
+    content = <DemoAuditLog entries={state.auditLog} />;
+  } else if (slug === 'moderation-dashboard') {
+    heading = 'Moderator triage (demo)';
+    content = (
+      <DemoModerationTriage
+        contributions={state.contributions}
+        profileName={demoProfile.name || 'Amina Njeri'}
+        onChange={change}
+      />
+    );
+  } else if (slug === 'add-contribution') {
+    const entryId = params.get('entry');
+    const entry = state.contributions.find((item) => item.id === entryId);
+    heading = 'Add Contribution';
+    content = entryId && !entry ? (
+      <Card className="gap-3 p-5">
+        <p>This demo contribution is unavailable.</p>
+        <Link href="/dashboard/changa-activity">View my activity</Link>
+      </Card>
+    ) : (
+      <DemoChangaContribution
+        key={entryId ?? 'new'}
+        entry={entry}
+        profileName={demoProfile.name}
+        onSave={(item) => change((data) => {
+          const index = data.contributions.findIndex((candidate) => candidate.id === item.id);
+          if (index >= 0) data.contributions[index] = item;
+          else data.contributions.unshift(item);
+        }, item.status === 'Under Review' ? 'Your sample is awaiting review.' : 'Your draft was saved.')}
+      />
+    );
   } else if (
     [
       'changa',
       'contributions',
-      'changa-campaigns',
       'changa-activity',
       'curation',
       'manage-entries',
       'validate',
       'changa-validate',
-      'moderation-dashboard',
       'changa-admin',
-      'moderation-log',
     ].includes(slug)
   ) {
     const review = /validate|review|curation|manage-entries|moderation/.test(slug);
+    const isActivity = slug === 'changa-activity';
+    const isAdmin = slug === 'changa-admin';
     heading = review
       ? 'Review workspace'
-      : slug === 'changa-activity'
+      : isActivity
         ? 'Your Changa activity'
-        : 'Changa';
+        : isAdmin
+          ? 'Changa administration (demo)'
+          : 'Changa';
+    const approvedCount = state.contributions.filter((item) => item.status === 'Approved').length;
+    const pendingCount = state.contributions.filter(
+      (item) => item.status === 'Under Review' || item.status === 'Needs Revision'
+    ).length;
+    const rejectedCount = state.contributions.filter(
+      (item) => item.status === 'Rejected'
+    ).length;
+    const nextEntry = state.contributions.find((item) => item.status === 'Needs Revision') ??
+      state.contributions.find((item) => item.status === 'Draft');
+    const visibleContributions = review
+      ? state.contributions.filter((item) => {
+          if (reviewLanguage !== 'all' && item.language !== reviewLanguage) return false;
+          if (reviewFilter === 'all') return true;
+          if (reviewFilter === 'pending')
+            return item.status === 'Under Review' || item.status === 'Needs Revision';
+          return item.status === reviewFilter;
+        })
+      : state.contributions;
     content = (
       <>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild className="min-h-11">
-            <Link href="/dashboard/add-contribution">
-              <Plus className="size-4" />
-              Add contribution
-            </Link>
-          </Button>
-          <Button variant="outline" asChild className="min-h-11">
-            <Link href="/dashboard/changa-activity">Activity</Link>
-          </Button>
-        </div>
+        {!review && (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild className="min-h-11">
+              <Link href={nextEntry && !isActivity && !isAdmin ? `/dashboard/add-contribution?entry=${nextEntry.id}` : '/dashboard/add-contribution'}>
+                <Plus className="size-4" />
+                {nextEntry && !isActivity && !isAdmin
+                  ? nextEntry.status === 'Needs Revision' ? 'Make requested fix' : 'Resume draft'
+                  : 'Start a task'}
+              </Link>
+            </Button>
+            {!isActivity && (
+              <Button variant="outline" asChild className="min-h-11">
+                <Link href="/dashboard/changa-activity">My activity</Link>
+              </Button>
+            )}
+            {nextEntry && !isActivity && !isAdmin && <Link href="/dashboard/add-contribution" className="inline-flex min-h-11 items-center px-2 text-sm underline">Start another task</Link>}
+          </div>
+        )}
         <Card className="gap-2 border-primary/20 bg-primary/5 p-5">
           <h2 className="font-display text-base font-semibold">
-            {review ? 'Practice a respectful review' : 'Help your language grow'}
+            {review
+              ? 'Practice a respectful review'
+              : isActivity
+                ? `${state.contributions.length} sample contributions (${approvedCount} approved, ${pendingCount} in review)`
+                : isAdmin
+                  ? `Workspace overview · ${state.contributions.length} contributions · ${state.challenges.length} campaigns`
+                  : 'Help your language grow'}
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Share a proverb, translation, story, or everyday expression. Local edits stay in this
-            browser.
+            {review
+              ? 'Check pending sample entries for meaning, clarity, and natural phrasing. Approved entries appear in Maktaba.'
+              : isActivity
+                ? 'Track sample review outcomes and reopen entries that need a revision.'
+                : isAdmin
+                  ? 'Inspect sample workspace totals and review queues. Live pilot management requires a connected manager account.'
+                : 'Write a contribution, record a phrase, or share a word with its pronunciation.'}
           </p>
         </Card>
-        {state.contributions.map((item) => {
-          const statusStyle =
-            item.status === 'Approved'
-              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-              : item.status === 'Under Review'
-                ? 'bg-amber-500/15 text-amber-200 border border-amber-500/25'
-                : item.status === 'Needs Revision'
-                  ? 'bg-destructive/15 text-destructive border border-destructive/25'
-                  : 'bg-secondary text-secondary-foreground';
-          return (
-            <Card key={item.id} className="gap-3 p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="font-display text-lg font-semibold">
-                  <Link
-                    className="hover:text-primary-ink hover:underline"
-                    href={`/dashboard/review-entry?id=${item.id}`}
+        {review && (
+          <>
+            <DemoReviewSessionHeader stats={state.reviewStats} />
+            <DemoLanguageMenu
+              contributions={state.contributions}
+              active={reviewLanguage}
+              onSelect={setReviewLanguage}
+            />
+          </>
+        )}
+        {review && (
+          <div role="group" aria-label="Filter review queue" className="flex flex-wrap gap-2">
+            {(
+              [
+                ['pending', `Needs review (${pendingCount})`],
+                ['Approved', `Approved (${approvedCount})`],
+                ['Needs Revision', 'Needs revision'],
+                ['Rejected', `Rejected (${rejectedCount})`],
+                ['all', `All (${state.contributions.length})`],
+              ] as const
+            ).map(([filterKey, label]) => (
+              <button
+                key={filterKey}
+                type="button"
+                aria-pressed={reviewFilter === filterKey}
+                onClick={() => setReviewFilter(filterKey)}
+                className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                  reviewFilter === filterKey
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {visibleContributions.length === 0 ? (
+          <Card className="gap-2 p-5 text-sm text-muted-foreground">
+            <p>No sample contributions match this filter right now.</p>
+          </Card>
+        ) : (
+          visibleContributions.map((item) => {
+            const entryHref = review ? `/dashboard/review-entry?id=${item.id}` : `/dashboard/add-contribution?entry=${item.id}`;
+            const statusStyle =
+              item.status === 'Approved'
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                : item.status === 'Under Review'
+                  ? 'bg-amber-500/15 text-amber-200 border border-amber-500/25'
+                  : item.status === 'Needs Revision' || item.status === 'Rejected'
+                    ? 'bg-destructive/15 text-destructive border border-destructive/25'
+                    : 'bg-secondary text-secondary-foreground';
+            return (
+              <Card key={item.id} className="gap-3 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h2 className="font-display text-lg font-semibold">
+                    <Link
+                      className="hover:text-primary-ink hover:underline"
+                      href={entryHref}
+                    >
+                      {item.title}
+                    </Link>
+                  </h2>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
+                    {item.status}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary-ink">
+                  <span className="rounded-md bg-primary/10 px-2 py-0.5">{item.language}</span>
+                  <span className="text-muted-foreground">·</span>
+                  <span className="text-muted-foreground">{CHANGA_FORMAT_LABELS[item.recordingMode ?? 'text']}</span>
+                  {!item.recordingMode && <span className="text-muted-foreground">{item.type}</span>}
+                </div>
+                <p className="text-sm leading-relaxed text-muted-foreground">{item.text}</p>
+                {item.reviews.map((reviewNote, index) => (
+                  <p
+                    className="rounded-xl bg-muted/40 px-3 py-2 text-xs text-foreground/90"
+                    key={index}
                   >
-                    {item.title}
-                  </Link>
-                </h2>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
-                  {item.status}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary-ink">
-                <span className="rounded-md bg-primary/10 px-2 py-0.5">{item.language}</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-muted-foreground">{item.type}</span>
-              </div>
-              <p className="text-sm leading-relaxed text-muted-foreground">{item.text}</p>
-              {item.reviews.map((reviewNote, index) => (
-                <p
-                  className="rounded-xl bg-muted/40 px-3 py-2 text-xs text-foreground/90"
-                  key={index}
-                >
-                  {reviewNote}
-                </p>
-              ))}
-              <div className="flex items-center justify-end border-t border-border/60 pt-3">
-                <Button asChild variant="outline" size="sm" className="min-h-11 px-4">
-                  <Link href={`/dashboard/review-entry?id=${item.id}`}>
-                    {review ? 'Review entry' : 'Open contribution'}
-                    <ChevronRight className="size-4" />
-                  </Link>
-                </Button>
-              </div>
-            </Card>
-          );
-        })}
+                    {reviewNote}
+                  </p>
+                ))}
+                <div className="flex items-center justify-end border-t border-border/60 pt-3">
+                  <Button asChild variant="outline" size="sm" className="min-h-11 px-4">
+                    <Link href={entryHref}>
+                      {review ? 'Review entry' : item.status === 'Draft' ? 'Resume draft' : item.status === 'Needs Revision' ? 'Read feedback and fix' : 'View status'}
+                      <ChevronRight className="size-4" />
+                    </Link>
+                  </Button>
+                </div>
+              </Card>
+            );
+          })
+        )}
       </>
     );
   } else if (slug === 'review-entry') {
     heading = 'Review a sample contribution';
     content = (
-      <DemoCard title={submission.title}>
-        <p className="text-xs text-primary-ink">
-          {submission.language} · {submission.type} · {submission.status}
-        </p>
-        <p className="whitespace-pre-wrap text-sm leading-relaxed">{submission.text}</p>
-        {submission.reviews.map((review, index) => (
-          <p className="text-sm" key={index}>
-            {review}
-          </p>
-        ))}
-        <label className="text-sm">
-          Review note
-          <Input
-            className="mt-2"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Offer a useful sample review"
-            maxLength={1000}
-          />
-        </label>
-        <div className="flex flex-wrap gap-3">
-          {(['Approved', 'Needs Revision'] as const).map((status) => (
-            <Button
-              variant={status === 'Approved' ? 'default' : 'outline'}
-              key={status}
-              onClick={() =>
-                change((data) => {
-                  const row = data.contributions.find((row) => row.id === submission.id)!;
-                  row.status = status;
-                  row.reviews.push(
-                    `${demoProfile.name}: ${text.trim() || (status === 'Approved' ? 'Clear and useful sample.' : 'Please add more context.')}`
-                  );
-                  data.notifications.unshift({
-                    id: demoId('notice'),
-                    title: `Sample contribution: ${status}`,
-                    text: row.title,
-                    read: false,
-                    href: '/dashboard/changa-activity',
-                  });
-                }, `Review recorded: ${status}.`)
-              }
-            >
-              {status === 'Approved' ? 'Approve sample' : 'Request revision'}
-            </Button>
-          ))}
+      <>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/dashboard/validate">Back to the review queue</Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/dashboard/moderation-dashboard">Moderator triage</Link>
+          </Button>
         </div>
-      </DemoCard>
+        <DemoReviewCard
+          key={submission.id}
+          contribution={submission}
+          profileName={demoProfile.name || 'Amina Njeri'}
+          onChange={change}
+        />
+      </>
     );
-  } else if (['challenges', 'challenge-details', 'challenge-winners'].includes(slug)) {
-    heading =
-      slug === 'challenge-winners' ? 'Sample challenge recognition' : 'Community challenges';
+  } else if (slug === 'challenge-details') {
+    heading = challenge.title;
+    content = <DemoChallengeDetailsView challenge={challenge} onChange={change} />;
+  } else if (slug === 'challenge-winners') {
+    heading = `${challenge.title} · Recognition`;
+    const approvedSamples = state.contributions.filter((item) => item.status === 'Approved' && !item.recordingMode);
     content = (
       <>
-        <Button asChild>
-          <Link href="/dashboard/add-challenge">Create a sample challenge</Link>
-        </Button>
-        {state.challenges.map((item) => (
-          <DemoCard
-            key={item.id}
-            title={item.title}
-            href={`/dashboard/challenge-details?id=${item.id}`}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            href={`/dashboard/challenge-details?id=${challenge.id}`}
+            className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground"
           >
-            <p className="text-sm text-muted-foreground">{item.description}</p>
-            <p className="text-xs">
-              {item.participants} fictional participants · Practice deadline: 15 December
+            ← Back to challenge
+          </Link>
+          <Link
+            href="/dashboard/challenges"
+            className="inline-flex min-h-11 items-center text-sm text-primary-ink hover:underline"
+          >
+            All challenges
+          </Link>
+        </div>
+        <DemoCard title="Sample challenge recognition">
+          <p className="text-sm text-muted-foreground">
+            Highlights from {challenge.title} ({challenge.participants} fictional participants).
+          </p>
+          {approvedSamples.length > 0 ? (
+            <ul className="space-y-2 pt-2">
+              {approvedSamples.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="rounded-xl border border-border/70 bg-muted/30 p-3 text-sm"
+                >
+                  <p className="font-semibold">{entry.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {entry.language} · {entry.type} · Approved
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Approve a sample entry in Review to feature it here.
             </p>
-            <Button
-              variant={item.joined ? 'outline' : 'default'}
-              onClick={() =>
-                change((data) => {
-                  const row = data.challenges.find((row) => row.id === item.id)!;
-                  row.joined = !row.joined;
-                  row.participants += row.joined ? 1 : -1;
-                }, 'Challenge participation updated.')
-              }
-            >
-              {item.joined ? 'Leave demo challenge' : 'Join demo challenge'}
-            </Button>
-            <Link
-              className="inline-flex min-h-11 items-center text-sm text-primary-ink"
-              href={`/dashboard/submit-entry?id=${item.id}`}
-            >
-              Try a sample entry →
-            </Link>
-          </DemoCard>
-        ))}
+          )}
+        </DemoCard>
       </>
     );
   } else if (
     [
-      'add-contribution',
       'submit-entry',
       'compose-post',
       'new-community',
       'new-group',
       'new-contact',
-      'add-challenge',
-      'suggest-challenge',
       'suggest-link',
       'moderation-application',
     ].includes(slug)
@@ -1319,7 +1055,6 @@ function DemoPage({ pathname }: { pathname: string }) {
     const contact = slug === 'new-contact';
     const group = slug === 'new-group';
     const community = slug === 'new-community';
-    const challengeForm = /challenge/.test(slug);
     const fields: Field[] = [
       {
         name: 'title',
@@ -1332,11 +1067,9 @@ function DemoPage({ pathname }: { pathname: string }) {
               ? 'Weekend language practice'
               : community
                 ? 'Stories from home'
-                : challengeForm
-                  ? 'Describe a favourite place'
-                  : slug === 'submit-entry'
-                    ? challenge.title
-                    : 'An expression from home',
+                : slug === 'submit-entry'
+                  ? challenge.title
+                  : 'An expression from home',
       },
       {
         name: 'body',
@@ -1379,15 +1112,8 @@ function DemoPage({ pathname }: { pathname: string }) {
                 members: 1,
                 joined: true,
               });
-            else if (challengeForm)
-              data.challenges.unshift({
-                id: demoId('challenge'),
-                title: values.title,
-                description: values.body,
-                participants: 1,
-                joined: true,
-              });
-            else
+            else {
+              const linkedChallengeId = slug === 'submit-entry' ? challenge.id : undefined;
               data.contributions.unshift({
                 id: demoId('entry'),
                 title: values.title,
@@ -1398,10 +1124,40 @@ function DemoPage({ pathname }: { pathname: string }) {
                     ? 'Link suggestion'
                     : slug === 'moderation-application'
                       ? 'Moderator application'
-                      : 'Story',
+                      : linkedChallengeId
+                        ? (challenge.challengeType ?? 'Challenge entry')
+                        : 'Story',
                 status: 'Under Review',
                 reviews: [],
+                challengeId: linkedChallengeId,
+                authorName: demoProfile.name,
               });
+              if (linkedChallengeId) {
+                const targetChallenge = data.challenges.find((c) => c.id === linkedChallengeId);
+                if (targetChallenge) {
+                  targetChallenge.inReviewCount = (targetChallenge.inReviewCount ?? 0) + 1;
+                  targetChallenge.contributors = targetChallenge.contributors ?? [];
+                  const authorHandle = demoProfile.name.toLowerCase().replace(/\s+/g, '_');
+                  const existing = targetChallenge.contributors.find(
+                    (c) =>
+                      c.name.toLowerCase() === demoProfile.name.toLowerCase() ||
+                      c.handle.toLowerCase() === authorHandle
+                  );
+                  if (existing) {
+                    existing.submitted += 1;
+                  } else {
+                    targetChallenge.contributors.push({
+                      name: demoProfile.name,
+                      handle: authorHandle,
+                      role: 'Contributor',
+                      accepted: 0,
+                      submitted: 1,
+                    });
+                    targetChallenge.participants += 1;
+                  }
+                }
+              }
+            }
           }, 'Your sample was added.')
         }
       />

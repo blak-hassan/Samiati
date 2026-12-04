@@ -11,6 +11,8 @@ import {
   type ChangaDraftRecovery,
 } from '../lib/changaDraftRecovery';
 import { getChangaTelemetrySession } from './useChangaPilotTelemetry';
+import type { FunctionArgs } from 'convex/server';
+import type { ChangaRecordingDraft } from '../lib/changaRecordingDraft';
 
 type Draft = {
   submissionId: Id<'changaSubmissions'>;
@@ -29,6 +31,11 @@ type ConsentPolicy = {
   summaryText?: string;
   fullText?: string;
   requiredScopes: Array<'collection_storage' | 'training' | 'research'>;
+};
+
+export type ChangaAudioSubmit = {
+  recording: ChangaRecordingDraft;
+  send: (args: FunctionArgs<typeof api.changa.submissions.submitAudioContribution>) => Promise<Id<'changaSubmissions'>>;
 };
 
 function opaqueKey(): string {
@@ -361,7 +368,7 @@ export function useChangaDraft(
   }, []);
 
   const submit = useCallback(
-    async (permissions: { allowTraining: boolean; allowResearch: boolean }) => {
+    async (permissions: { allowTraining: boolean; allowResearch: boolean }, audio?: ChangaAudioSubmit) => {
       if (
         !ready ||
         consent === undefined ||
@@ -398,6 +405,7 @@ export function useChangaDraft(
           answerRef.current,
           permissions,
           consent.policyVersion,
+          ...(audio ? [audio.recording.captureId] : []),
         ]);
         const submitRequestKey =
           submitRetryRef.current?.signature === submitSignature
@@ -405,7 +413,7 @@ export function useChangaDraft(
             : opaqueKey();
         submitRetryRef.current = { signature: submitSignature, key: submitRequestKey };
         preserveLocal();
-        const id = await submitSubmission({
+        const args = {
           submissionId: draft.submissionId,
           targetText: answerRef.current,
           expectedDraftVersion: versionRef.current,
@@ -420,7 +428,10 @@ export function useChangaDraft(
             grantedAt: Date.now(),
           },
           consentPolicyVersion: consent.policyVersion,
-        });
+        };
+        const id = audio
+          ? await audio.send({ ...args, bytes: await audio.recording.clip.arrayBuffer(), mimeType: audio.recording.clip.type })
+          : await submitSubmission(args);
         if (!operationCurrent())
           throw new Error('Account or task changed; submission result is not shown.');
         setReceipt(id);

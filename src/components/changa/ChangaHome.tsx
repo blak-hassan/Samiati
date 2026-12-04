@@ -13,6 +13,7 @@ import { CHANGA_SHENG_DIALECTS } from '@/lib/changa';
 import { readChangaLanguage, rememberChangaLanguage } from '@/lib/changaLanguagePreference';
 import { useChangaPilotTelemetry } from '@/hooks/useChangaPilotTelemetry';
 import { Screen } from '@/types';
+import { CHANGA_FORMAT_LABELS, type ChangaContributionFormat } from '../../../convex/changa/recordingFormats';
 import { ChangaCampaignCard } from './ChangaCampaignCard';
 import ChangaQuickTaskSession from './ChangaQuickTaskSession';
 import { ChangaRecognition } from './ChangaRecognition';
@@ -60,6 +61,8 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   );
   const [languageChanged, setLanguageChanged] = useState(false);
   const [dialect, setDialect] = useState('');
+  const [formatChoice, setFormatChoice] = useState<{ language: string; format: ChangaContributionFormat }>();
+  const [dismissedFix, setDismissedFix] = useState<string>();
   const requested = access.languages.find((value) => value === requestedLanguage);
   const defaultLanguage = requested ?? access.languages[0];
   const browseLanguage =
@@ -90,6 +93,12 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   );
   const scopedLanguage = access.languages.find((value) => value === scopedCampaign?.languageCode);
   const language = campaignId ? scopedLanguage : browseLanguage;
+  const requestedFix = useQuery(api.changa.activity.getMyRequestedFix,
+    language && !campaignId && access.canWrite ? { languageCode: language, expectedClerkId: accountId } : 'skip');
+  const recordingModes = useQuery(api.changa.tasks.listRecordingModes,
+    access.audioEnabled && language && !campaignId ? { languageCode: language, expectedClerkId: accountId } : 'skip');
+  const selectedFormat = formatChoice?.language === language ? formatChoice?.format : undefined;
+  const format = selectedFormat === 'text' || (selectedFormat && recordingModes?.includes(selectedFormat)) ? selectedFormat : undefined;
   const campaignClosed = !!campaignProgress && !campaignProgress.allocationOpen;
   const canBrowse = Boolean(language && (!campaignId || campaignProgress));
   const role = useQuery(
@@ -111,7 +120,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
     <ChangaPilotShell>
       <ChangaPilotHeader
         title="Changa"
-        description="Share the words, phrases, and everyday expressions you use in your language."
+        description={access.audioEnabled ? 'Share the words, phrases, and pronunciations you use in your language.' : 'Share the words, phrases, and everyday expressions you use in your language.'}
         backHref="/dashboard"
         actions={
           <div className="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">
@@ -132,16 +141,35 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
 
       {campaignId ? (
         <Card className="flex-row flex-wrap items-center justify-between gap-2 p-4">
-          <p className="text-sm font-medium">
-            {scopedCampaign
-              ? scopedCampaign.title
-              : campaigns
-                ? 'This campaign is unavailable'
-                : 'Finding campaign…'}
-          </p>
-          <Button asChild variant="ghost" className="min-h-11">
-            <Link href="/dashboard/changa">Show all tasks</Link>
-          </Button>
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium">
+              {scopedCampaign
+                ? scopedCampaign.title
+                : campaigns
+                  ? 'This challenge is unavailable'
+                  : 'Finding challenge…'}
+            </p>
+            {campaignProgress && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {campaignProgress.acceptedCount} / {campaignProgress.goalCount} accepted ·{' '}
+                {campaignProgress.remainingGoalSlots} slots open
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {scopedCampaign && (
+              <Button asChild variant="outline" className="min-h-11">
+                <Link
+                  href={`/dashboard/changa-campaigns?campaignId=${encodeURIComponent(scopedCampaign._id)}`}
+                >
+                  Challenge overview
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="ghost" className="min-h-11">
+              <Link href="/dashboard/changa">Show all tasks</Link>
+            </Button>
+          </div>
         </Card>
       ) : (
         <div className="flex flex-wrap gap-3">
@@ -183,6 +211,24 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
               </select>
             </label>
           )}
+          {!!recordingModes?.length && language && (
+            <label className="grid gap-1 text-sm font-medium">
+              Contribution format
+              <select
+                value={format ?? ''}
+                onChange={(event) => {
+                  const selected = event.target.value;
+                  const next = selected === 'text' ? selected : recordingModes.find((mode) => mode === selected);
+                  setFormatChoice(next ? { language, format: next } : undefined);
+                }}
+                className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
+              >
+                <option value="">Any available format</option>
+                <option value="text">Text</option>
+                {recordingModes.map((mode) => <option key={mode} value={mode}>{CHANGA_FORMAT_LABELS[mode]}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
 
@@ -200,9 +246,17 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
               ? 'No tasks to show here.'
               : 'Finding available tasks…'}
           </p>
+        ) : requestedFix?.submissionId && requestedFix.submissionId !== dismissedFix ? (
+          <Card className="gap-3 p-5">
+            <p className="text-sm">A reviewer asked for an update to one of your contributions.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild className="min-h-11"><Link href={`/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(requestedFix.submissionId)}`}>Make requested fix</Link></Button>
+              <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDismissedFix(requestedFix.submissionId)}>Work on another task</Button>
+            </div>
+          </Card>
         ) : (
           <ChangaQueryBoundary
-            key={JSON.stringify([accountId, language, dialect, scopedCampaign?._id])}
+            key={JSON.stringify([accountId, language, dialect, scopedCampaign?._id, format])}
             fallback={(retry) => (
               <Card className="gap-3 p-5">
                 <p role="alert">We couldn’t load a task. Any saved draft remains available.</p>
@@ -217,11 +271,13 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
               languageCode={language}
               dialectCode={language === 'sheng' && !campaignId ? dialect || undefined : undefined}
               campaignId={scopedCampaign?._id}
+              format={format}
+              recordingEnabled={access.audioEnabled}
               canWrite={access.canWrite}
               allowNew={!campaignClosed}
               pausedMessage={
                 campaignClosed
-                  ? 'This campaign cannot accept new contributions right now. You can still open saved work.'
+                  ? 'This challenge cannot accept new contributions right now. You can still open saved work.'
                   : undefined
               }
               embedded
@@ -265,17 +321,17 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
       )}
 
       {!campaignId && (
-        <section aria-labelledby="changa-home-campaigns" className="space-y-3">
+        <section aria-labelledby="changa-home-challenges" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="changa-home-campaigns" className="font-display text-xl font-semibold">
-              Campaigns
+            <h2 id="changa-home-challenges" className="font-display text-xl font-semibold">
+              Challenges
             </h2>
             <Button
               variant="outline"
               className="min-h-11"
               onClick={() => navigate(Screen.CHANGA_CAMPAIGNS, { language })}
             >
-              <Flag aria-hidden="true" /> Browse campaigns
+              <Flag aria-hidden="true" /> Browse challenges
             </Button>
           </div>
           {campaigns?.length ? (
@@ -286,13 +342,14 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
                   campaign={campaign}
                   accountId={accountId}
                   canWrite={access.canWrite}
+                  isManager={access.canManage}
                   onOpen={() => openCampaign(campaign._id, campaign.languageCode)}
                 />
               ))}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {campaigns ? 'No active campaigns for this language.' : 'Finding campaigns…'}
+              {campaigns ? 'No active challenges for this language.' : 'Finding challenges…'}
             </p>
           )}
         </section>

@@ -8,6 +8,8 @@ export class ReviewUnavailableError extends Error {}
 export const MAX_REVIEW_TEXT = 1000;
 export const REVIEWABLE_STATUS = new Set(['in_validation', 'submitted']);
 export type ReviewFamily = 'accept' | 'reject' | 'minor_fix';
+export type ReviewTriageReason = 'vote_split' | 'peer_escalation' | 'flagged' | 'held';
+
 export type ReviewItemDTO = {
   _id: Id<'changaSubmissions'>;
   taskId: Id<'changaTasks'>;
@@ -27,6 +29,13 @@ export type ReviewItemDTO = {
   voteCount: number;
   acceptCount: number;
   rejectCount: number;
+  campaignId?: Id<'changaCampaigns'>;
+  campaignTitle?: string;
+  taskInstructions?: string;
+  submittedAt?: number;
+  triageReason?: ReviewTriageReason;
+  assignmentStatus?: 'open' | 'assigned';
+  assignedToMe?: boolean;
 };
 
 export function currentRevision(submission: Doc<'changaSubmissions'>): number {
@@ -64,7 +73,15 @@ export function effectiveQuorum(
 export function minimalReviewDTO(
   submission: Doc<'changaSubmissions'>,
   counts: { voteCount: number; acceptCount: number; rejectCount: number },
-  requiresModerator: boolean
+  requiresModerator: boolean,
+  meta?: {
+    campaignId?: Id<'changaCampaigns'>;
+    campaignTitle?: string;
+    taskInstructions?: string;
+    triageReason?: ReviewTriageReason;
+    assignmentStatus?: 'open' | 'assigned';
+    assignedToMe?: boolean;
+  }
 ): ReviewItemDTO {
   return {
     _id: submission._id,
@@ -82,6 +99,13 @@ export function minimalReviewDTO(
     reviewRound: currentRound(submission),
     requiresModerator,
     ...counts,
+    ...(submission.submittedAt !== undefined ? { submittedAt: submission.submittedAt } : {}),
+    ...(meta?.campaignId !== undefined ? { campaignId: meta.campaignId } : {}),
+    ...(meta?.campaignTitle ? { campaignTitle: meta.campaignTitle } : {}),
+    ...(meta?.taskInstructions ? { taskInstructions: meta.taskInstructions } : {}),
+    ...(meta?.triageReason ? { triageReason: meta.triageReason } : {}),
+    ...(meta?.assignmentStatus ? { assignmentStatus: meta.assignmentStatus } : {}),
+    ...(meta?.assignedToMe !== undefined ? { assignedToMe: meta.assignedToMe } : {}),
   };
 }
 

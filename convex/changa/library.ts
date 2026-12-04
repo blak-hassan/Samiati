@@ -63,6 +63,13 @@ async function publicExample(ctx: QueryCtx, example: Doc<'changaCuratedExamples'
   return release ? { release, member: members[0], license: source.license } : null;
 }
 
+export const getLibraryAvailability = query({
+  args: {},
+  handler: async () => ({
+    datasetReleaseEnabled: isCapabilityEnabled('datasetRelease'),
+  }),
+});
+
 /**
  * Scan exported examples, rather than trusting denormalized release counts.
  * This keeps every eligible release reachable with bounded reads even when a

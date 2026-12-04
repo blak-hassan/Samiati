@@ -38,12 +38,20 @@ function access(options: { role?: 'admin' | 'moderator' | 'member' } = {}): Chan
 
 function reviewerContext(
   grants: Array<Record<string, unknown>>,
-  onTake?: (n: number) => void
+  onTake?: (n: number) => void,
+  acceptedSubmissions: Array<Record<string, unknown>> = []
 ): ChangaPilotCtx {
-  const indexQuery = { eq: vi.fn().mockReturnThis() };
   const db = {
-    query: vi.fn(() => ({
-      withIndex: vi.fn((name: string, build: (query: typeof indexQuery) => unknown) => {
+    query: vi.fn((table?: string) => ({
+      withIndex: vi.fn((name: string, build: (query: { eq: ReturnType<typeof vi.fn> }) => unknown) => {
+        const indexQuery = { eq: vi.fn().mockReturnThis() };
+        if (table === 'changaSubmissions') {
+          expect(name).toBe('by_user_status');
+          build(indexQuery);
+          return {
+            take: vi.fn(async () => acceptedSubmissions),
+          };
+        }
         expect(name).toBe('by_user_language');
         build(indexQuery);
         expect(indexQuery.eq.mock.calls).toEqual([

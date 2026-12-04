@@ -1,9 +1,13 @@
-import { mutation, query } from '../_generated/server';
+import { action, internalQuery, mutation, query } from '../_generated/server';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
-import { requireCapability } from '../lib/capabilities';
+import { isCapabilityEnabled, requireCapability } from '../lib/capabilities';
+import { internal } from '../_generated/api';
 import {
+  isChangaPilotSubjectAdmitted,
+  listChangaManagedLanguages,
+  requireChangaLanguageManager,
   requireChangaPilotAccount,
   requireChangaPilotReviewer,
   requireChangaPilotTask,
@@ -19,12 +23,14 @@ import {
   minimalReviewDTO,
   REVIEW_LIMIT,
   REVIEW_VOTE_LIMIT,
+  type ReviewTriageReason,
   ReviewUnavailableError,
   REVIEWABLE_STATUS,
   voteFamily,
 } from './reviewPolicy';
 import { changaAssignmentStatusValidator, changaValidationVoteValidator } from './validators';
-import { isTextOnlyTaskTemplate } from './taskLifecycle';
+import { assertRecordingTaskContract, isTextOnlyTaskTemplate } from './taskLifecycle';
+import { CHANGA_MAX_RECORDING_BYTES } from './recordingFormats';
 import { notifySubmissionOutcome } from './notifications';
 import { recordPilotReview } from './pilotTelemetry';
 import { paginationOptsValidator } from 'convex/server';
@@ -33,9 +39,33 @@ import { readQueueCursor, writeQueueCursor } from './queuePagination';
 const DECISION_EVIDENCE_VERSION = 'private-review-v2';
 const MAX_COMMENT = 1000;
 const MAX_KEY = 128;
+const MAX_VOTES_PER_MINUTE = 20;
+const REVIEW_VELOCITY_WINDOW_MS = 60_000;
 type Submission = Doc<'changaSubmissions'>;
 type Vote = Doc<'changaValidationVotes'>;
 type ReviewCtx = QueryCtx | MutationCtx;
+
+async function resolveCampaignTitle(
+  ctx: ReviewCtx,
+  campaignId: Id<'changaCampaigns'> | undefined,
+  cache?: Map<string, string | null>
+): Promise<string | undefined> {
+  if (!campaignId) return undefined;
+  const key = String(campaignId);
+  if (cache?.has(key)) return cache.get(key) ?? undefined;
+  const campaign = await ctx.db.get(campaignId);
+  const title = campaign?.title ?? null;
+  cache?.set(key, title);
+  return title ?? undefined;
+}
+
+function deriveTriageReason(submission: Submission, votes: Vote[]): ReviewTriageReason {
+  const families = new Set(votes.map((vote) => voteFamily(vote.vote)).filter((x) => x !== null));
+  if (families.size > 1) return 'vote_split';
+  if (submission.status === 'submitted') return 'held';
+  if ((submission.qualityFlags?.length ?? 0) > 0) return 'flagged';
+  return 'peer_escalation';
+}
 
 function assertLimit(limit: number | undefined): number {
   const actual = limit ?? 25;
@@ -58,7 +88,7 @@ function familyCounts(votes: Vote[]) {
   };
 }
 
-async function requireTextBinding(
+async function requireReviewBinding(
   ctx: ReviewCtx,
   submission: Submission,
   access: Awaited<ReturnType<typeof requireChangaPilotAccount>>
@@ -70,8 +100,14 @@ async function requireTextBinding(
   );
   if (language !== submission.languageCode) throw new Error('Review scope unavailable');
   const task = await ctx.db.get(submission.taskId);
-  if (!task || task.languageCode !== language || task.taskType !== submission.submissionType)
+  if (!task || task.languageCode !== language || task.taskType !== submission.submissionType ||
+    task.recordingMode !== submission.recordingMode)
     throw new ReviewUnavailableError('Review task binding is invalid');
+  try {
+    assertRecordingTaskContract(task);
+  } catch {
+    throw new ReviewUnavailableError('Review recording prompt is invalid');
+  }
   const template = task.templateId ? await ctx.db.get(task.templateId) : null;
   if (
     task.templateId &&
@@ -175,17 +211,30 @@ async function eligibleReviewItem(
   access: Awaited<ReturnType<typeof requireChangaPilotAccount>>,
   role: 'peer' | 'expert' | 'moderator',
   submission: Submission,
-  moderationOnly = false
+  moderationOnly = false,
+  campaignId?: Id<'changaCampaigns'>,
+  options?: {
+    taskType?: string;
+    triageFilter?: string;
+    campaignCache?: Map<string, string | null>;
+  }
 ) {
   if (
     isWithdrawn(submission) ||
     submission.userId === access.account._id ||
     submission.correctionSuccessorId !== undefined ||
-    !isChangaPilotTextTaskType(submission.submissionType)
+    !(isChangaPilotTextTaskType(submission.submissionType) ||
+      (submission.recordingMode && isCapabilityEnabled('changaAudio'))) ||
+    (options?.taskType && submission.submissionType !== options.taskType)
   )
     return null;
+  let task: Doc<'changaTasks'>;
+  let template: Doc<'changaTaskTemplates'> | null;
   try {
-    await requireTextBinding(ctx, submission, access);
+    const binding = await requireReviewBinding(ctx, submission, access);
+    task = binding.task;
+    template = binding.template;
+    if (campaignId && task.campaignId !== campaignId) return null;
     await requireReviewGrant(ctx, submission);
   } catch (error) {
     if (error instanceof ReviewUnavailableError) return null;
@@ -215,10 +264,38 @@ async function eligibleReviewItem(
     .take(2);
   if (ownVotes.length > 1) throw new Error('Review vote history is ambiguous');
   if (ownVotes.length > 0 && !(role === 'moderator' && assignments.length > 0)) return null;
+
+  let triageReason: ReviewTriageReason | undefined;
+  let assignmentStatus: 'open' | 'assigned' | undefined;
+  let assignedToMe: boolean | undefined;
+  if (role === 'moderator' && assignments.length > 0) {
+    const activeAssignment = assignments[0];
+    assignmentStatus = activeAssignment.status === 'assigned' ? 'assigned' : 'open';
+    assignedToMe = activeAssignment.assignedTo === access.account._id;
+    const itemVotes = await currentVotes(ctx, submission, revision, round);
+    triageReason = deriveTriageReason(submission, itemVotes);
+    if (options?.triageFilter && options.triageFilter !== 'all') {
+      if (options.triageFilter === 'mine') {
+        if (!assignedToMe) return null;
+      } else if (triageReason !== options.triageFilter) {
+        return null;
+      }
+    }
+  }
+
+  const campaignTitle = await resolveCampaignTitle(ctx, task.campaignId, options?.campaignCache);
   return minimalReviewDTO(
     submission,
     { voteCount: 0, acceptCount: 0, rejectCount: 0 },
-    assignments.length > 0
+    assignments.length > 0,
+    {
+      campaignId: task.campaignId,
+      campaignTitle,
+      taskInstructions: template?.instructions,
+      ...(triageReason ? { triageReason } : {}),
+      ...(assignmentStatus ? { assignmentStatus } : {}),
+      ...(assignedToMe !== undefined ? { assignedToMe } : {}),
+    }
   );
 }
 
@@ -226,6 +303,10 @@ const reviewQueueArgs = {
   languageCode: v.optional(v.string()),
   expectedClerkId: v.optional(v.string()),
   moderationOnly: v.optional(v.boolean()),
+  campaignId: v.optional(v.id('changaCampaigns')),
+  taskType: v.optional(v.string()),
+  triageFilter: v.optional(v.string()),
+  priority: v.optional(v.union(v.literal('default'), v.literal('resubmissions'))),
 };
 
 export const listValidationQueue = query({
@@ -240,6 +321,7 @@ export const listValidationQueue = query({
       role === 'moderator'
         ? (['submitted', 'in_validation'] as const)
         : (['in_validation'] as const);
+    const campaignCache = new Map<string, string | null>();
     const result = [];
     for (const status of statuses) {
       const rows = await ctx.db
@@ -248,7 +330,15 @@ export const listValidationQueue = query({
         .order('asc')
         .take(REVIEW_LIMIT);
       for (const row of rows) {
-        const item = await eligibleReviewItem(ctx, access, role, row, args.moderationOnly);
+        const item = await eligibleReviewItem(
+          ctx,
+          access,
+          role,
+          row,
+          args.moderationOnly,
+          args.campaignId,
+          { taskType: args.taskType, triageFilter: args.triageFilter, campaignCache }
+        );
         if (item) result.push(item);
         if (result.length >= limit) return result;
       }
@@ -271,7 +361,17 @@ export const listValidationQueuePage = query({
       role === 'moderator'
         ? (['submitted', 'in_validation'] as const)
         : (['in_validation'] as const);
-    const scope = JSON.stringify([access.account._id, language, role, !!args.moderationOnly]);
+    const scope = JSON.stringify([
+      access.account._id,
+      language,
+      role,
+      !!args.moderationOnly,
+      args.campaignId ?? null,
+      ...(args.taskType || args.triageFilter || args.priority
+        ? [args.taskType ?? null, args.triageFilter ?? null, args.priority ?? 'default']
+        : []),
+    ]);
+    const campaignCache = new Map<string, string | null>();
     let state = readQueueCursor(args.paginationOpts.cursor, scope, statuses.length);
     while (state.segment < statuses.length) {
       const queue = () =>
@@ -288,8 +388,19 @@ export const listValidationQueuePage = query({
       const batch = await queue().paginate({ numItems: size, cursor: state.cursor });
       const page = [];
       for (const row of batch.page) {
-        const item = await eligibleReviewItem(ctx, access, role, row, args.moderationOnly);
+        const item = await eligibleReviewItem(
+          ctx,
+          access,
+          role,
+          row,
+          args.moderationOnly,
+          args.campaignId,
+          { taskType: args.taskType, triageFilter: args.triageFilter, campaignCache }
+        );
         if (item) page.push(item);
+      }
+      if (args.priority === 'resubmissions' && page.length > 1) {
+        page.sort((a, b) => Number(b.revision > 1) - Number(a.revision > 1));
       }
       const next = batch.isDone ? state.segment + 1 : state.segment;
       return {
@@ -306,6 +417,77 @@ export const listValidationQueuePage = query({
       isDone: true,
       continueCursor: '',
     };
+  },
+});
+
+export const getReviewQueueSummary = query({
+  args: {
+    expectedClerkId: v.optional(v.string()),
+    moderationOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const languages = [...access.policy.languages];
+    const campaignCache = new Map<string, string | null>();
+    const results = [];
+    for (const language of languages) {
+      let role: 'peer' | 'expert' | 'moderator' | null = null;
+      try {
+        role = await requireChangaPilotReviewer(ctx, access, language);
+      } catch {
+        role = null;
+      }
+      const qualified = role !== null && (!args.moderationOnly || role === 'moderator');
+      let pendingCount = 0;
+      let moderationCount = 0;
+      if (qualified && role) {
+        const inValidationRows = await ctx.db
+          .query('changaSubmissions')
+          .withIndex('by_language_status', (q) =>
+            q.eq('languageCode', language).eq('status', 'in_validation')
+          )
+          .order('asc')
+          .take(25);
+        for (const row of inValidationRows) {
+          const item = await eligibleReviewItem(ctx, access, role, row, false, undefined, {
+            campaignCache,
+          });
+          if (!item) continue;
+          if (item.requiresModerator) moderationCount += 1;
+          else pendingCount += 1;
+        }
+        if (role === 'moderator') {
+          const heldRows = await ctx.db
+            .query('changaSubmissions')
+            .withIndex('by_language_status', (q) =>
+              q.eq('languageCode', language).eq('status', 'submitted')
+            )
+            .order('asc')
+            .take(25);
+          for (const row of heldRows) {
+            const item = await eligibleReviewItem(ctx, access, role, row, true, undefined, {
+              campaignCache,
+            });
+            if (item) moderationCount += 1;
+          }
+        }
+      }
+      const activeCampaigns = await ctx.db
+        .query('changaCampaigns')
+        .withIndex('by_language_status', (q) =>
+          q.eq('languageCode', language).eq('status', 'active')
+        )
+        .take(15);
+      results.push({
+        languageCode: language,
+        role,
+        qualified,
+        pendingCount,
+        moderationCount,
+        campaigns: activeCampaigns.map((c) => ({ _id: c._id, title: c.title })),
+      });
+    }
+    return results;
   },
 });
 
@@ -340,11 +522,12 @@ export const prepareHeldReviewPage = mutation({
         isWithdrawn(row) ||
         row.userId === access.account._id ||
         row.correctionSuccessorId ||
-        !isChangaPilotTextTaskType(row.submissionType)
+        !(isChangaPilotTextTaskType(row.submissionType) ||
+          (row.recordingMode && isCapabilityEnabled('changaAudio')))
       )
         continue;
       try {
-        await requireTextBinding(ctx, row, access);
+        await requireReviewBinding(ctx, row, access);
         await requireReviewGrant(ctx, row);
       } catch (error) {
         if (error instanceof ReviewUnavailableError) continue;
@@ -399,22 +582,12 @@ export const getValidationBundle = query({
     const submission = await ctx.db.get(args.submissionId);
     if (!submission) return null;
     assertReviewable(submission, access.account._id);
-    const { task, template } = await requireTextBinding(ctx, submission, access);
+    const { task, template } = await requireReviewBinding(ctx, submission, access);
     const role = await requireChangaPilotReviewer(ctx, access, submission.languageCode);
     await requireReviewGrant(ctx, submission);
     const revision = currentRevision(submission);
     const round = currentRound(submission);
-    const assignments = await currentAssignments(ctx, submission, revision, round);
-    if (submission.status === 'submitted' && assignments.length === 0)
-      throw new Error('Held submission has no explicit moderation assignment');
-    if (
-      assignments.some(
-        (assignment) => assignment.assignedTo && assignment.assignedTo !== access.account._id
-      )
-    )
-      throw new Error('Submission is assigned to another moderator');
-    if ((submission.status === 'submitted' || assignments.length > 0) && role !== 'moderator')
-      throw new Error('Submission requires moderator review');
+    const assignments = await requireReviewAssignments(ctx, submission, access.account._id, role);
     const votes = await currentVotes(ctx, submission, revision, round);
     const ownVote = votes.find((vote) => vote.validatorId === access.account._id);
     const { voteCount } = familyCounts(votes);
@@ -425,29 +598,121 @@ export const getValidationBundle = query({
         (vote) =>
           (vote.issueCodes?.length ?? 0) > 10 ||
           (vote.issueCodes ?? []).some((code) => code.length > 100) ||
-          (vote.comment?.length ?? 0) > MAX_COMMENT
+          (vote.comment?.length ?? 0) > MAX_COMMENT ||
+          (vote.suggestedFix?.length ?? 0) > MAX_COMMENT
       )
     )
       throw new Error('Moderation vote evidence exceeds the supported bound');
+
+    const campaignTitle = await resolveCampaignTitle(ctx, task.campaignId);
+    let previousRevisionFeedback:
+      | {
+          revision: number;
+          comments: string[];
+          issueCodes: string[];
+          suggestedFixes: string[];
+        }
+      | undefined;
+    if (revision > 1 && submission.correctionPredecessorId) {
+      const predecessor = await ctx.db.get(submission.correctionPredecessorId);
+      if (predecessor && predecessor.taskId === submission.taskId) {
+        const prevRev = currentRevision(predecessor);
+        const prevRound = currentRound(predecessor);
+        const [prevVotes, prevDecisions] = await Promise.all([
+          ctx.db
+            .query('changaValidationVotes')
+            .withIndex('by_submission_revision_round', (q) =>
+              q
+                .eq('submissionId', predecessor._id)
+                .eq('sourceRevision', prevRev)
+                .eq('reviewRound', prevRound)
+            )
+            .take(20),
+          ctx.db
+            .query('changaDecisions')
+            .withIndex('by_submission_revision_round', (q) =>
+              q
+                .eq('submissionId', predecessor._id)
+                .eq('sourceRevision', prevRev)
+                .eq('reviewRound', prevRound)
+            )
+            .take(20),
+        ]);
+        const comments = [
+          ...prevDecisions
+            .filter((d) => d.decision === 'needs_fix' || d.resolution === 'needs_fix')
+            .map((d) => d.reason)
+            .filter((r): r is string => Boolean(r && r.length <= MAX_COMMENT)),
+          ...prevVotes
+            .filter((vRow) => vRow.vote === 'minor_fix')
+            .map((vRow) => vRow.comment)
+            .filter((c): c is string => Boolean(c && c.length <= MAX_COMMENT)),
+        ];
+        const issueCodes = Array.from(
+          new Set(
+            prevVotes
+              .filter((vRow) => vRow.vote === 'minor_fix')
+              .flatMap((vRow) => vRow.issueCodes ?? [])
+              .filter((code) => code.length <= 100)
+          )
+        ).slice(0, 10);
+        const suggestedFixes = prevVotes
+          .filter((vRow) => vRow.vote === 'minor_fix')
+          .map((vRow) => vRow.suggestedFix)
+          .filter((s): s is string => Boolean(s && s.length <= MAX_COMMENT));
+        if (comments.length || issueCodes.length || suggestedFixes.length) {
+          previousRevisionFeedback = {
+            revision: prevRev,
+            comments,
+            issueCodes,
+            suggestedFixes,
+          };
+        }
+      }
+    }
+
+    const activeAssignment = assignments[0];
+    const moderatorMeta =
+      role === 'moderator' && activeAssignment
+        ? {
+            triageReason: deriveTriageReason(submission, votes),
+            assignmentStatus:
+              activeAssignment.status === 'assigned'
+                ? ('assigned' as const)
+                : ('open' as const),
+            assignedToMe: activeAssignment.assignedTo === access.account._id,
+          }
+        : {};
+
     return {
       ...minimalReviewDTO(
         submission,
         { voteCount: role === 'moderator' ? voteCount : 0, acceptCount: 0, rejectCount: 0 },
-        assignments.length > 0
+        assignments.length > 0,
+        {
+          campaignId: task.campaignId,
+          campaignTitle,
+          taskInstructions: template?.instructions,
+          ...moderatorMeta,
+        }
       ),
       assets: [] as Doc<'changaSubmissionAssets'>[],
+      ...(submission.recordingMode ? { recordingMode: submission.recordingMode } : {}),
       votes:
         role === 'moderator'
           ? votes.map((vote) => ({
               vote: vote.vote,
+              validatorRole: vote.validatorRole,
               createdAt: vote.createdAt,
               issueCodes: vote.issueCodes ?? [],
               comment: vote.comment,
+              ...(vote.suggestedFix ? { suggestedFix: vote.suggestedFix } : {}),
             }))
           : ([] as Array<never>),
       myVote: ownVote?.vote,
       requiredVotes: quorum,
       viewerRole: role,
+      ...(previousRevisionFeedback ? { previousRevisionFeedback } : {}),
       canResolve:
         role === 'moderator' &&
         assignments.some(
@@ -500,6 +765,67 @@ export const getValidationBundle = query({
   },
 });
 
+async function requireReviewAssignments(
+  ctx: QueryCtx,
+  submission: Submission,
+  reviewer: Id<'users'>,
+  role: Awaited<ReturnType<typeof requireChangaPilotReviewer>>
+) {
+  const assignments = await currentAssignments(ctx, submission, currentRevision(submission), currentRound(submission));
+  if (submission.status === 'submitted' && assignments.length === 0)
+    throw new Error('Held submission has no explicit moderation assignment');
+  if (assignments.some((assignment) => assignment.assignedTo && assignment.assignedTo !== reviewer))
+    throw new Error('Submission is assigned to another moderator');
+  if ((submission.status === 'submitted' || assignments.length > 0) && role !== 'moderator')
+    throw new Error('Submission requires moderator review');
+  return assignments;
+}
+
+const recordingPlaybackArgs = {
+  submissionId: v.id('changaSubmissions'),
+  expectedClerkId: v.string(),
+  revision: v.number(),
+  reviewRound: v.number(),
+  owner: v.optional(v.boolean()),
+};
+
+export const authorizeRecordingPlayback = internalQuery({
+  args: recordingPlaybackArgs,
+  handler: async (ctx, args) => {
+    requireCapability('changaAudio');
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission?.recordingMode || isWithdrawn(submission) || submission.status === 'draft' ||
+      submission.correctionSuccessorId || currentRevision(submission) !== args.revision ||
+      currentRound(submission) !== args.reviewRound)
+      throw new Error('This recording is no longer available');
+    await requireReviewBinding(ctx, submission, access);
+    await requireReviewGrant(ctx, submission);
+    if (args.owner) {
+      if (submission.userId !== access.account._id) throw new Error('Recording access denied');
+    } else {
+      assertReviewable(submission, access.account._id);
+      const role = await requireChangaPilotReviewer(ctx, access, submission.languageCode);
+      await requireReviewAssignments(ctx, submission, access.account._id, role);
+    }
+    const asset = await ctx.db.query('changaSubmissionAssets').withIndex('by_submission', (q) => q.eq('submissionId', submission._id)).unique();
+    if (asset?.assetType !== 'audio' || !asset.sha256 || !asset.sizeBytes || asset.sizeBytes > CHANGA_MAX_RECORDING_BYTES)
+      throw new Error('The recording is unavailable');
+    return { storageId: asset.storageId, mimeType: asset.mimeType, sizeBytes: asset.sizeBytes };
+  },
+});
+
+export const loadPrivateRecording = action({
+  args: recordingPlaybackArgs,
+  handler: async (ctx, args): Promise<{ bytes: ArrayBuffer; mimeType: string }> => {
+    const authorized = await ctx.runQuery(internal.changa.validation.authorizeRecordingPlayback, args);
+    const blob = await ctx.storage.get(authorized.storageId);
+    if (!blob || blob.size !== authorized.sizeBytes) throw new Error('The recording is unavailable');
+    await ctx.runQuery(internal.changa.validation.authorizeRecordingPlayback, args);
+    return { bytes: await blob.arrayBuffer(), mimeType: authorized.mimeType };
+  },
+});
+
 export const getSubmissionAssetUrl = query({
   args: { assetId: v.id('changaSubmissionAssets') },
   handler: async () => {
@@ -514,6 +840,8 @@ export const submitValidationVote = mutation({
     confidence: v.optional(v.number()),
     issueCodes: v.optional(v.array(v.string())),
     comment: v.optional(v.string()),
+    suggestedFix: v.optional(v.string()),
+    finalizeImmediately: v.optional(v.boolean()),
     expectedClerkId: v.optional(v.string()),
     expectedRevision: v.optional(v.number()),
     expectedReviewRound: v.optional(v.number()),
@@ -524,9 +852,12 @@ export const submitValidationVote = mutation({
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const submission = await ctx.db.get(args.submissionId);
     if (!submission) throw new Error('Submission not found');
-    const { task, template } = await requireTextBinding(ctx, submission, access);
+    const { task, template } = await requireReviewBinding(ctx, submission, access);
     const role = await requireChangaPilotReviewer(ctx, access, submission.languageCode);
     await requireReviewGrant(ctx, submission);
+    if (args.finalizeImmediately === true && role !== 'expert' && role !== 'moderator') {
+      throw new Error('Expert or moderator authority required to finalize directly');
+    }
     const revision = currentRevision(submission);
     const round = currentRound(submission);
     if (isWithdrawn(submission) || submission.userId === access.account._id)
@@ -559,6 +890,7 @@ export const submitValidationVote = mutation({
         priorKey.reviewRound !== round ||
         priorKey.vote !== args.vote ||
         priorKey.comment !== args.comment ||
+        priorKey.suggestedFix !== args.suggestedFix ||
         priorKey.confidence !== args.confidence ||
         JSON.stringify(priorKey.issueCodes ?? []) !== JSON.stringify(args.issueCodes ?? [])
       )
@@ -570,12 +902,14 @@ export const submitValidationVote = mutation({
         voteCount: 0,
         acceptCount: 0,
         rejectCount: 0,
+        escalated: false,
       };
     }
     assertReviewable(submission, access.account._id);
     if (submission.status !== 'in_validation')
       throw new Error('Held work requires explicit moderation resolution');
     assertBoundedString(args.comment, MAX_COMMENT);
+    assertBoundedString(args.suggestedFix, MAX_COMMENT);
     if (
       args.issueCodes &&
       (args.issueCodes.length > 10 || args.issueCodes.some((code) => code.length > 100))
@@ -607,6 +941,21 @@ export const submitValidationVote = mutation({
       .take(2);
     if (priorRows.length > 1) throw new Error('Ambiguous reviewer history');
     const now = Date.now();
+    if (!priorRows[0]) {
+      const recentVotes = await ctx.db
+        .query('changaValidationVotes')
+        .withIndex('by_validator', (q) => q.eq('validatorId', access.account._id))
+        .order('desc')
+        .take(MAX_VOTES_PER_MINUTE);
+      if (
+        recentVotes.length === MAX_VOTES_PER_MINUTE &&
+        now - recentVotes[MAX_VOTES_PER_MINUTE - 1].createdAt < REVIEW_VELOCITY_WINDOW_MS
+      ) {
+        throw new Error(
+          'Review rate limit reached. Please pause briefly and inspect each entry carefully.'
+        );
+      }
+    }
     const voteDoc = {
       submissionId: submission._id,
       validatorId: access.account._id,
@@ -620,6 +969,7 @@ export const submitValidationVote = mutation({
       confidence: args.confidence,
       issueCodes: args.issueCodes,
       comment: args.comment,
+      suggestedFix: args.suggestedFix,
       trustSnapshot: 0,
       createdAt: now,
       sourceRevision: revision,
@@ -661,7 +1011,9 @@ export const submitValidationVote = mutation({
         ...counts,
         escalated: false,
       };
-    if (current.length < quorum)
+    const directFinalize =
+      args.finalizeImmediately === true && (role === 'expert' || role === 'moderator');
+    if (!directFinalize && current.length < quorum)
       return {
         submissionId: submission._id,
         status: submission.status,
@@ -676,6 +1028,15 @@ export const submitValidationVote = mutation({
     await ctx.db.insert('changaDecisions', {
       submissionId: submission._id,
       decision: nextStatus === 'validated' ? 'accepted' : nextStatus,
+      ...(directFinalize
+        ? {
+            reason:
+              args.comment?.trim() ||
+              (role === 'expert'
+                ? 'Finalized directly by verified expert review.'
+                : 'Finalized directly by language moderator review.'),
+          }
+        : {}),
       resolverId: access.account._id,
       evidenceVersion: DECISION_EVIDENCE_VERSION,
       createdAt: now,
@@ -685,7 +1046,13 @@ export const submitValidationVote = mutation({
     if (nextStatus === 'validated' || nextStatus === 'rejected' || nextStatus === 'needs_fix')
       await notifySubmissionOutcome(ctx, submission, nextStatus);
     await recordPilotReview(ctx, submission, now);
-    return { submissionId: submission._id, status: nextStatus, ...counts, escalated: false };
+    return {
+      submissionId: submission._id,
+      status: nextStatus,
+      ...counts,
+      escalated: false,
+      ...(directFinalize ? { finalizedDirectly: true } : {}),
+    };
   },
 });
 
@@ -704,7 +1071,7 @@ export const escalateSubmission = mutation({
     if (!submission) throw new Error('Submission not found');
     assertReviewable(submission, access.account._id);
     await requireChangaPilotReviewer(ctx, access, submission.languageCode);
-    await requireTextBinding(ctx, submission, access);
+    await requireReviewBinding(ctx, submission, access);
     await requireReviewGrant(ctx, submission);
     const revision = currentRevision(submission);
     const round = currentRound(submission);
@@ -775,10 +1142,13 @@ export const assignModeratorReview = mutation({
   handler: async (ctx, args) => {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    requireChangaPilotManager(access);
     const submission = await ctx.db.get(args.submissionId);
-    if (!submission || isWithdrawn(submission)) throw new Error('Submission unavailable');
-    await requireTextBinding(ctx, submission, access);
+    if (!submission || isWithdrawn(submission)) {
+      requireChangaPilotManager(access);
+      throw new Error('Submission unavailable');
+    }
+    await requireChangaLanguageManager(ctx, access, submission.languageCode);
+    await requireReviewBinding(ctx, submission, access);
     const managerRole = await requireChangaPilotReviewer(ctx, access, submission.languageCode);
     if (managerRole !== 'moderator') throw new Error('Moderator role required');
     await requireReviewGrant(ctx, submission);
@@ -828,7 +1198,7 @@ export const assignModeratorReview = mutation({
         !target ||
         target.isGuest ||
         !target.clerkId ||
-        !access.policy.subjects.has(target.clerkId)
+        !isChangaPilotSubjectAdmitted(access.policy, target.clerkId)
       )
         throw new Error('Assignment target is unavailable');
       const targetAccess = {
@@ -888,7 +1258,7 @@ export const resolveModeration = mutation({
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const submission = await ctx.db.get(args.submissionId);
     if (!submission || isWithdrawn(submission)) throw new Error('Submission unavailable');
-    await requireTextBinding(ctx, submission, access);
+    await requireReviewBinding(ctx, submission, access);
     if ((await requireChangaPilotReviewer(ctx, access, submission.languageCode)) !== 'moderator')
       throw new Error('Moderator authority required');
     if (submission.userId === access.account._id) throw new Error('Cannot moderate own submission');
@@ -987,5 +1357,146 @@ export const resolveModeration = mutation({
       await notifySubmissionOutcome(ctx, submission, status);
     await recordPilotReview(ctx, submission, now);
     return { submissionId: submission._id, status };
+  },
+});
+
+export const claimModerationItem = mutation({
+  args: {
+    submissionId: v.id('changaSubmissions'),
+    expectedClerkId: v.optional(v.string()),
+    expectedRevision: v.number(),
+    expectedReviewRound: v.number(),
+    assignToMe: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission || isWithdrawn(submission)) throw new Error('Submission unavailable');
+    if (submission.userId === access.account._id)
+      throw new Error('Contributor cannot moderate own submission');
+    await requireReviewBinding(ctx, submission, access);
+    const role = await requireChangaPilotReviewer(ctx, access, submission.languageCode);
+    if (role !== 'moderator') throw new Error('Moderator authority required');
+    await requireReviewGrant(ctx, submission);
+    const revision = currentRevision(submission);
+    const round = currentRound(submission);
+    if (args.expectedRevision !== revision || args.expectedReviewRound !== round)
+      throw new Error('Moderation target is stale');
+    const assignments = await currentAssignments(ctx, submission, revision, round);
+    if (!assignments.length) throw new Error('No current moderation assignment');
+    const active = assignments[0];
+    if (active.assignedTo && active.assignedTo !== access.account._id) {
+      throw new Error('Submission is assigned to another moderator');
+    }
+    await ctx.db.patch(active._id, {
+      status: args.assignToMe ? 'assigned' : 'open',
+      assignedTo: args.assignToMe ? access.account._id : undefined,
+    });
+    return {
+      assignmentId: active._id,
+      assignedToMe: args.assignToMe,
+    };
+  },
+});
+
+export const listModerationAuditLog = query({
+  args: {
+    expectedClerkId: v.optional(v.string()),
+    languageCode: v.optional(v.string()),
+    decisionFilter: v.optional(v.string()),
+    search: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    if (!managedLanguages.length) {
+      throw new Error('Moderator authority required');
+    }
+    const allowedLanguages = new Set<string>(managedLanguages);
+    if (args.languageCode && !allowedLanguages.has(args.languageCode)) {
+      throw new Error('Changa manager access denied');
+    }
+    const maxItems = Math.min(Math.max(args.limit ?? 50, 1), 100);
+    const decisions = await ctx.db
+      .query('changaDecisions')
+      .withIndex('by_createdAt')
+      .order('desc')
+      .take(200);
+
+    const searchNeedle = args.search?.trim().toLowerCase() || '';
+    const userCache = new Map<string, { name: string; handle: string }>();
+    const submissionCache = new Map<string, Doc<'changaSubmissions'> | null>();
+    const rows = [];
+
+    for (const entry of decisions) {
+      if (rows.length >= maxItems) break;
+      const subKey = String(entry.submissionId);
+      let submission = submissionCache.get(subKey);
+      if (submission === undefined) {
+        submission = await ctx.db.get(entry.submissionId);
+        submissionCache.set(subKey, submission);
+      }
+      if (!submission || !allowedLanguages.has(submission.languageCode)) continue;
+      if (args.languageCode && submission.languageCode !== args.languageCode) continue;
+
+      const effectiveKey = entry.resolution ?? entry.decision;
+      if (args.decisionFilter && args.decisionFilter !== 'all') {
+        if (effectiveKey !== args.decisionFilter && entry.decision !== args.decisionFilter) {
+          continue;
+        }
+      }
+
+      const resolverKey = String(entry.resolverId);
+      let resolver = userCache.get(resolverKey);
+      if (!resolver) {
+        const userDoc = await ctx.db.get(entry.resolverId);
+        resolver = {
+          name: userDoc?.name || 'Moderator',
+          handle: userDoc?.handle ? `@${userDoc.handle.replace(/^@/, '')}` : '@moderator',
+        };
+        userCache.set(resolverKey, resolver);
+      }
+
+      const sourcePreview = (submission.sourceText ?? '').slice(0, 180);
+      const targetPreview = (submission.targetText ?? '').slice(0, 180);
+      if (searchNeedle) {
+        const haystack = [
+          sourcePreview,
+          targetPreview,
+          entry.reason ?? '',
+          resolver.name,
+          resolver.handle,
+          submission.languageCode,
+          submission.submissionType,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchNeedle)) continue;
+      }
+
+      rows.push({
+        _id: entry._id,
+        submissionId: entry.submissionId,
+        languageCode: submission.languageCode,
+        submissionType: submission.submissionType,
+        sourceText: sourcePreview || undefined,
+        targetText: targetPreview || undefined,
+        decision: entry.decision,
+        resolution: entry.resolution,
+        reason: entry.reason,
+        sourceRevision: entry.sourceRevision ?? 1,
+        reviewRound: entry.reviewRound ?? 0,
+        createdAt: entry.createdAt,
+        resolverName: resolver.name,
+        resolverHandle: resolver.handle,
+      });
+    }
+
+    return {
+      managedLanguages,
+      items: rows,
+    };
   },
 });

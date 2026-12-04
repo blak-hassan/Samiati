@@ -1,5 +1,6 @@
 export { CHANGA_QUICK_TASK_TYPES, isChangaQuickTaskType } from '../../convex/changa/constants';
 export type { ChangaQuickTaskType } from '../../convex/changa/constants';
+export * from './changaReview';
 
 // Verb-style labels used on the quick-contribute card ("Add a word").
 export const CHANGA_TASK_TYPE_LABELS: Record<string, string> = {
@@ -61,11 +62,20 @@ export function nextUnreviewedSubmission<T extends { _id: string }>(
   );
 }
 
-/** The languages the quick-contribute flow offers today. */
+/** The languages supported in Changa & Challenges. */
 export const CHANGA_LANGUAGE_OPTIONS = [
   { id: 'sheng', label: 'Sheng', emoji: '🔥' },
   { id: 'sw', label: 'Kiswahili', emoji: '🇰🇪' },
   { id: 'en', label: 'English', emoji: '🌍' },
+  { id: 'ki', label: 'Kikuyu', emoji: '⛰️' },
+  { id: 'luo', label: 'Dholuo', emoji: '🌊' },
+  { id: 'luy', label: 'Luhya', emoji: '🌿' },
+  { id: 'kam', label: 'Kamba', emoji: '☀️' },
+  { id: 'kln', label: 'Kalenjin', emoji: '🏃' },
+  { id: 'mer', label: 'Meru', emoji: '🏔️' },
+  { id: 'mas', label: 'Maasai', emoji: '🦁' },
+  { id: 'guz', label: 'Gusii', emoji: '🌾' },
+  { id: 'so', label: 'Somali', emoji: '✨' },
 ] as const;
 
 export const CHANGA_SHENG_DIALECTS = [
@@ -76,3 +86,5 @@ export const CHANGA_SHENG_DIALECTS = [
   { id: 'eldoret', label: 'Eldoret' },
   { id: 'general', label: 'General Sheng' },
 ] as const;
+
+export const CHANGA_INVITE_REF_KEY = 'samiati.changa.inviteRef';

@@ -1,14 +1,35 @@
 import type { QueryCtx, MutationCtx } from '../_generated/server';
 import type { Doc } from '../_generated/dataModel';
+import { isCapabilityEnabled } from './capabilities';
 
-export type ChangaPilotLanguage = 'sheng' | 'sw' | 'en';
+export type ChangaPilotLanguage =
+  | 'sheng'
+  | 'sw'
+  | 'en'
+  | 'ki'
+  | 'luo'
+  | 'luy'
+  | 'kam'
+  | 'kln'
+  | 'mer'
+  | 'mas'
+  | 'guz'
+  | 'so';
 export type ChangaPilotTextTaskType =
   'lexicon_entry' | 'phrase_translation' | 'sentence_translation';
 
 export type ChangaPilotPolicy = {
   subjects: ReadonlySet<string>;
   languages: ReadonlySet<ChangaPilotLanguage>;
+  openAccess?: boolean;
 };
+
+export function isChangaPilotSubjectAdmitted(
+  policy: ChangaPilotPolicy,
+  clerkId: string
+): boolean {
+  return Boolean(policy.openAccess) || policy.subjects.has(clerkId);
+}
 
 export type ChangaPilotAccount = Pick<Doc<'users'>, '_id' | 'clerkId' | 'isGuest' | 'role'>;
 export type ChangaPilotAccess = {
@@ -17,7 +38,20 @@ export type ChangaPilotAccess = {
 };
 export type ChangaPilotCtx = QueryCtx | MutationCtx;
 
-const LANGUAGES = new Set<ChangaPilotLanguage>(['sheng', 'sw', 'en']);
+const LANGUAGES = new Set<ChangaPilotLanguage>([
+  'sheng',
+  'sw',
+  'en',
+  'ki',
+  'luo',
+  'luy',
+  'kam',
+  'kln',
+  'mer',
+  'mas',
+  'guz',
+  'so',
+]);
 const TEXT_TASK_TYPES = new Set<ChangaPilotTextTaskType>([
   'lexicon_entry',
   'phrase_translation',
@@ -49,21 +83,30 @@ export function parseChangaPilotPolicy(
 
   const rawSubjects = env.SAMIATI_CHANGA_PILOT_SUBJECTS;
   const rawLanguages = env.SAMIATI_CHANGA_PILOT_LANGUAGES;
-  if (!rawSubjects || rawSubjects.length > 30_000 || !rawLanguages || rawLanguages.length > 512) {
+  const openAccess =
+    env.SAMIATI_CHANGA_OPEN_ACCESS === 'true' || rawSubjects?.trim() === '*';
+  if (!rawLanguages || rawLanguages.length > 512) {
     return null;
   }
 
-  const subjectEntries = parseDelimited(rawSubjects);
-  if (
-    subjectEntries.length === 0 ||
-    subjectEntries.length > 200 ||
-    subjectEntries.some((subject) => !SUBJECT_PATTERN.test(subject))
-  ) {
-    return null;
+  let subjects = new Set<string>();
+  if (!openAccess) {
+    if (!rawSubjects || rawSubjects.length > 30_000) {
+      return null;
+    }
+    const subjectEntries = parseDelimited(rawSubjects);
+    if (
+      subjectEntries.length === 0 ||
+      subjectEntries.length > 200 ||
+      subjectEntries.some((subject) => !SUBJECT_PATTERN.test(subject))
+    ) {
+      return null;
+    }
+    subjects = new Set(subjectEntries);
   }
 
   const languageEntries = parseDelimited(rawLanguages);
-  if (languageEntries.length === 0 || languageEntries.length > 3) return null;
+  if (languageEntries.length === 0 || languageEntries.length > LANGUAGES.size) return null;
   const languages = new Set<ChangaPilotLanguage>();
   for (const entry of languageEntries) {
     const language = normalizeChangaPilotLanguage(entry);
@@ -71,7 +114,7 @@ export function parseChangaPilotPolicy(
     languages.add(language);
   }
 
-  return { subjects: new Set(subjectEntries), languages };
+  return openAccess ? { subjects, languages, openAccess: true } : { subjects, languages };
 }
 
 export async function requireChangaPilotAccount(
@@ -94,7 +137,7 @@ export async function requireChangaPilotAccount(
     !account ||
     account.clerkId !== identity.subject ||
     account.isGuest ||
-    !policy.subjects.has(identity.subject)
+    !isChangaPilotSubjectAdmitted(policy, identity.subject)
   ) {
     throw new Error('Changa pilot access denied');
   }
@@ -126,10 +169,55 @@ export function requireChangaPilotTask(
   taskType: unknown
 ): ChangaPilotLanguage {
   const language = requireChangaPilotLanguage(access, languageCode);
-  if (!isChangaPilotTextTaskType(taskType)) {
+  if (
+    !isChangaPilotTextTaskType(taskType) &&
+    !(taskType === 'audio_reading' && isCapabilityEnabled('changaAudio'))
+  ) {
     throw new Error('Changa pilot task unavailable');
   }
   return language;
+}
+
+export const CHANGA_REVIEWER_UNLOCK_THRESHOLD = 3;
+
+export async function countAcceptedContributions(
+  ctx: ChangaPilotCtx,
+  userId: ChangaPilotAccount['_id'],
+  cap = CHANGA_REVIEWER_UNLOCK_THRESHOLD
+): Promise<number> {
+  const fetchLimit = Math.max(cap + 5, 10);
+  const [validated, curated] = await Promise.all([
+    ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_status', (q) => q.eq('userId', userId).eq('status', 'validated'))
+      .take(fetchLimit),
+    ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_status', (q) => q.eq('userId', userId).eq('status', 'curated'))
+      .take(fetchLimit),
+  ]);
+  let count = 0;
+  for (const row of validated) {
+    if (row.withdrawnAt === undefined) count += 1;
+  }
+  for (const row of curated) {
+    if (row.withdrawnAt === undefined) count += 1;
+  }
+  return count;
+}
+
+export function hasRevokedReviewerGrantForLanguage(
+  grants: ReadonlyArray<Doc<'changaRoleGrants'>>,
+  language: ChangaPilotLanguage
+): boolean {
+  return grants.some(
+    (grant) =>
+      grant.languageCode === language &&
+      grant.status === 'revoked' &&
+      (grant.role === 'community_reviewer' ||
+        grant.role === 'verified_expert' ||
+        grant.role === 'language_moderator')
+  );
 }
 
 export async function requireChangaPilotReviewer(
@@ -171,12 +259,79 @@ export async function requireChangaPilotReviewer(
     if (role === 'expert') strongest = 'expert';
     else if (role === 'peer' && strongest === null) strongest = 'peer';
   }
-  if (!strongest) throw new Error('Changa reviewer access denied');
-  return strongest;
+  if (strongest) return strongest;
+
+  // Auto-unlock peer review for any signed-in user with at least 3 accepted contributions,
+  // unless an explicit reviewer/expert/moderator grant for this language was revoked.
+  if (!hasRevokedReviewerGrantForLanguage(grants, language)) {
+    const accepted = await countAcceptedContributions(
+      ctx,
+      access.account._id,
+      CHANGA_REVIEWER_UNLOCK_THRESHOLD
+    );
+    if (accepted >= CHANGA_REVIEWER_UNLOCK_THRESHOLD) {
+      return 'peer';
+    }
+  }
+
+  throw new Error('Changa reviewer access denied');
 }
 
 export function requireChangaPilotManager(access: ChangaPilotAccess): void {
   if (access.account.role !== 'admin' && access.account.role !== 'moderator') {
     throw new Error('Changa manager access denied');
   }
+}
+
+export async function hasLanguageModeratorGrant(
+  ctx: ChangaPilotCtx,
+  userId: ChangaPilotAccount['_id'],
+  language: ChangaPilotLanguage
+): Promise<boolean> {
+  const grants = await ctx.db
+    .query('changaRoleGrants')
+    .withIndex('by_user_language', (q) => q.eq('userId', userId).eq('languageCode', language))
+    .take(51);
+  if (grants.length > 50) return false;
+  const now = Date.now();
+  return grants.some(
+    (grant) =>
+      grant.languageCode === language &&
+      grant.status === 'active' &&
+      grant.role === 'language_moderator' &&
+      (grant.expiresAt === undefined ||
+        (Number.isFinite(grant.expiresAt) && grant.expiresAt > now))
+  );
+}
+
+export async function listChangaManagedLanguages(
+  ctx: ChangaPilotCtx,
+  access: ChangaPilotAccess
+): Promise<ChangaPilotLanguage[]> {
+  const languages = [...access.policy.languages];
+  if (access.account.role === 'admin' || access.account.role === 'moderator') {
+    return languages;
+  }
+  const managed: ChangaPilotLanguage[] = [];
+  for (const language of languages) {
+    if (await hasLanguageModeratorGrant(ctx, access.account._id, language)) {
+      managed.push(language);
+    }
+  }
+  return managed;
+}
+
+export async function requireChangaLanguageManager(
+  ctx: ChangaPilotCtx,
+  access: ChangaPilotAccess,
+  languageCode: unknown
+): Promise<ChangaPilotLanguage> {
+  const language = requireChangaPilotLanguage(access, languageCode);
+  if (access.account.role === 'admin' || access.account.role === 'moderator') {
+    return language;
+  }
+  if (await hasLanguageModeratorGrant(ctx, access.account._id, language)) {
+    return language;
+  }
+  throw new Error('Changa manager access denied');
 }

@@ -26,9 +26,24 @@ describe('Changa production route availability', () => {
       '/dashboard/changa-activity',
       '/dashboard/add-contribution',
       '/dashboard/validate',
+      '/dashboard/changa-validate',
+      '/dashboard/moderation-dashboard',
+      '/dashboard/moderation-log',
+      '/dashboard/review-entry',
       '/dashboard/changa-admin',
+      '/dashboard/challenges',
     ]) {
       expect(getDashboardRouteDecision(path).kind, path).toBe('core');
+    }
+    for (const legacyPath of [
+      '/dashboard/curation',
+      '/dashboard/submit-entry',
+      '/dashboard/manage-entries',
+      '/dashboard/moderation-application',
+      '/dashboard/add-challenge',
+      '/dashboard/challenge-details',
+    ]) {
+      expect(getDashboardRouteDecision(legacyPath).kind, legacyPath).toBe('deferred');
     }
     expect(getDashboardRouteDecision('/dashboard/feed').kind).toBe('core');
     expect(getDashboardRouteDecision('/dashboard/video-call').kind).toBe('deferred');
@@ -46,6 +61,7 @@ describe('Changa production route availability', () => {
     expect(isBetaSurfaceDeferred('changa')).toBe(true);
     expect(getDashboardRouteDecision('/dashboard/changa').kind).toBe('deferred');
     expect(getDashboardRouteDecision('/dashboard/changa-admin').kind).toBe('deferred');
+    expect(getDashboardRouteDecision('/dashboard/challenges').kind).toBe('deferred');
   });
 
   it('keeps the pilot closed when no backend URL is configured', async () => {

@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import Link from 'next/link';
+import { Ban, Eye, EyeOff, VolumeX } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import SettingsRow from '@/components/settings/SettingsRow';
 import SettingsSection from '@/components/settings/SettingsSection';
 import SettingsShell from '@/components/settings/SettingsShell';
+import { useSettings } from '@/hooks/useSettings';
 import { PrivacyPreferences } from '@/lib/accountSettings';
 
 interface Props {
@@ -21,6 +24,8 @@ interface Props {
  * than drifting apart.
  */
 const SettingsPrivacyScreen: React.FC<Props> = ({ privacy, onChange }) => {
+  const { settings } = useSettings();
+
   return (
     <SettingsShell title="Privacy & Safety" activeSection="privacy">
       <div className="space-y-8">
@@ -51,6 +56,42 @@ const SettingsPrivacyScreen: React.FC<Props> = ({ privacy, onChange }) => {
                 aria-label="Show Changa activity"
                 className="data-[state=checked]:bg-primary"
               />
+            }
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Safety lists"
+          description="Control which accounts and words are hidden from your experience"
+        >
+          <SettingsRow
+            id="moderation.blockedUsers"
+            title="Blocked accounts"
+            description={
+              settings.blockedUsers.length === 0
+                ? 'No accounts blocked'
+                : `${settings.blockedUsers.length} account${settings.blockedUsers.length === 1 ? '' : 's'} blocked`
+            }
+            icon={<Ban className="w-5 h-5" />}
+            control={
+              <Button asChild variant="outline" size="sm" className="min-h-10 rounded-xl">
+                <Link href="/dashboard/settings/blocked">Manage</Link>
+              </Button>
+            }
+          />
+          <SettingsRow
+            id="moderation.mutedWords"
+            title="Muted words"
+            description={
+              settings.mutedWords.length === 0
+                ? 'No muted words yet'
+                : `${settings.mutedWords.length} word${settings.mutedWords.length === 1 ? '' : 's'} muted`
+            }
+            icon={<VolumeX className="w-5 h-5" />}
+            control={
+              <Button asChild variant="outline" size="sm" className="min-h-10 rounded-xl">
+                <Link href="/dashboard/settings/muted">Manage</Link>
+              </Button>
             }
           />
         </SettingsSection>

@@ -18,6 +18,15 @@ const LANGUAGE_NAMES: Record<string, string> = {
   sw: 'Kiswahili',
   sheng: 'Sheng',
   en: 'English',
+  ki: 'Kikuyu',
+  luo: 'Dholuo',
+  luy: 'Luhya',
+  kam: 'Kamba',
+  kln: 'Kalenjin',
+  mer: 'Meru',
+  mas: 'Maasai',
+  guz: 'Gusii',
+  so: 'Somali',
 };
 
 type ReviewOutcome = 'validated' | 'rejected' | 'needs_fix';

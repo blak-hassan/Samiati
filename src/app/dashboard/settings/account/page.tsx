@@ -1,8 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { useClerk as useClerkAuth } from '@clerk/nextjs';
 import { useClerk as useMockClerk } from '@/app/MockProviders';
 import { isDemoMode } from '@/lib/appMode';
+import { useDemoBilling } from '@/demo/billing';
 import SettingsAccountScreen from '@/components/screens/SettingsAccountScreen';
 import { useNavigation } from '@/hooks/useNavigation';
 import { useAppUser } from '@/hooks/useAppUser';
@@ -12,21 +14,22 @@ const useClerk = isDemoMode ? useMockClerk : useClerkAuth;
 
 export default function SettingsAccountPage() {
   const { navigate } = useNavigation();
-  const { user: clerkUser, email, twoFactorEnabled } = useAppUser();
+  const { user: clerkUser, email, twoFactorEnabled, demoProfile } = useAppUser();
   const clerk = useClerk();
+  const demoBilling = useDemoBilling();
+  const [notice, setNotice] = useState<string | null>(null);
 
   const appUser: User = clerkUser
     ? {
-        name: clerkUser.fullName || 'User',
+        name: (isDemoMode ? demoProfile?.name : null) || clerkUser.fullName || 'User',
         handle: '@' + (clerkUser.username || 'user'),
-        avatar: clerkUser.imageUrl,
+        avatar: (isDemoMode ? demoProfile?.avatar : null) || clerkUser.imageUrl || '',
         isGuest: false,
       }
     : {
         name: 'Guest',
         handle: '@guest',
-        avatar:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDKkfM9WqTPsqCfuM1KQIQ1QzsbiAaq2rab_EQ2MwL_8b9sbJ3-mIl3CjDCR888PPrsBNhkpl7tkden40rCqo3pJe3Sepe18k46KUvejTidyoAK941vcqejBnqRrcfC5hPZop_XFQ7S9jkteso1RvDSjv8s1JfGwGhOYE1uQ1M1J93quDxOniTqTNGD-1WZq2GOu_Z1EpzGjMzNeyvhYbuIwiqYK1TDLfGX5mpdg--_df6DoewiFO-RhrraeKpwY7MetQ94avb6spo',
+        avatar: '',
         isGuest: true,
       };
 
@@ -36,7 +39,13 @@ export default function SettingsAccountPage() {
     const openUserProfile = (clerk as { openUserProfile?: () => void }).openUserProfile;
     if (typeof openUserProfile === 'function') {
       openUserProfile.call(clerk);
+      return;
     }
+    setNotice(
+      isDemoMode
+        ? 'Identity controls (email, 2FA, active sessions) are managed by Clerk in live mode. Use Edit profile or Change password to test local account flows.'
+        : 'Sign in to manage your identity provider account settings.'
+    );
   };
 
   return (
@@ -46,6 +55,14 @@ export default function SettingsAccountPage() {
       twoFactorEnabled={twoFactorEnabled}
       onManageAccount={openAccountPanel}
       onChangePassword={() => navigate(Screen.CHANGE_PASSWORD)}
+      planLabel={isDemoMode ? `${demoBilling.plan} (demo)` : 'Free beta'}
+      plansHref="/pricing?from=account"
+      billingHref={isDemoMode ? '/settings/billing?from=account' : undefined}
+      notice={notice}
+      onSignOut={async () => {
+        await clerk.signOut();
+        navigate(Screen.WELCOME);
+      }}
     />
   );
 }

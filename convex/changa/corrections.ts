@@ -1,7 +1,8 @@
-import { internalMutation, mutation, query } from '../_generated/server';
+import { action, internalMutation, mutation, query } from '../_generated/server';
+import { internal } from '../_generated/api';
 import { makeFunctionReference } from 'convex/server';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { insertConsentRecord, withdrawOwnedSubmission } from './consent';
 import {
@@ -13,14 +14,17 @@ import {
 import { enqueueSubmissionProcessing, runSubmissionChecks } from './processing';
 import {
   assertFiniteVersion,
+  assertRecordingTaskContract,
   assertRequestKey,
   assertTextLengths,
   isWithdrawn,
   isTextOnlyTaskTemplate,
 } from './taskLifecycle';
-import { requireCapability } from '../lib/capabilities';
+import { isCapabilityEnabled, requireCapability } from '../lib/capabilities';
 import {
   normalizeChangaPilotLanguage,
+  isChangaPilotSubjectAdmitted,
+  isChangaPilotTextTaskType,
   parseChangaPilotPolicy,
   requireChangaPilotAccount,
   requireChangaPilotTask,
@@ -29,6 +33,7 @@ import { FALLBACK_CONSENT_POLICY_VERSION } from './constants';
 import { getCurrentConsentPolicy } from './submissions';
 import { currentRevision, currentRound } from './reviewPolicy';
 import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
+import { attachPrivateRecording, privateRecordingValidator, requirePrivateRecordingConsent, withPrivateRecording, type PrivateRecording } from './privateRecordings';
 
 const correctionTextArgs = {
   targetText: v.string(),
@@ -65,7 +70,8 @@ class SubmittedClaimUnavailable extends Error {}
 const revisionOf = currentRevision;
 const roundOf = currentRound;
 
-function requireTextTask(task: Doc<'changaTasks'>): void {
+function requireCorrectionTask(task: Doc<'changaTasks'>): void {
+  assertRecordingTaskContract(task);
   if (
     task.domain === AI_CORRECTION_DOMAIN ||
     task.promptAudioAssetId ||
@@ -347,7 +353,9 @@ export const getMyCorrection = query({
     if (votes.length > 200 || decisions.length > 200)
       throw new Error('Current review evidence exceeds the supported limit');
     if (
-      votes.some((row) => (row.comment?.length ?? 0) > 1000) ||
+      votes.some(
+        (row) => (row.comment?.length ?? 0) > 1000 || (row.suggestedFix?.length ?? 0) > 1000
+      ) ||
       decisions.some((row) => (row.reason?.length ?? 0) > 1000)
     )
       throw new Error('Current review explanation exceeds the supported text limit');
@@ -359,6 +367,7 @@ export const getMyCorrection = query({
         taskId: task._id,
         taskType: task.taskType,
         languageCode: task.languageCode,
+        ...(current.recordingMode ? { recordingMode: current.recordingMode } : {}),
         sourceText: current.sourceText,
       },
       source: {
@@ -400,6 +409,26 @@ export const getMyCorrection = query({
               row.vote === 'minor_fix'
           )
           .flatMap((row) => (row.comment ? [row.comment] : [])),
+        issueCodes: Array.from(
+          new Set(
+            votes
+              .filter(
+                (row) =>
+                  row.sourceRevision === revision &&
+                  row.reviewRound === round &&
+                  row.vote === 'minor_fix'
+              )
+              .flatMap((row) => row.issueCodes ?? [])
+          )
+        ),
+        suggestedFixes: votes
+          .filter(
+            (row) =>
+              row.sourceRevision === revision &&
+              row.reviewRound === round &&
+              row.vote === 'minor_fix'
+          )
+          .flatMap((row) => (row.suggestedFix ? [row.suggestedFix] : [])),
         automatedPeerNeedsFixMayHaveNoDecisionReason:
           !decisions.some(
             (row) =>
@@ -439,7 +468,7 @@ export const getCorrectionWriteContext = query({
     if (
       !pilot ||
       !user.clerkId ||
-      !pilot.subjects.has(user.clerkId) ||
+      !isChangaPilotSubjectAdmitted(pilot, user.clerkId) ||
       !language ||
       !pilot.languages.has(language)
     )
@@ -449,16 +478,21 @@ export const getCorrectionWriteContext = query({
     if (
       !task ||
       task.taskType !== current.submissionType ||
+      task.recordingMode !== current.recordingMode ||
       task.languageCode !== current.languageCode ||
       task.languageCode !== language ||
       task.domain === AI_CORRECTION_DOMAIN ||
       task.promptAudioAssetId ||
       task.promptFields?.some((field) => field.inputType === 'audio') ||
-      (current.submissionType !== 'lexicon_entry' &&
-        current.submissionType !== 'phrase_translation' &&
-        current.submissionType !== 'sentence_translation')
+      !(isChangaPilotTextTaskType(current.submissionType) ||
+        (current.recordingMode && isCapabilityEnabled('changaAudio')))
     )
       return blocked(current._id, 'scope_unavailable');
+    try {
+      requireCorrectionTask(task);
+    } catch {
+      return blocked(current._id, 'scope_unavailable');
+    }
 
     let templateScopes: readonly string[] = [];
     if (task.templateId) {
@@ -478,7 +512,8 @@ export const getCorrectionWriteContext = query({
     if (policyState && 'unavailable' in policyState)
       return blocked(current._id, 'policy_unavailable');
     const policy = correctionPolicyProjection(policyState, templateScopes);
-    if (!policy) return blocked(current._id, 'policy_unavailable');
+    if (!policy || (current.recordingMode && policy.requiredScopes.some((scope) => scope !== 'collection_storage')))
+      return blocked(current._id, 'policy_unavailable');
 
     // Revision/round validation mirrors the accepted source validators, including
     // legacy defaults, without accepting malformed stored values.
@@ -587,7 +622,7 @@ export const saveCorrectionDraft = mutation({
       parent.languageCode !== task.languageCode
     )
       throw new Error('Task scope is unavailable');
-    requireTextTask(task);
+    requireCorrectionTask(task);
     await requireSubmittedClaim(ctx, parent, user._id, task);
     if (task.templateId) {
       const template = await ctx.db.get(task.templateId);
@@ -666,8 +701,7 @@ export const saveCorrectionDraft = mutation({
   },
 });
 
-export const submitCorrection = mutation({
-  args: {
+const correctionSubmitArgs = {
     parentSubmissionId: v.id('changaSubmissions'),
     expectedClerkId: v.string(),
     expectedRevision: v.number(),
@@ -676,8 +710,15 @@ export const submitCorrection = mutation({
     requestKey: v.string(),
     consent: consentValidator,
     consentPolicyVersion: v.string(),
-  },
-  handler: async (ctx, args) => {
+};
+const correctionSubmitValidator = v.object(correctionSubmitArgs);
+type CorrectionSubmitArgs = Infer<typeof correctionSubmitValidator>;
+
+async function submitContributionCorrection(
+  ctx: MutationCtx,
+  args: CorrectionSubmitArgs,
+  recording?: PrivateRecording
+): Promise<{ submissionId: Id<'changaSubmissions'> }> {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const user = access.account;
@@ -693,6 +734,7 @@ export const submitCorrection = mutation({
       args.expectedDraftVersion,
       args.consent,
       args.consentPolicyVersion,
+      ...(recording ? [recording.sha256, recording.mimeType] : []),
     ]);
     const receiptRows = await ctx.db
       .query('changaCorrectionOperations')
@@ -765,13 +807,20 @@ export const submitCorrection = mutation({
       !task ||
       requireChangaPilotTask(access, task.languageCode, task.taskType) !== task.languageCode ||
       parent.submissionType !== task.taskType ||
+      parent.recordingMode !== task.recordingMode ||
       parent.languageCode !== task.languageCode
     )
       throw new Error('Task scope is unavailable');
-    requireTextTask(task);
+    requireCorrectionTask(task);
+    if (Boolean(task.recordingMode) !== Boolean(recording))
+      throw new Error('Submit the required recording for this correction');
+    if (recording) {
+      requireCapability('changaAudio');
+      requirePrivateRecordingConsent(args.consent);
+    }
     const consent = await taskConsent(ctx, task, args.consent, args.consentPolicyVersion);
     assertTextLengths(draft);
-    if (!draft.targetText.trim())
+    if (task.recordingMode !== 'read_phrase' && !draft.targetText.trim())
       throw new Error('Please provide an answer before submitting this correction');
     await requireSourceGrant(ctx, parent);
     const claim = await requireSubmittedClaim(ctx, parent, user._id, task);
@@ -799,11 +848,12 @@ export const submitCorrection = mutation({
       taskId: task._id,
       userId: user._id,
       submissionType: parent.submissionType,
+      ...(parent.recordingMode ? { recordingMode: parent.recordingMode } : {}),
       languageCode: parent.languageCode,
       dialectCode: parent.dialectCode,
       regionCode: parent.regionCode,
       sourceText: parent.sourceText,
-      targetText: draft.targetText,
+      targetText: task.recordingMode === 'read_phrase' ? '' : draft.targetText,
       contextNote: draft.contextNote,
       gloss: draft.gloss,
       partOfSpeech: draft.partOfSpeech,
@@ -848,9 +898,29 @@ export const submitCorrection = mutation({
       updatedAt: now,
       createdAt: now,
     });
-    await enqueueSubmissionProcessing(ctx.db, childId, task.taskType);
+    if (recording) await attachPrivateRecording(ctx, childId, recording);
+    await enqueueSubmissionProcessing(ctx.db, childId, task.taskType, Boolean(recording));
     await runSubmissionChecks(ctx, childId);
     return { submissionId: childId };
+}
+
+export const submitCorrection = mutation({
+  args: correctionSubmitValidator,
+  handler: (ctx, args) => submitContributionCorrection(ctx, args),
+});
+
+export const submitRecordedCorrection = internalMutation({
+  args: { ...correctionSubmitArgs, recording: privateRecordingValidator },
+  handler: (ctx, { recording, ...args }) => submitContributionCorrection(ctx, args, recording),
+});
+
+export const submitAudioCorrection = action({
+  args: { ...correctionSubmitArgs, bytes: v.bytes(), mimeType: v.string() },
+  handler: async (ctx, { bytes, mimeType, ...args }): Promise<{ submissionId: Id<'changaSubmissions'> }> => {
+    const { expectedClerkId, consent, consentPolicyVersion } = args;
+    return withPrivateRecording(ctx, { submissionId: args.parentSubmissionId, expectedClerkId, consent, consentPolicyVersion, correction: true }, { bytes, mimeType },
+      (recording) => ctx.runMutation(internal.changa.corrections.submitRecordedCorrection, { ...args, recording })
+    );
   },
 });
 

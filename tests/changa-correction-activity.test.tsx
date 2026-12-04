@@ -217,6 +217,25 @@ describe('private Changa activity DOM', () => {
     expect(host.textContent).toMatch(/all activity loaded/i);
   });
 
+  it('filters loaded contributions by review status pills', () => {
+    m.results = [
+      item({ _id: submissionId('fix-row'), status: 'needs_fix', previewText: 'Fix me' }),
+      item({ _id: submissionId('review-row'), status: 'in_validation', previewText: 'Pending' }),
+      item({ _id: submissionId('ok-row'), status: 'validated', previewText: 'Accepted text' }),
+    ];
+    render();
+    expect(host.querySelectorAll('ul[aria-label="Your contributions"] > li')).toHaveLength(3);
+    act(() => button('Needs a fix (1)')?.click());
+    expect(host.querySelectorAll('ul[aria-label="Your contributions"] > li')).toHaveLength(1);
+    expect(host.textContent).toContain('Fix me');
+    expect(host.textContent).not.toContain('Accepted text');
+    act(() => button('Accepted (1)')?.click());
+    expect(host.textContent).toContain('Accepted text');
+    expect(host.textContent).not.toContain('Fix me');
+    act(() => button('All (3)')?.click());
+    expect(host.querySelectorAll('ul[aria-label="Your contributions"] > li')).toHaveLength(3);
+  });
+
   it('keys private rows and paging by account across A-B-A transitions', () => {
     m.results = accountItems('clerk-a');
     render();

@@ -127,8 +127,8 @@ function RecentOutcomes({ accountId, language }: { accountId: string; language: 
   });
   if (!campaigns?.length) return null;
   return (
-    <section className="space-y-2" aria-label="Recent campaign results">
-      <h2 className="font-display text-lg font-semibold">Recent campaign results</h2>
+    <section className="space-y-2" aria-label="Recent challenge results">
+      <h2 className="font-display text-lg font-semibold">Recent challenge results</h2>
       {campaigns.map(({ _id, title }) => (
         <ChangaQueryBoundary key={_id} fallback={() => null}>
           <CampaignOutcome accountId={accountId} campaignId={_id} title={title} />

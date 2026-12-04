@@ -34,10 +34,17 @@ describe('signed-out recovery proxy boundary', () => {
     '/auth/reset-link-sent',
     '/auth/set-new-password',
     '/auth/password-changed',
-  ])('allows the exact recovery handoff %s without requiring sign-in', async (path) => {
-    await request(path);
-    expect(mocks.protect).not.toHaveBeenCalled();
-  });
+    '/feedback',
+    '/feedback/roadmap',
+    '/feedback/changelog',
+    '/feedback/post_123',
+  ])(
+    'allows the exact recovery or public portal route %s without requiring sign-in',
+    async (path) => {
+      await request(path);
+      expect(mocks.protect).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     '/auth/unknown',

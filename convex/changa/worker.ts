@@ -54,6 +54,13 @@ export const processQueuedRuns = internalAction({
 
             switch (run.processor) {
                 case "asr": {
+                    if (submission.recordingMode) {
+                        await ctx.runMutation(internal.changa.worker.completeAsrRun, {
+                            runId: run._id,
+                            error: "human_review_only",
+                        });
+                        break;
+                    }
                     const audioAsset = assets.find((asset) => asset.assetType === "audio");
                     if (!audioAsset) {
                         await ctx.runMutation(internal.changa.worker.completeAsrRun, {

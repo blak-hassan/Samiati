@@ -133,6 +133,7 @@ describe("cron registration guards", () => {
             "purge-expired-changa-pilot-telemetry",
             "cleanup-stale-presence",
             "archive-expired-challenges",
+            "complete-expired-changa-campaigns",
         ]);
     });
 
@@ -146,6 +147,7 @@ describe("cron registration guards", () => {
             "purge-expired-changa-pilot-telemetry",
             "cleanup-stale-presence",
             "archive-expired-challenges",
+            "complete-expired-changa-campaigns",
             "changa-processing-worker",
             "process-subscription-renewals",
             "discover-fetch-and-process",
@@ -165,6 +167,7 @@ describe("cron registration guards", () => {
             "purge-expired-changa-pilot-telemetry",
             "cleanup-stale-presence",
             "archive-expired-challenges",
+            "complete-expired-changa-campaigns",
         ]);
     });
 });

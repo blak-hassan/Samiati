@@ -13,22 +13,22 @@ interface SubscriptionManagerProps {
 
 const planDetails = {
   free: {
-    name: 'Explorer',
+    name: 'Free beta',
     price: 'Free',
     period: '',
   },
   learner: {
-    name: 'Learner',
-    price: '$5',
+    name: 'Pro (Proposed)',
+    price: 'Ksh 500',
     period: '/month',
   },
   fluent: {
-    name: 'Fluent',
-    price: '$15',
+    name: 'Team (Proposed)',
+    price: 'Ksh 2,000',
     period: '/month',
   },
   organization: {
-    name: 'Organization',
+    name: 'Business',
     price: 'Custom',
     period: '',
   },

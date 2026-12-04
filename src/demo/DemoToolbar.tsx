@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { RotateCcw, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,9 +20,11 @@ import { CHAT_HANDOFF_STORAGE_KEY } from '@/lib/chatHandoff';
 import { useUser } from '@/app/MockProviders';
 
 export default function DemoToolbar() {
+  const pathname = usePathname()?.replace(/\/$/, '');
   const { isSignedIn } = useUser();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  if (pathname === '/dashboard/feed' || pathname === '/dashboard/coming-soon') return null;
   return (
     <>
       <div
@@ -34,7 +37,7 @@ export default function DemoToolbar() {
           Fictional people and activity. Changes stay in this browser.
         </span>
         <Link
-          href={isSignedIn ? '/dashboard/settings' : '/sign-in'}
+          href={isSignedIn ? '/dashboard/settings/account' : '/sign-in'}
           className="ml-auto inline-flex min-h-11 items-center px-2 font-medium text-primary-ink hover:underline"
         >
           {isSignedIn ? 'Demo account' : 'Demo sign in'}

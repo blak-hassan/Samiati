@@ -1,5 +1,7 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import { clearRecordingDrafts } from '@/lib/changaRecordingDraft';
+import type { ChangaRecordingMode } from '../../../convex/changa/recordingFormats';
 export const DEMO_ECOSYSTEM_KEY = 'samiati:demo:ecosystem:v1';
 export type DemoPost = {
   id: string;
@@ -18,14 +20,57 @@ export type DemoThread = {
   unread: number;
   messages: { id: string; text: string; mine: boolean }[];
 };
+export type DemoAuditEntry = {
+  id: string;
+  submissionId: string;
+  title: string;
+  decision: 'accepted' | 'needs_fix' | 'rejected' | 'escalated' | 'resume_peer_review';
+  reason: string;
+  reviewer: string;
+  createdAt: number;
+};
 export type DemoContribution = {
   id: string;
   title: string;
   text: string;
   language: string;
   type: string;
-  status: 'Draft' | 'Under Review' | 'Approved' | 'Needs Revision';
+  recordingMode?: ChangaRecordingMode;
+  status: 'Draft' | 'Under Review' | 'Approved' | 'Needs Revision' | 'Rejected';
   reviews: string[];
+  challengeId?: string;
+  authorName?: string;
+  escalated?: boolean;
+  lastVerdict?: string;
+  issueCodes?: string[];
+  suggestedFix?: string;
+};
+export type DemoChallengeContributor = {
+  name: string;
+  handle: string;
+  role: 'Contributor' | 'Reviewer' | 'Moderator';
+  accepted: number;
+  submitted: number;
+};
+export type DemoChallenge = {
+  id: string;
+  title: string;
+  description: string;
+  language?: string;
+  challengeType?: string;
+  goalCount?: number;
+  acceptedCount?: number;
+  inReviewCount?: number;
+  needsFixCount?: number;
+  activeNow?: number;
+  timelineLabel?: string;
+  status?: 'active' | 'completed';
+  publishedToMaktaba?: boolean;
+  reviewQuorum?: number;
+  participants: number;
+  joined: boolean;
+  contributors?: DemoChallengeContributor[];
+  prompts?: string[];
 };
 export type DemoEcosystem = {
   version: 1;
@@ -40,13 +85,9 @@ export type DemoEcosystem = {
   }[];
   notifications: { id: string; title: string; text: string; read: boolean; href: string }[];
   contributions: DemoContribution[];
-  challenges: {
-    id: string;
-    title: string;
-    description: string;
-    participants: number;
-    joined: boolean;
-  }[];
+  challenges: DemoChallenge[];
+  auditLog: DemoAuditEntry[];
+  reviewStats: { reviewed: number; agreed: number };
   feedback: { id: string; title: string; body: string; votes: number; voted: boolean }[];
   settings: Record<string, boolean>;
   blocked: string[];
@@ -243,26 +284,119 @@ export function seedDemoEcosystem(): DemoEcosystem {
     challenges: [
       {
         id: 'demo-challenge-1',
-        title: 'One object, many words',
-        description: 'Describe a familiar household object and explain how you use its name.',
+        title: 'Everyday Market & Shopping Phrases',
+        description:
+          'Translate practical phrases for asking prices, bargaining politely, and buying produce at the market.',
+        language: 'Kiswahili',
+        challengeType: 'Everyday Phrases',
+        goalCount: 50,
+        acceptedCount: 34,
+        inReviewCount: 8,
+        needsFixCount: 2,
+        activeNow: 3,
+        timelineLabel: '7 days (5d left)',
+        status: 'active',
+        reviewQuorum: 2,
         participants: 24,
         joined: false,
+        prompts: ['How much is this?', 'Please reduce the price a little', 'Give me two kilos'],
+        contributors: [
+          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 14, submitted: 15 },
+          { name: 'Otieno Odhiambo', handle: 'otieno', role: 'Reviewer', accepted: 11, submitted: 13 },
+          { name: 'Asha Hassan', handle: 'asha', role: 'Contributor', accepted: 9, submitted: 10 },
+        ],
       },
       {
         id: 'demo-challenge-2',
-        title: 'A proverb from home',
+        title: 'Proverbs, Methali & Wisdom from Home',
         description: 'Share a proverb and describe a situation where it is useful.',
+        language: 'Kiswahili',
+        challengeType: 'Sentences & Proverbs',
+        goalCount: 50,
+        acceptedCount: 41,
+        inReviewCount: 5,
+        needsFixCount: 1,
+        activeNow: 2,
+        timelineLabel: '14 days (9d left)',
+        status: 'active',
+        reviewQuorum: 2,
         participants: 42,
         joined: true,
+        prompts: ['Patience pays off in the end', 'Unity is strength'],
+        contributors: [
+          { name: 'Amina Njeri', handle: 'amina', role: 'Contributor', accepted: 16, submitted: 17 },
+          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 15, submitted: 15 },
+          { name: 'Faith Wambui', handle: 'faith', role: 'Reviewer', accepted: 10, submitted: 12 },
+        ],
       },
       {
         id: 'demo-challenge-3',
-        title: 'The story of a favourite meal',
-        description: 'Write a short memory about a meal and the people around it.',
+        title: 'Nairobi Sheng Slang Pack',
+        description:
+          'Collect current everyday Sheng words and expressions used across neighborhoods.',
+        language: 'Sheng',
+        challengeType: 'Words & Vocabulary',
+        goalCount: 40,
+        acceptedCount: 19,
+        inReviewCount: 6,
+        needsFixCount: 0,
+        activeNow: 4,
+        timelineLabel: '3 days (2d left)',
+        status: 'active',
+        reviewQuorum: 2,
         participants: 18,
         joined: false,
+        prompts: ['Best friend', 'Hurry up', 'Money / cash'],
+        contributors: [
+          { name: 'Musa Kariuki', handle: 'musa', role: 'Contributor', accepted: 11, submitted: 12 },
+          { name: 'Otieno Odhiambo', handle: 'otieno', role: 'Reviewer', accepted: 8, submitted: 9 },
+        ],
+      },
+      {
+        id: 'demo-challenge-4',
+        title: 'Greetings & Respectful Responses',
+        description: 'Warm greetings and respectful replies across East African homes.',
+        language: 'Kiswahili',
+        challengeType: 'Everyday Phrases',
+        goalCount: 30,
+        acceptedCount: 30,
+        inReviewCount: 0,
+        needsFixCount: 0,
+        activeNow: 0,
+        timelineLabel: 'Completed',
+        status: 'completed',
+        publishedToMaktaba: true,
+        reviewQuorum: 2,
+        participants: 31,
+        joined: true,
+        contributors: [
+          { name: 'Amina Njeri', handle: 'amina', role: 'Contributor', accepted: 12, submitted: 12 },
+          { name: 'Asha Hassan', handle: 'asha', role: 'Reviewer', accepted: 10, submitted: 11 },
+          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 8, submitted: 8 },
+        ],
       },
     ],
+    auditLog: [
+      {
+        id: 'demo-audit-1',
+        submissionId: 'demo-entry-2',
+        title: 'A memory of home',
+        decision: 'accepted',
+        reason: 'Clear context and useful explanation.',
+        reviewer: 'Wanjiku Kamau',
+        createdAt: Date.now() - 60 * 60 * 1000,
+      },
+      {
+        id: 'demo-audit-2',
+        submissionId: 'demo-entry-4',
+        title: 'Welcome, neighbour',
+        decision: 'needs_fix',
+        reason: 'Add when the expression is normally used.',
+        reviewer: 'Otieno Odhiambo',
+        createdAt: Date.now() - 2 * 60 * 60 * 1000,
+      },
+    ],
+    reviewStats: { reviewed: 4, agreed: 3 },
     feedback: [
       {
         id: 'demo-feedback-1',
@@ -302,6 +436,45 @@ export function seedDemoEcosystem(): DemoEcosystem {
 const server = seedDemoEcosystem();
 let cache: DemoEcosystem | null = null;
 const listeners = new Set<() => void>();
+function hydrateDemoEcosystem(raw: DemoEcosystem): DemoEcosystem {
+  const starter = seedDemoEcosystem();
+  const starterById = new Map(starter.challenges.map((item) => [item.id, item]));
+  const hydratedChallenges = raw.challenges.map((item) => {
+    if (item.goalCount !== undefined && item.challengeType && item.contributors) return item;
+    const match = starterById.get(item.id);
+    return {
+      ...match,
+      ...item,
+      language: item.language ?? match?.language ?? 'Kiswahili',
+      challengeType: item.challengeType ?? match?.challengeType ?? 'Everyday Phrases',
+      goalCount: item.goalCount ?? match?.goalCount ?? 50,
+      acceptedCount: item.acceptedCount ?? match?.acceptedCount ?? 12,
+      inReviewCount: item.inReviewCount ?? match?.inReviewCount ?? 4,
+      needsFixCount: item.needsFixCount ?? match?.needsFixCount ?? 0,
+      activeNow: item.activeNow ?? match?.activeNow ?? 2,
+      timelineLabel: item.timelineLabel ?? match?.timelineLabel ?? '7 days (5d left)',
+      status: item.status ?? match?.status ?? 'active',
+      reviewQuorum: item.reviewQuorum ?? match?.reviewQuorum ?? 2,
+      contributors: item.contributors ?? match?.contributors ?? [],
+      prompts: item.prompts ?? match?.prompts ?? [],
+    };
+  });
+  const completedStarter = starter.challenges.find((item) => item.id === 'demo-challenge-4');
+  if (completedStarter && !hydratedChallenges.some((item) => item.status === 'completed')) {
+    hydratedChallenges.push(completedStarter);
+  }
+  return {
+    ...raw,
+    challenges: hydratedChallenges,
+    auditLog: Array.isArray(raw.auditLog) ? raw.auditLog : [],
+    reviewStats:
+      typeof raw.reviewStats?.reviewed === 'number' &&
+      typeof raw.reviewStats?.agreed === 'number'
+        ? raw.reviewStats
+        : { reviewed: 0, agreed: 0 },
+  };
+}
+
 export function readDemoEcosystem(): DemoEcosystem {
   if (typeof window === 'undefined') return server;
   if (cache) return cache;
@@ -322,7 +495,7 @@ export function readDemoEcosystem(): DemoEcosystem {
       ].every((key) => Array.isArray(raw[key])) &&
       raw.settings &&
       typeof raw.settings === 'object'
-        ? raw
+        ? hydrateDemoEcosystem(raw as DemoEcosystem)
         : seedDemoEcosystem();
   } catch {
     cache = seedDemoEcosystem();
@@ -350,6 +523,7 @@ export function updateDemoEcosystem(change: (state: DemoEcosystem) => void) {
 }
 export function resetDemoEcosystem() {
   cache = seedDemoEcosystem();
+  if (typeof indexedDB !== 'undefined') void clearRecordingDrafts('demo-changa').catch(() => undefined);
   try {
     localStorage.removeItem(DEMO_ECOSYSTEM_KEY);
   } catch {

@@ -1,9 +1,11 @@
-import { mutation, query } from '../_generated/server';
-import { v } from 'convex/values';
+import { action, internalMutation, mutation, query, type MutationCtx } from '../_generated/server';
+import { v, type Infer } from 'convex/values';
+import { internal } from '../_generated/api';
 import type { GenericDatabaseReader } from 'convex/server';
-import type { DataModel, Doc } from '../_generated/dataModel';
+import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import { getCurrentUser } from '../users/utils';
 import { requireCapability } from '../lib/capabilities';
+import { checkRateLimit } from '../lib/rateLimit';
 import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
 import {
   requireChangaPilotAccount,
@@ -17,6 +19,7 @@ import { insertConsentRecord } from './consent';
 import { FALLBACK_CONSENT_POLICY_VERSION } from './constants';
 import {
   assertCanReacquireClaim,
+  assertRecordingTaskContract,
   assertFiniteVersion,
   assertRequestKey,
   assertTextLengths,
@@ -40,6 +43,13 @@ import {
   MAX_SUBMISSIONS_PER_HOUR,
   VELOCITY_WINDOW_MS,
 } from './constants';
+import {
+  attachPrivateRecording,
+  privateRecordingValidator,
+  requirePrivateRecordingConsent,
+  withPrivateRecording,
+  type PrivateRecording,
+} from './privateRecordings';
 
 function createDefaultConsent() {
   // Consent is never assumed: a contributor must opt in explicitly before
@@ -551,6 +561,7 @@ export const saveTaskDraft = mutation({
       taskId: task._id,
       userId: access.account._id,
       submissionType: task.taskType,
+      ...(task.recordingMode ? { recordingMode: task.recordingMode } : {}),
       languageCode: task.languageCode,
       dialectCode: task.dialectCode,
       regionCode: task.regionCode,
@@ -601,6 +612,7 @@ export const startClaimedSubmission = mutation({
     }
     if (args.startRequestKey !== undefined) assertRequestKey(args.startRequestKey);
     const task = await requireEligibleTask(ctx, access, await ctx.db.get(claim.taskId), now, false);
+    if (task.recordingMode) throw new Error('Recording tasks use the private submission flow');
     if (claim.status === 'released') throw new Error('Released claims cannot be reopened');
     if (task.domain === AI_CORRECTION_DOMAIN)
       throw new Error('Feedback review tasks cannot be started as contributor drafts');
@@ -785,8 +797,7 @@ export const startClaimedSubmission = mutation({
 // never treated as training data: it only reaches "in_validation" (peer
 // review) when no unresolved quality flag exists, and curation additionally
 // requires the processing evidence produced by the worker.
-export const submitSubmission = mutation({
-  args: {
+const submitArgs = {
     submissionId: v.id('changaSubmissions'),
     sourceText: v.optional(v.string()),
     targetText: v.optional(v.string()),
@@ -801,8 +812,15 @@ export const submitSubmission = mutation({
     consentPolicyVersion: v.optional(v.string()),
     expectedDraftVersion: v.optional(v.number()),
     expectedClerkId: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
+};
+const submitValidator = v.object(submitArgs);
+type SubmitArgs = Infer<typeof submitValidator>;
+
+async function submitContribution(
+  ctx: MutationCtx,
+  args: SubmitArgs,
+  recording?: PrivateRecording
+): Promise<Id<'changaSubmissions'>> {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const user = access.account;
@@ -823,8 +841,15 @@ export const submitSubmission = mutation({
     if (task.domain === AI_CORRECTION_DOMAIN)
       throw new Error('Feedback review tasks cannot be submitted as contributor work');
     const language = requireChangaPilotTask(access, task.languageCode, task.taskType);
+    assertRecordingTaskContract(task);
     if (submission.submissionType !== task.taskType || submission.languageCode !== language) {
       throw new Error('Submission type or language does not match the task');
+    }
+    if (Boolean(task.recordingMode) !== Boolean(recording) || submission.recordingMode !== task.recordingMode)
+      throw new Error('Submit this task with its required contribution format');
+    if (recording) {
+      requireCapability('changaAudio');
+      requirePrivateRecordingConsent(args.consent);
     }
 
     let claimId = submission.taskClaimId;
@@ -851,12 +876,12 @@ export const submitSubmission = mutation({
     const now = Date.now();
     await requireEligibleTask(ctx, access, task, now, false);
     await requireTaskCapacity(ctx, task, now, false);
-    const targetText = args.targetText ?? submission.targetText ?? '';
+    const targetText = task.recordingMode === 'read_phrase' ? '' : args.targetText ?? submission.targetText ?? '';
     const contextNote = args.contextNote ?? submission.contextNote;
     const gloss = args.gloss ?? submission.gloss;
     const partOfSpeech = args.partOfSpeech ?? submission.partOfSpeech;
     assertTextLengths({ targetText, contextNote, gloss, partOfSpeech });
-    ensureRequiredTaskAnswer(task.taskType, { targetText });
+    if (task.recordingMode !== 'read_phrase') ensureRequiredTaskAnswer(task.taskType, { targetText });
 
     const keyedRequest = args.submitRequestKey;
     if (keyedRequest) {
@@ -880,7 +905,7 @@ export const submitSubmission = mutation({
       }
     }
     if (submission.status !== 'draft') {
-      if (submission.status === 'submitted' || submission.status === 'in_validation') {
+      if (submission.status === 'submitted' || submission.status === 'in_validation' || (recording && keyedRequest && submission.submitRequestKey === keyedRequest)) {
         if (keyedRequest && submission.submitRequestKey !== keyedRequest)
           throw new Error('Submission was already completed with another request key');
         if (
@@ -900,6 +925,11 @@ export const submitSubmission = mutation({
             args.consentPolicyVersion !== submission.consentPolicyVersion)
         )
           throw new Error('Submit request was already used with different consent');
+        if (recording) {
+          const asset = await ctx.db.query('changaSubmissionAssets').withIndex('by_submission', (q) => q.eq('submissionId', submission._id)).unique();
+          if (asset?.sha256 !== recording.sha256 || asset.mimeType !== recording.mimeType)
+            throw new Error('This request was already used for another recording');
+        }
         return args.submissionId;
       }
       throw new Error('This submission is no longer editable');
@@ -1056,14 +1086,78 @@ export const submitSubmission = mutation({
       updatedAt: now,
     });
     await ctx.db.patch(claim._id, { status: 'submitted', submissionId: submission._id });
+    if (recording) await attachPrivateRecording(ctx, submission._id, recording);
 
     // Enqueue the required processing runs, then run the deterministic
     // checks inline so the submission can route to review (or stay
     // submitted for human attention) with stored evidence.
-    await enqueueSubmissionProcessing(ctx.db, args.submissionId, task.taskType);
+    await enqueueSubmissionProcessing(ctx.db, args.submissionId, task.taskType, Boolean(recording));
     await runSubmissionChecks(ctx, args.submissionId);
 
     return args.submissionId;
+}
+
+export const submitSubmission = mutation({
+  args: submitValidator,
+  handler: (ctx, args) => submitContribution(ctx, args),
+});
+
+export const submitRecordedContribution = internalMutation({
+  args: { ...submitArgs, recording: privateRecordingValidator },
+  handler: (ctx, { recording, ...args }) => submitContribution(ctx, args, recording),
+});
+
+export const submitAudioContribution = action({
+  args: { ...submitArgs, bytes: v.bytes(), mimeType: v.string() },
+  handler: async (ctx, { bytes, mimeType, ...args }): Promise<Id<'changaSubmissions'>> => {
+    if (!args.submitRequestKey || args.expectedDraftVersion === undefined)
+      throw new Error('A saved draft and submission request are required');
+    const { submissionId, expectedClerkId, consent, consentPolicyVersion } = args;
+    return withPrivateRecording(ctx, { submissionId, expectedClerkId, consent, consentPolicyVersion }, { bytes, mimeType },
+      (recording) => ctx.runMutation(internal.changa.submissions.submitRecordedContribution, { ...args, recording })
+    );
+  },
+});
+
+export const authorizeRecordingUpload = internalMutation({
+  args: {
+    submissionId: v.id('changaSubmissions'),
+    expectedClerkId: v.optional(v.string()),
+    consent: v.optional(changaConsentValidator),
+    consentPolicyVersion: v.optional(v.string()),
+    correction: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    requireCapability('changaAudio');
+    requireCapability('changaIntake');
+    requirePrivateRecordingConsent(args.consent);
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission || submission.userId !== access.account._id || !submission.recordingMode ||
+      (isWithdrawn(submission) && !(args.correction && submission.correctionSuccessorId)))
+      throw new Error('This recording draft is unavailable');
+    const task = await ctx.db.get(submission.taskId);
+    if (!task || task.recordingMode !== submission.recordingMode)
+      throw new Error('This recording prompt is unavailable');
+    requireChangaPilotTask(access, task.languageCode, task.taskType);
+    assertRecordingTaskContract(task);
+    const policy = await getCurrentConsentPolicy(ctx.db);
+    if (
+      args.consentPolicyVersion !== (policy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION) ||
+      policy?.requiredScopes.some((scope) => scope !== 'collection_storage')
+    ) throw new Error('Review the current private recording consent before submitting');
+    const limit = await checkRateLimit(ctx.db, `changa-recording:${access.account._id}`, 15 * 60_000, 20);
+    if (!limit.allowed) throw new Error('Too many recording uploads. Please try again later.');
+    return null;
+  },
+});
+
+export const discardUnusedRecording = internalMutation({
+  args: { storageId: v.id('_storage') },
+  handler: async (ctx, { storageId }) => {
+    const asset = await ctx.db.query('changaSubmissionAssets').withIndex('by_storage', (q) => q.eq('storageId', storageId)).first();
+    if (!asset && await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+    return null;
   },
 });
 

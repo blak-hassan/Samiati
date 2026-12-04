@@ -17,11 +17,18 @@ crons.interval(
     internal.presence.cron.cleanupStalePresence
 );
 
-// Archive expired challenges (every hour)
+// Archive expired legacy challenges (every hour)
 crons.interval(
     "archive-expired-challenges",
     { minutes: 60 },
     internal.challenges.cron.archiveExpiredChallenges
+);
+
+// Mark expired Changa challenges as completed (every hour)
+crons.interval(
+    "complete-expired-changa-campaigns",
+    { minutes: 60 },
+    internal.changa.campaigns.completeExpiredCampaigns
 );
 
 // Changa processing worker

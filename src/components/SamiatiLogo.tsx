@@ -4,9 +4,15 @@ interface SamiatiLogoProps {
   className?: string;
   size?: number | string;
   variant?: 'primary' | 'white' | 'dark';
+  compact?: boolean;
 }
 
-const SamiatiLogo: React.FC<SamiatiLogoProps> = ({ className, size = 48, variant = 'primary' }) => {
+const SamiatiLogo: React.FC<SamiatiLogoProps> = ({
+  className,
+  size = 48,
+  variant = 'primary',
+  compact = false,
+}) => {
   const colors = {
     primary: {
       text: '#FFFFFF',
@@ -52,17 +58,19 @@ const SamiatiLogo: React.FC<SamiatiLogoProps> = ({ className, size = 48, variant
         >
           Samiati
         </span>
-        <span
-          className="font-medium tracking-wide whitespace-nowrap"
-          style={{
-            color: colors.text,
-            fontStyle: 'normal',
-            opacity: 0.85,
-            fontSize: typeof size === 'number' ? Math.max(11, Math.round(size * 0.16)) : '0.16em',
-          }}
-        >
-          Experience Your Culture
-        </span>
+        {!compact && (
+          <span
+            className="font-medium tracking-wide whitespace-nowrap"
+            style={{
+              color: colors.text,
+              fontStyle: 'normal',
+              opacity: 0.85,
+              fontSize: typeof size === 'number' ? Math.max(11, Math.round(size * 0.16)) : '0.16em',
+            }}
+          >
+            Experience Your Culture
+          </span>
+        )}
       </div>
     </div>
   );

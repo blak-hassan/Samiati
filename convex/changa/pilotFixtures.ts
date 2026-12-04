@@ -3,6 +3,7 @@ import { internalMutation } from '../_generated/server';
 import type { Id } from '../_generated/dataModel';
 import { requireCapability } from '../lib/capabilities';
 import {
+  isChangaPilotSubjectAdmitted,
   parseChangaPilotPolicy,
   requireChangaPilotLanguage,
   requireChangaPilotManager,
@@ -26,6 +27,51 @@ const PROMPTS: Record<ChangaPilotLanguage, Record<(typeof TASK_TYPES)[number], s
     lexicon_entry: 'Rafiki',
     phrase_translation: 'Karibu tena.',
     sentence_translation: 'Tutakutana sokoni kesho.',
+  },
+  ki: {
+    lexicon_entry: 'Home',
+    phrase_translation: 'How are you?',
+    sentence_translation: 'We will meet at the market tomorrow.',
+  },
+  luo: {
+    lexicon_entry: 'Friend',
+    phrase_translation: 'Good morning.',
+    sentence_translation: 'I am going to the market.',
+  },
+  luy: {
+    lexicon_entry: 'Peace',
+    phrase_translation: 'Welcome home.',
+    sentence_translation: 'Let us meet tomorrow morning.',
+  },
+  kam: {
+    lexicon_entry: 'Rain',
+    phrase_translation: 'How are you doing?',
+    sentence_translation: 'We are heading to the market.',
+  },
+  kln: {
+    lexicon_entry: 'Friend',
+    phrase_translation: 'Good morning.',
+    sentence_translation: 'We will meet at home tomorrow.',
+  },
+  mer: {
+    lexicon_entry: 'Harvest',
+    phrase_translation: 'Welcome back.',
+    sentence_translation: 'I am on my way to the shop.',
+  },
+  mas: {
+    lexicon_entry: 'Home',
+    phrase_translation: 'Hello friend.',
+    sentence_translation: 'We will meet tomorrow morning.',
+  },
+  guz: {
+    lexicon_entry: 'Morning',
+    phrase_translation: 'How did you sleep?',
+    sentence_translation: 'We are going to the market.',
+  },
+  so: {
+    lexicon_entry: 'Friend',
+    phrase_translation: 'Peace be with you.',
+    sentence_translation: 'We will meet at the market tomorrow.',
   },
 };
 
@@ -51,7 +97,7 @@ export const seedTextPilot = internalMutation({
     if (!policy) throw new Error('Changa pilot unavailable');
 
     const actor = await ctx.db.get(args.actorUserId);
-    if (!actor || actor.isGuest || !policy.subjects.has(actor.clerkId)) {
+    if (!actor || actor.isGuest || !isChangaPilotSubjectAdmitted(policy, actor.clerkId)) {
       throw new Error('Changa fixture actor unavailable');
     }
     const access = { account: actor, policy };

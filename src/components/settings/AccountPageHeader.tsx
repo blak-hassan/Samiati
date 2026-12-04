@@ -8,12 +8,14 @@ type AccountPageHeaderProps = {
   title: string;
   actions?: ReactNode;
   wide?: boolean;
+  backLabel?: string;
 } & ({ backHref: string; onBack?: never } | { backHref?: never; onBack: () => void });
 
 export default function AccountPageHeader({
   title,
   actions,
   wide,
+  backLabel = 'Back',
   backHref,
   onBack,
 }: AccountPageHeaderProps) {
@@ -28,7 +30,7 @@ export default function AccountPageHeader({
         >
           {backHref ? (
             <Button variant="ghost" size="icon" asChild className="size-11 rounded-full">
-              <Link href={backHref} aria-label="Back">
+              <Link href={backHref} aria-label={backLabel} title={backLabel}>
                 <ArrowLeft className="size-5" aria-hidden="true" />
               </Link>
             </Button>
@@ -39,7 +41,8 @@ export default function AccountPageHeader({
               size="icon"
               onClick={onBack}
               className="size-11 rounded-full"
-              aria-label="Go back"
+              aria-label={backLabel === 'Back' ? 'Go back' : backLabel}
+              title={backLabel === 'Back' ? 'Go back' : backLabel}
             >
               <ArrowLeft className="size-5" aria-hidden="true" />
             </Button>

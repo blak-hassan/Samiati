@@ -3,6 +3,7 @@ import Link from 'next/link';
 import SamiatiLogo from '@/components/SamiatiLogo';
 import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 import UpgradePlans from '@/components/pricing/UpgradePlans';
+import { resolveSettingsBackTarget } from '@/lib/pricing';
 
 export const metadata: Metadata = {
   title: 'Beta access and planned pricing',
@@ -18,9 +19,9 @@ export default async function PricingPage({
 }: {
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
-  const fromSettings = (await searchParams).from === 'settings';
-  const backHref = fromSettings ? '/dashboard/settings' : '/dashboard';
-  const backLabel = fromSettings ? 'Back to settings' : 'Back to chat';
+  const backTarget = resolveSettingsBackTarget((await searchParams).from);
+  const backHref = backTarget.href;
+  const backLabel = backTarget.label;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">

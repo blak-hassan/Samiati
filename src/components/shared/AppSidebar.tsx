@@ -7,6 +7,7 @@ import { isDemoMode } from '@/lib/appMode';
 import { Screen, Conversation } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import {
   Sheet,
   SheetContent,
@@ -15,20 +16,34 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import SamiatiLogo from '@/components/SamiatiLogo';
+import QuickFeedbackTrigger from '@/components/feedback/QuickFeedbackTrigger';
 import {
   Plus,
   History,
   Flame,
   MessagesSquare,
   ShieldCheck,
-  Settings,
   ChevronDown,
   ChevronRight,
   MessageSquare,
+  Palette,
+  UserRound,
+  Settings2,
 } from 'lucide-react';
 
 const SIDEBAR_ITEM_CLASS =
   'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring';
+
+const PROFILE_MENU_TOP_ITEMS = [
+  { href: '/dashboard/settings/account', label: 'Account', icon: UserRound },
+  { href: '/dashboard/settings/appearance', label: 'Appearance', icon: Palette },
+] as const;
+
+const PROFILE_MENU_ALL_SETTINGS = {
+  href: '/dashboard/settings/all',
+  label: 'All settings',
+  icon: Settings2,
+} as const;
 
 const SidebarItem: React.FC<{
   icon: React.ReactNode;
@@ -115,8 +130,15 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
   activeConversationId,
   historyUnavailable = false,
 }) => {
-  const [sessionsExpanded, setSessionsExpanded] = React.useState(true);
+  const [sessionsExpanded, setSessionsExpanded] = React.useState(false);
+  const [profileExpanded, setProfileExpanded] = React.useState(false);
+  const profileMenuId = React.useId();
   const isGuest = !user || Boolean(user.isGuest);
+  const profileLabel =
+    user?.handle?.trim() || user?.name?.trim() || (isGuest ? 'Guest' : 'Account');
+  const profileInitial = (user?.name?.trim() || profileLabel.replace(/^@/, ''))
+    .charAt(0)
+    .toUpperCase();
 
   const recentConversations = conversations.slice(0, 5);
 
@@ -259,12 +281,77 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
       </nav>
 
       <div className="mt-auto border-t border-sidebar-border p-4">
-        <SidebarItem
-          icon={<Settings className="w-5 h-5" />}
-          label="Settings"
-          href="/dashboard/settings"
-          onClick={onLinkSelect}
-        />
+        <div
+          id={profileMenuId}
+          aria-hidden={!profileExpanded}
+          inert={!profileExpanded}
+          className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+            profileExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <ul className="space-y-0.5 pb-2">
+              {PROFILE_MENU_TOP_ITEMS.map(({ href, label, icon: Icon }) => (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={() => {
+                      setProfileExpanded(false);
+                      onLinkSelect?.();
+                    }}
+                    className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <QuickFeedbackTrigger
+                  onSelect={() => {
+                    setProfileExpanded(false);
+                    onLinkSelect?.();
+                  }}
+                />
+              </li>
+              <li>
+                <Link
+                  href={PROFILE_MENU_ALL_SETTINGS.href}
+                  onClick={() => {
+                    setProfileExpanded(false);
+                    onLinkSelect?.();
+                  }}
+                  className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                >
+                  <PROFILE_MENU_ALL_SETTINGS.icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{PROFILE_MENU_ALL_SETTINGS.label}</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setProfileExpanded((expanded) => !expanded)}
+          aria-expanded={profileExpanded}
+          aria-controls={profileMenuId}
+          className={SIDEBAR_ITEM_CLASS}
+        >
+          <Avatar className="size-9 border border-sidebar-border" aria-hidden="true">
+            <AvatarImage src={user?.avatar} alt="" className="object-cover" />
+            <AvatarFallback className="text-sm font-semibold">{profileInitial}</AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-sidebar-foreground">
+            {profileLabel}
+          </span>
+          <ChevronDown
+            className={`size-4 shrink-0 transition-transform duration-200 ${
+              profileExpanded ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
       </div>
     </div>
   );

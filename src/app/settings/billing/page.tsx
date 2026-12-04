@@ -11,37 +11,44 @@ import { BillingAvailability } from '../../../components/shared/BetaFeatureUnava
 import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 import { Button } from '@/components/ui/button';
 import { isDemoMode } from '@/lib/appMode';
+import { BILLING_SUPPORT_HREF, FREE_BETA_PLAN_BENEFITS } from '@/lib/pricing';
 import DemoBilling from '@/demo/DemoBilling';
 
 const upgradePlans = [
   {
-    title: 'Learner',
-    price: '$5',
-    priceSuffix: 'month',
-    description: 'For dedicated learners',
-    features: [
-      '400 AI messages/month',
-      '200 translations/month',
-      '20 voice minutes/month',
-      '90-day history',
-      '5 language profiles',
-    ],
-    cta: 'Upgrade to Learner',
+    title: 'Free beta',
+    price: 'Free',
+    priceSuffix: '',
+    description: 'Available to explore today',
+    features: [...FREE_BETA_PLAN_BENEFITS],
+    cta: 'Explore plans',
+    href: '/pricing?from=billing',
   },
   {
-    title: 'Fluent',
-    price: '$15',
+    title: 'Pro (Proposed)',
+    price: 'Ksh 500',
     priceSuffix: 'month',
-    description: 'For serious learners',
+    description: 'Proposed individual plan — in development',
     features: [
-      '1,500 AI messages/month',
-      '750 translations/month',
-      '80 voice minutes/month',
-      'Unlimited history',
-      'Unlimited languages',
-      'Export & priority support',
+      'Everything in Free beta',
+      'Higher monthly chat & translation allowance',
+      'Final features & limits are being defined',
     ],
-    cta: 'Upgrade to Fluent',
+    cta: 'Ask about Pro',
+    href: BILLING_SUPPORT_HREF,
+  },
+  {
+    title: 'Team (Proposed)',
+    price: 'Ksh 2,000',
+    priceSuffix: 'month',
+    description: 'Proposed team plan — in development',
+    features: [
+      'Everything in Pro',
+      'Shared allowance for community teams',
+      'Custom Business options on request',
+    ],
+    cta: 'Ask about Team',
+    href: BILLING_SUPPORT_HREF,
   },
 ];
 
@@ -62,7 +69,7 @@ function BillingContent() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <PublicPageHeader backHref="/dashboard/settings" backLabel="Back to settings" />
+      <PublicPageHeader backHref="/dashboard/settings/all" backLabel="Back to all settings" />
       <main
         id="main-content"
         tabIndex={-1}
@@ -87,8 +94,8 @@ function BillingContent() {
         </section>
 
         <section>
-          <h2 className="mb-4 font-display text-xl font-semibold">Upgrade Your Plan</h2>
-          <div className="grid gap-6 sm:grid-cols-2">
+          <h2 className="mb-4 font-display text-xl font-semibold">Beta &amp; Proposed Plans</h2>
+          <div className="grid gap-6 md:grid-cols-3">
             {upgradePlans.map((plan) => (
               <PricingCard
                 key={plan.title}
@@ -99,7 +106,11 @@ function BillingContent() {
                 features={plan.features}
                 cta={plan.cta}
                 onSelect={() => {
-                  router.push(`/checkout?plan=${plan.title.toLowerCase()}`);
+                  if (plan.href.startsWith('mailto:')) {
+                    window.location.href = plan.href;
+                  } else {
+                    router.push(plan.href);
+                  }
                 }}
               />
             ))}

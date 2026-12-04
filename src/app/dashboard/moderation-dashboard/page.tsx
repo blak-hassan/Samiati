@@ -12,6 +12,7 @@ function ModerationContent() {
     <ValidationRunner
       mode="moderation"
       languageCode={params.get('language') ?? undefined}
+      campaignId={params.get('campaignId') ?? undefined}
       goBack={goBack}
     />
   );

@@ -91,7 +91,7 @@ describe('the compact account preferences panel', () => {
     expect(mocks.push).toHaveBeenCalledWith('/dashboard/settings/all');
 
     await act(async () => button('Feedback')?.click());
-    expect(mocks.push).toHaveBeenCalledWith('/dashboard/settings/feedback');
+    expect(mocks.push).toHaveBeenCalledWith('/feedback');
 
     await act(async () => button('Sign out')?.click());
     expect(document.body.textContent).toContain('Sign out of Samiati?');

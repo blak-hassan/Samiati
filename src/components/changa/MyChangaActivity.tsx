@@ -1,6 +1,9 @@
 'use client';
 
+import { CHANGA_FORMAT_LABELS } from '../../../convex/changa/recordingFormats';
+
 import { Component, type ReactNode, useState } from 'react';
+import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import { useConvexAuth, usePaginatedQuery } from 'convex/react';
 import { useRouter } from 'next/navigation';
@@ -13,6 +16,11 @@ import { correctionRefs } from '@/lib/changaCorrectionApi';
 import { Screen, type NavigateFn } from '@/types';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { ChangaReviewUpdates } from './ChangaRecognition';
+import { ChangaSectionNav } from './ChangaSectionNav';
+import { changaLanguageName } from './ChangaPilotView';
+import { cn } from '@/lib/utils';
+
+type ActivityFilter = 'all' | 'needs_fix' | 'in_validation' | 'accepted';
 
 interface MyChangaActivityProps {
   navigate: NavigateFn;
@@ -49,12 +57,37 @@ function ConnectedActivity({ navigate, goBack }: MyChangaActivityProps) {
 
   if (!isLoaded || isLoading)
     return (
-      <p className="p-8" role="status">
-        Connecting to your account…
-      </p>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
+        <div className="mx-auto max-w-xl space-y-5">
+          <ChangaSectionNav pathname="/dashboard/changa-activity" />
+          <p className="p-4" role="status">
+            Connecting to your account…
+          </p>
+        </div>
+      </main>
     );
   if (!user?.id || !isAuthenticated)
-    return <Card className="m-8 p-8">Sign in to view your private Changa activity.</Card>;
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
+        <div className="mx-auto max-w-xl space-y-5">
+          <ChangaSectionNav pathname="/dashboard/changa-activity" />
+          <Card className="space-y-4 p-8">
+            <h1 className="text-xl font-semibold">My Changa activity</h1>
+            <p className="text-sm text-muted-foreground">
+              Sign in to view your private Changa activity.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild className="min-h-11">
+                <Link href="/sign-in?redirect_url=%2Fdashboard%2Fchanga-activity">Sign in</Link>
+              </Button>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href="/dashboard/changa">Back to Changa</Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </main>
+    );
 
   return <AccountActivity key={user.id} accountId={user.id} navigate={navigate} goBack={goBack} />;
 }
@@ -82,10 +115,18 @@ class ActivityQueryBoundary extends Component<
           className="min-h-screen bg-background px-4 py-6 sm:py-10"
         >
           <div className="mx-auto max-w-xl space-y-5">
+            <ChangaSectionNav pathname="/dashboard/changa-activity" />
             <h1 className="text-2xl font-bold">My Changa activity</h1>
             <Card className="space-y-3 p-6" role="alert">
               <p>We couldn’t load your private activity. Your account data is still protected.</p>
-              <Button onClick={this.props.onRetry}>Retry activity</Button>
+              <div className="flex flex-wrap gap-3">
+                <Button className="min-h-11" onClick={this.props.onRetry}>
+                  Retry activity
+                </Button>
+                <Button asChild variant="outline" className="min-h-11">
+                  <Link href="/dashboard/changa">Back to Changa</Link>
+                </Button>
+              </div>
             </Card>
           </div>
         </main>
@@ -130,21 +171,42 @@ function ActivityQuery({
   goBack: () => void;
 }) {
   const router = useRouter();
+  const [filter, setFilter] = useState<ActivityFilter>('all');
   const { results, status, loadMore } = usePaginatedQuery(
     correctionRefs.history,
     { expectedClerkId: accountId },
     { initialNumItems: 100 }
   );
+  const needsFixCount = results.filter((item) => item.status === 'needs_fix').length;
+  const awaitingCount = results.filter(
+    (item) => item.status === 'in_validation' || item.status === 'submitted'
+  ).length;
+  const acceptedCount = results.filter(
+    (item) => item.status === 'validated' || item.status === 'curated'
+  ).length;
+  const visibleResults = results.filter((item) => {
+    if (filter === 'all') return true;
+    if (filter === 'needs_fix') return item.status === 'needs_fix';
+    if (filter === 'in_validation')
+      return item.status === 'in_validation' || item.status === 'submitted';
+    return item.status === 'validated' || item.status === 'curated';
+  });
 
   return (
     <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
       <div className="mx-auto max-w-xl space-y-5">
-        <div className="flex items-center justify-between">
-          <button onClick={goBack} className="text-sm text-muted-foreground" aria-label="Go back">
+        <ChangaSectionNav pathname="/dashboard/changa-activity" />
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={goBack}
+            className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            aria-label="Go back"
+          >
             ← Back
           </button>
-          <Button variant="ghost" size="sm" onClick={() => navigate(Screen.CHANGA)}>
-            Start a task <ArrowRight className="ml-2 size-4" />
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => navigate(Screen.CHANGA)}>
+            Start a task <ArrowRight className="ml-2 size-4" aria-hidden="true" />
           </Button>
         </div>
         <div>
@@ -155,6 +217,35 @@ function ActivityQuery({
           </p>
         </div>
         <ChangaReviewUpdates accountId={accountId} />
+        {results.length > 0 && (
+          <div role="group" aria-label="Filter your contributions" className="flex flex-wrap gap-2">
+            {(
+              [
+                ['all', `All (${results.length})`],
+                ['needs_fix', `Needs a fix (${needsFixCount})`],
+                ['in_validation', `Awaiting review (${awaitingCount})`],
+                ['accepted', `Accepted (${acceptedCount})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  'inline-flex min-h-11 items-center rounded-full border px-3.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  filter === key
+                    ? 'border-foreground bg-foreground text-background'
+                    : key === 'needs_fix' && needsFixCount > 0
+                      ? 'border-amber-500/50 bg-amber-500/10 text-foreground hover:border-amber-500'
+                      : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {status === 'LoadingFirstPage' ? (
           <Card className="p-8 text-center">
             <Loader2 className="mx-auto size-6 animate-spin" />
@@ -165,14 +256,30 @@ function ActivityQuery({
             <h2 className="text-lg font-semibold">No contributions yet</h2>
             <Button onClick={() => navigate(Screen.CHANGA)}>Start your first task</Button>
           </Card>
+        ) : visibleResults.length === 0 ? (
+          <Card className="space-y-3 p-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              No loaded contributions match this filter.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setFilter('all')}
+            >
+              Show all loaded contributions
+            </Button>
+          </Card>
         ) : (
           <ul aria-label="Your contributions" className="space-y-3">
-            {results.map((item) => (
+            {visibleResults.map((item) => (
               <li key={item._id}>
                 <Card className="space-y-2 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold">
-                      {changaTaskShortLabel(item.submissionType)} · {item.languageCode}
+                      {CHANGA_FORMAT_LABELS[item.recordingMode ?? 'text']} ·{' '}
+                      {!item.recordingMode && `${changaTaskShortLabel(item.submissionType)} · `}
+                      {changaLanguageName(item.languageCode)}
                     </p>
                     <span className="text-xs">
                       {STATUS_LABELS[item.status] ?? 'Status unavailable'}
@@ -187,22 +294,26 @@ function ActivityQuery({
                   <p className="text-xs text-muted-foreground">
                     Revision {item.revision} · Round {item.reviewRound}
                   </p>
-                  <div className="flex flex-wrap gap-4 text-sm">
+                  <div className="flex flex-wrap gap-2 text-sm">
                     <button
-                      className="underline"
+                      type="button"
+                      className="inline-flex min-h-11 items-center rounded-lg px-2 font-medium underline hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       onClick={() =>
                         router.push(
-                          `/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(item._id)}`
+                          item.status === 'draft'
+                            ? `/dashboard/add-contribution?taskId=${encodeURIComponent(item.taskId)}`
+                            : `/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(item._id)}`
                         )
                       }
                     >
                       {item.status === 'needs_fix'
                         ? 'Correct this contribution'
-                        : 'View contribution details'}
+                        : item.status === 'draft' ? 'Resume draft' : 'View contribution details'}
                     </button>
                     {item.correctionSuccessorId && (
                       <button
-                        className="underline"
+                        type="button"
+                        className="inline-flex min-h-11 items-center rounded-lg px-2 font-medium underline hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         onClick={() =>
                           router.push(
                             `/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(item.correctionSuccessorId!)}`

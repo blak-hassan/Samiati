@@ -66,7 +66,12 @@ vi.mock('../src/components/changa/TaskContributionScreen', () => ({
 const names = {
   access: 'changa/tasks:getPilotAccess',
   campaigns: 'changa/campaigns:listActiveCampaigns',
+  completedCampaigns: 'changa/campaigns:listCompletedCampaigns',
+  contributors: 'changa/campaigns:listChallengeContributors',
+  proposals: 'changa/campaigns:listCampaignProposals',
   progress: 'changa/campaigns:getCampaignProgress',
+  outcome: 'changa/campaigns:getCampaignOutcome',
+  inviteStats: 'changa/invites:getChallengeInviteStats',
   tasks: 'changa/tasks:listAvailableTasksPage',
   unfinished: 'changa/tasks:getMyUnfinishedTask',
   capacity: 'changa/tasks:getCollectionCapacity',
@@ -363,7 +368,7 @@ describe('connected Changa consumer screens', () => {
     renderHome();
     expect(activeArgs(names.progress)).toHaveLength(0);
     expect(activeArgs(names.tasks)).toHaveLength(0);
-    expect(container.textContent).toContain('This campaign is unavailable');
+    expect(container.textContent).toContain('This challenge is unavailable');
 
     mocks.search = '?campaignId=campaign-swahili';
     answers[names.progress] = {
@@ -376,16 +381,28 @@ describe('connected Changa consumer screens', () => {
     expect(container.textContent).toContain('cannot accept new contributions');
   });
 
-  it('labels authoritative progress and uses allocation state rather than the cached count', () => {
+  it('labels accepted progress, live pipeline, invite drawer, and allocation state', () => {
+    answers[names.progress] = {
+      ...liveProgress,
+      inReviewCount: 2,
+      liveReservationCount: 3,
+      remainingGoalSlots: 6,
+    };
     renderCampaigns();
-    expect(container.textContent).toContain('4 / 10 toward the collection goal');
-    expect(container.textContent).toContain('2 accepted after review');
+    expect(container.textContent).toContain('2 / 10 accepted (20%)');
+    expect(container.textContent).toContain('4 / 10 submitted');
+    expect(container.textContent).toContain('2 awaiting review');
+    expect(container.textContent).toContain('3 active now');
     expect(container.textContent).not.toContain('987');
-    act(() => button('Browse campaign tasks')?.click());
+    act(() => button('Join challenge')?.click());
     expect(mocks.navigate).toHaveBeenCalledWith(Screen.CHANGA, {
       campaignId: listedCampaign._id,
       language: 'sw',
     });
+
+    act(() => button('Invite')?.click());
+    expect(container.textContent).toContain('WhatsApp');
+    expect(container.textContent).toContain('Copy invite link');
 
     answers[names.progress] = {
       ...liveProgress,
@@ -394,21 +411,51 @@ describe('connected Changa consumer screens', () => {
     };
     renderCampaigns();
     expect(container.textContent).toContain('All available places are reserved');
-    expect(button('Browse campaign tasks')).toBeUndefined();
+    expect(button('Join challenge')).toBeUndefined();
   });
 
-  it('submits only selected text types, validates the goal, and clears forms on account switch', async () => {
+  it('supports title preset dropdown + custom title, challenge type, goal, timeline, and post-submit invite', async () => {
     mocks.search = '?language=en';
     renderCampaigns();
-    act(() => button('Propose a campaign')?.click());
-    expect(
-      Array.from(container.querySelectorAll('select')).map((element) => element.value)
-    ).toEqual(['en', 'en']);
+    act(() => button('Propose a challenge')?.click());
+    const selects = Array.from(container.querySelectorAll('select'));
+    expect(selects.map((element) => element.value)).toEqual(['__custom__', '', 'en', 'en']);
+
+    // Selecting a template auto-fills type, description, goal, and timeline
+    act(() => {
+      const titleSelect = selects[0]!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(
+        titleSelect,
+        'market-bargaining'
+      );
+      titleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.querySelector('textarea')?.value).toContain('market');
+    expect(container.querySelector<HTMLInputElement>('input[type=number]')?.value).toBe('50');
+
+    // Switching back to Custom reveals the custom title input
+    act(() => {
+      const titleSelect = container.querySelector<HTMLSelectElement>(
+        'select[aria-label="Challenge title template"]'
+      )!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(
+        titleSelect,
+        '__custom__'
+      );
+      titleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     act(() => {
       setField(container.querySelector<HTMLInputElement>('input:not([type])')!, 'Market replies');
       setField(container.querySelector('textarea')!, 'Short English translations.');
       setField(container.querySelector<HTMLInputElement>('input[type=number]')!, '1001');
-      container.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      // Toggle phrase_translation off and lexicon_entry on
+      const checkboxes = Array.from(
+        container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')
+      );
+      for (const box of checkboxes) {
+        if (box.checked) box.click();
+      }
+      checkboxes[0]!.click();
     });
     expect(button('Submit proposal')?.disabled).toBe(true);
     act(() => setField(container.querySelector<HTMLInputElement>('input[type=number]')!, '12'));
@@ -423,12 +470,92 @@ describe('connected Changa consumer screens', () => {
       languageCode: 'en',
       taskTypes: ['lexicon_entry'],
       goalCount: 12,
+      suggestedDurationDays: 7,
     });
-    expect(container.textContent).toContain('Proposal submitted for review');
-    act(() => button('Propose a campaign')?.click());
+    expect(container.textContent).toContain('Challenge proposal submitted for review');
+    expect(container.textContent).toContain('Invite via WhatsApp');
+    act(() => button('Propose a challenge')?.click());
     mocks.user = { id: 'other-account' };
     renderCampaigns();
     expect(container.querySelector('form')).toBeNull();
     expect(activeArgs(names.campaigns).at(-1)).toMatchObject({ expectedClerkId: 'other-account' });
+  });
+
+  it('supports single-challenge overview with public contributors, completed tab, and direct proposal deep links', () => {
+    answers[names.contributors] = {
+      totalContributors: 2,
+      myRank: 1,
+      contributors: [
+        {
+          rank: 1,
+          userId: 'u1',
+          name: 'Amina',
+          handle: 'amina',
+          avatar: '',
+          acceptedCount: 5,
+          submittedCount: 6,
+          isCurrentUser: true,
+        },
+      ],
+    };
+    mocks.search = '?campaignId=campaign-swahili';
+    renderCampaigns();
+    expect(container.textContent).toContain('Everyday Kiswahili');
+    expect(container.textContent).toContain('Public contributors');
+    expect(container.textContent).toContain('Amina');
+    expect(container.textContent).toContain('5 accepted');
+    expect(button('← All challenges')).toBeDefined();
+    act(() => button('← All challenges')?.click());
+    expect(button('View overview')).toBeDefined();
+
+    answers[names.completedCampaigns] = [
+      { ...listedCampaign, _id: 'campaign-done', title: 'Finished Sheng Sprint', status: 'completed' },
+    ];
+    answers[names.outcome] = {
+      acceptedCount: 10,
+      contributionCount: 12,
+      goalCount: 10,
+      awaitingReview: 0,
+      myAcceptedCount: 3,
+      publishedReleaseId: 'rel-1',
+    };
+    act(() => button('Completed')?.click());
+    expect(container.textContent).toContain('Finished Sheng Sprint');
+    expect(container.textContent).toContain('View dataset in Maktaba');
+
+    mocks.search = '?propose=1';
+    mocks.user = { id: 'propose-account' };
+    renderCampaigns();
+    expect(container.querySelector('form')).not.toBeNull();
+    expect(container.textContent).toContain('Propose a challenge');
+  });
+
+  it('lets managers approve or adapt pending challenge proposals inline with notes', async () => {
+    answers[names.access] = { ...ready, canManage: true };
+    answers[names.proposals] = [
+      {
+        _id: 'proposal-1',
+        title: 'Coastal proverbs',
+        description: 'Collect coastal Kiswahili proverbs.',
+        languageCode: 'sw',
+        goalCount: 50,
+        status: 'pending',
+      },
+    ];
+    renderCampaigns();
+    expect(container.textContent).toContain('Coastal proverbs');
+    const note = container.querySelector<HTMLTextAreaElement>(
+      'textarea[placeholder="Add context for the proposer…"]'
+    )!;
+    act(() => setField(note, 'Great focus for Q1'));
+    await act(async () => button('Approve')?.click());
+    expect(mocks.propose).toHaveBeenCalledWith({
+      expectedClerkId: 'pilot-user',
+      proposalId: 'proposal-1',
+      decision: 'approved',
+      reviewNote: 'Great focus for Q1',
+    });
+    expect(container.textContent).toContain('Proposal marked as approved');
+    expect(container.textContent).toContain('Open draft in Admin');
   });
 });

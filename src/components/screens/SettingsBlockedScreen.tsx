@@ -25,7 +25,12 @@ const SettingsBlockedScreen: React.FC = () => {
   };
 
   return (
-    <SettingsShell title="Blocked accounts" activeSection="privacy">
+    <SettingsShell
+      title="Blocked accounts"
+      activeSection="privacy"
+      backHref="/dashboard/settings/privacy"
+      backLabel="Back to Privacy & Safety"
+    >
       <div className="space-y-6">
         <SettingsSection title={`Blocked (${blockedUsers.length})`}>
           {blockedUsers.length > 0 ? (

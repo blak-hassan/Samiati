@@ -12,9 +12,9 @@ import { PublicPageHeader } from '@/components/public/PublicPageHeader';
 type Plan = 'free' | 'learner' | 'fluent';
 
 const planDetails: Record<Plan, { name: string; price: string; period: string }> = {
-  free: { name: 'Explorer', price: 'Free', period: '' },
-  learner: { name: 'Learner', price: '$5', period: '/month' },
-  fluent: { name: 'Fluent', price: '$15', period: '/month' },
+  free: { name: 'Free beta', price: 'Free', period: '' },
+  learner: { name: 'Pro (Proposed)', price: 'Ksh 500', period: '/month' },
+  fluent: { name: 'Team (Proposed)', price: 'Ksh 2,000', period: '/month' },
 };
 
 function CheckoutContent() {

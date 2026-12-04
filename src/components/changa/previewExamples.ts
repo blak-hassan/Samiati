@@ -44,6 +44,87 @@ export const previewExamples: Record<PreviewLanguage, LanguageExamples> = {
     },
     review: { prompt: 'Asante kwa msaada wako.', answer: 'Thank you for your help.' },
   },
+  ki: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Home',
+      phrase_translation: 'How are you?',
+      sentence_translation: 'We will meet at the market tomorrow.',
+    },
+    review: { prompt: 'How are you?', answer: 'Wĩ mwega?' },
+  },
+  luo: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Friend',
+      phrase_translation: 'Good morning.',
+      sentence_translation: 'I am going to the market.',
+    },
+    review: { prompt: 'Good morning.', answer: 'Oyawore.' },
+  },
+  luy: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Peace',
+      phrase_translation: 'Welcome home.',
+      sentence_translation: 'Let us meet tomorrow morning.',
+    },
+    review: { prompt: 'Peace / Hello.', answer: 'Mulembe.' },
+  },
+  kam: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Rain',
+      phrase_translation: 'How are you doing?',
+      sentence_translation: 'We are heading to the market.',
+    },
+    review: { prompt: 'How are you?', answer: 'Wĩ mũseo?' },
+  },
+  kln: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Friend',
+      phrase_translation: 'Good morning.',
+      sentence_translation: 'We will meet at home tomorrow.',
+    },
+    review: { prompt: 'Hello.', answer: 'Chamgei.' },
+  },
+  mer: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Harvest',
+      phrase_translation: 'Welcome back.',
+      sentence_translation: 'I am on my way to the shop.',
+    },
+    review: { prompt: 'Hello.', answer: 'Mũga.' },
+  },
+  mas: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Home',
+      phrase_translation: 'Hello friend.',
+      sentence_translation: 'We will meet tomorrow morning.',
+    },
+    review: { prompt: 'Hello.', answer: 'Supai.' },
+  },
+  guz: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Morning',
+      phrase_translation: 'How did you sleep?',
+      sentence_translation: 'We are going to the market.',
+    },
+    review: { prompt: 'Good morning.', answer: 'Bwakire.' },
+  },
+  so: {
+    sourceLanguage: 'English',
+    prompts: {
+      lexicon_entry: 'Friend',
+      phrase_translation: 'Peace be with you.',
+      sentence_translation: 'We will meet at the market tomorrow.',
+    },
+    review: { prompt: 'Good morning.', answer: 'Subax wanaagsan.' },
+  },
 };
 
 export const previewCampaigns = [

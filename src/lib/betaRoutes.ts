@@ -15,6 +15,21 @@ export const CHANGA_PREVIEW_PATHS = {
   editor: '/dashboard/add-contribution',
 } as const;
 
+export const CHANGA_PILOT_PATHS: ReadonlySet<string> = new Set([
+  CHANGA_PREVIEW_PATHS.tasks,
+  CHANGA_PREVIEW_PATHS.campaigns,
+  CHANGA_PREVIEW_PATHS.review,
+  CHANGA_PREVIEW_PATHS.activity,
+  CHANGA_PREVIEW_PATHS.editor,
+  CHANGA_ADMIN_PATH,
+  '/dashboard/moderation-dashboard',
+  '/dashboard/moderation-log',
+  '/dashboard/review-entry',
+  '/dashboard/contributions',
+  '/dashboard/changa-validate',
+  '/dashboard/challenges',
+]);
+
 export type ChangaPreviewView = keyof typeof CHANGA_PREVIEW_PATHS;
 
 const changaPreviewViews: Readonly<Partial<Record<string, ChangaPreviewView>>> = {
@@ -25,6 +40,7 @@ const changaPreviewViews: Readonly<Partial<Record<string, ChangaPreviewView>>> =
   [CHANGA_PREVIEW_PATHS.editor]: 'editor',
   '/dashboard/contributions': 'tasks',
   '/dashboard/changa-validate': 'review',
+  '/dashboard/challenges': 'campaigns',
 };
 
 export type DashboardRouteDecision =
@@ -126,10 +142,14 @@ export function getDashboardRouteDecision(pathname: string): DashboardRouteDecis
   const normalized = pathname.replace(/\/$/, '') || '/';
   if (Object.hasOwn(DASHBOARD_ROUTE_POLICY, normalized)) {
     const decision = DASHBOARD_ROUTE_POLICY[normalized];
-    if (decision.kind === 'deferred' && decision.surface === 'changa') {
+    if (
+      decision.kind === 'deferred' &&
+      (decision.surface === 'changa' || normalized === '/dashboard/challenges')
+    ) {
       const view = changaPreviewViews[normalized];
       if (isLocalChangaPreview) return view ? { kind: 'changa-preview', view } : decision;
-      if (isLocalChangaPilotUi && (view || normalized === CHANGA_ADMIN_PATH)) return core;
+      if (isLocalChangaPilotUi) return CHANGA_PILOT_PATHS.has(normalized) ? core : decision;
+      return decision;
     }
     if (decision.kind === 'deferred' && !isBetaSurfaceDeferred(decision.surface)) {
       return core;

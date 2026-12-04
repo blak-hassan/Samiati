@@ -3,10 +3,16 @@ import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import {
+  CHANGA_REVIEWER_UNLOCK_THRESHOLD,
+  countAcceptedContributions,
+  hasRevokedReviewerGrantForLanguage,
+  isChangaPilotSubjectAdmitted,
+  requireChangaLanguageManager,
   requireChangaPilotAccount,
   requireChangaPilotLanguage,
   requireChangaPilotManager,
 } from '../lib/changaPilot';
+import { voteFamily } from './reviewPolicy';
 import { requireCapability } from '../lib/capabilities';
 
 // Get the highest active, unexpired role grant for a user in a language.
@@ -34,7 +40,145 @@ export const getMyChangaRole = query({
             .filter((grant) => grant.status === "active" && (grant.expiresAt === undefined || (Number.isFinite(grant.expiresAt) && grant.expiresAt > now)))
             .sort((a, b) => roleRank(b.role) - roleRank(a.role));
 
+        if (active[0]?.role) {
+            const top = active[0].role;
+            if (
+                top === "language_moderator" ||
+                top === "verified_expert" ||
+                top === "community_reviewer"
+            ) {
+                return top;
+            }
+        }
+
+        if (!hasRevokedReviewerGrantForLanguage(grants, language)) {
+            const acceptedCount = await countAcceptedContributions(
+                ctx,
+                user._id,
+                CHANGA_REVIEWER_UNLOCK_THRESHOLD
+            );
+            if (acceptedCount >= CHANGA_REVIEWER_UNLOCK_THRESHOLD) {
+                return "community_reviewer" as const;
+            }
+        }
+
         return active[0]?.role ?? null;
+    },
+});
+
+export const getMyReviewerStatus = query({
+    args: {
+        languageCode: v.optional(v.string()),
+        expectedClerkId: v.optional(v.string()),
+    },
+    handler: async (ctx, args) => {
+        const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+        const user = access.account;
+        const acceptedCount = await countAcceptedContributions(ctx, user._id, 50);
+
+        let role:
+            | "new_contributor"
+            | "contributor"
+            | "trusted_contributor"
+            | "community_reviewer"
+            | "language_moderator"
+            | "verified_expert"
+            | null = null;
+        let unlockedByContributions = false;
+        let isRevoked = false;
+
+        if (args.languageCode !== undefined) {
+            const language = requireChangaPilotLanguage(access, args.languageCode);
+            if (user.role === "admin" || user.role === "moderator") {
+                role = "language_moderator";
+            } else {
+                const grants = await ctx.db
+                    .query("changaRoleGrants")
+                    .withIndex("by_user_language", (q) =>
+                        q.eq("userId", user._id).eq("languageCode", language)
+                    )
+                    .take(51);
+                if (grants.length > 50) {
+                    throw new Error("Changa role history exceeds the supported limit");
+                }
+                const now = Date.now();
+                const active = grants
+                    .filter(
+                        (grant) =>
+                            grant.status === "active" &&
+                            (grant.expiresAt === undefined ||
+                                (Number.isFinite(grant.expiresAt) && grant.expiresAt > now))
+                    )
+                    .sort((a, b) => roleRank(b.role) - roleRank(a.role));
+                const top = active[0]?.role ?? null;
+                isRevoked = hasRevokedReviewerGrantForLanguage(grants, language);
+                if (
+                    top === "language_moderator" ||
+                    top === "verified_expert" ||
+                    top === "community_reviewer"
+                ) {
+                    role = top;
+                } else if (!isRevoked && acceptedCount >= CHANGA_REVIEWER_UNLOCK_THRESHOLD) {
+                    role = "community_reviewer";
+                    unlockedByContributions = true;
+                } else {
+                    role = top;
+                }
+            }
+        }
+
+        const now = Date.now();
+        const dayAgo = now - 24 * 60 * 60 * 1000;
+        const recentVotes = await ctx.db
+            .query("changaValidationVotes")
+            .withIndex("by_validator", (q) => q.eq("validatorId", user._id))
+            .order("desc")
+            .take(100);
+
+        const totalReviews = recentVotes.length;
+        const todayReviewCount = recentVotes.filter((row) => row.createdAt >= dayAgo).length;
+
+        let resolvedCount = 0;
+        let agreedCount = 0;
+        const checkedSubmissions = new Set<string>();
+        for (const vote of recentVotes) {
+            if (checkedSubmissions.size >= 40) break;
+            const key = String(vote.submissionId);
+            if (checkedSubmissions.has(key)) continue;
+            checkedSubmissions.add(key);
+            const submission = await ctx.db.get(vote.submissionId);
+            if (!submission || submission.withdrawnAt !== undefined) continue;
+            let finalFamily: "accept" | "reject" | "minor_fix" | null = null;
+            if (submission.status === "validated" || submission.status === "curated") {
+                finalFamily = "accept";
+            } else if (submission.status === "rejected") {
+                finalFamily = "reject";
+            } else if (submission.status === "needs_fix") {
+                finalFamily = "minor_fix";
+            }
+            if (!finalFamily) continue;
+            const myFamily = voteFamily(vote.vote);
+            if (!myFamily) continue;
+            resolvedCount += 1;
+            if (myFamily === finalFamily) agreedCount += 1;
+        }
+
+        const agreementRate =
+            resolvedCount > 0 ? Math.round((agreedCount / resolvedCount) * 100) : null;
+
+        return {
+            languageCode: args.languageCode ?? null,
+            role,
+            unlockedByContributions,
+            isRevoked,
+            acceptedCount,
+            requiredAcceptedCount: CHANGA_REVIEWER_UNLOCK_THRESHOLD,
+            totalReviews,
+            todayReviewCount,
+            resolvedCount,
+            agreedCount,
+            agreementRate,
+        };
     },
 });
 
@@ -56,11 +200,26 @@ export const grantChangaRole = mutation({
     handler: async (ctx, args) => {
         requireCapability("changaIntake");
         const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-        requireChangaPilotManager(access);
-        if (args.languageCode === undefined) throw new Error("Select a permitted role language");
-        const languageCode = requireChangaPilotLanguage(access, args.languageCode);
+        const isGlobalManager =
+            access.account.role === "admin" || access.account.role === "moderator";
+        if (args.languageCode === undefined) {
+            if (!isGlobalManager) requireChangaPilotManager(access);
+            throw new Error("Select a permitted role language");
+        }
+        const languageCode = await requireChangaLanguageManager(ctx, access, args.languageCode);
+        if (
+            !isGlobalManager &&
+            (args.role === "language_moderator" || args.role === "verified_expert")
+        ) {
+            throw new Error("Changa manager access denied");
+        }
         const target = await ctx.db.get(args.userId);
-        if (!target || target.isGuest || !target.clerkId || !access.policy.subjects.has(target.clerkId))
+        if (
+            !target ||
+            target.isGuest ||
+            !target.clerkId ||
+            !isChangaPilotSubjectAdmitted(access.policy, target.clerkId)
+        )
             throw new Error("Role target must be an existing pilot cohort member");
 
         // Revoke any existing active grant for this scope so the new one supersedes it.

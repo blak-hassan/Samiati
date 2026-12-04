@@ -26,7 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useSettings } from '@/hooks/useSettings';
-import { FEEDBACK_PATH } from '@/lib/productFeedback';
+import { FEEDBACK_PORTAL_PATH } from '@/lib/productFeedback';
 import { PLANS_FROM_SETTINGS_HREF } from '@/lib/pricing';
 import { THEME_LABELS } from '@/lib/settings';
 import { Screen } from '@/types';
@@ -165,7 +165,7 @@ const AccountPreferencesPanel: React.FC<AccountPreferencesPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => router.push(FEEDBACK_PATH)}
+              onClick={() => router.push(FEEDBACK_PORTAL_PATH)}
               className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
               <MessageSquare className="size-5 shrink-0" aria-hidden="true" />

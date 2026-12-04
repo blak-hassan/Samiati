@@ -12,7 +12,7 @@
  *   - `account` -> persisted on the Convex `users` row, shared across devices.
  */
 
-import { FEEDBACK_PATH } from './productFeedback';
+import { FEEDBACK_PATH, FEEDBACK_PORTAL_PATH } from './productFeedback';
 
 export const SETTINGS_STORAGE_KEY = 'samiati:settings:v1';
 
@@ -156,10 +156,12 @@ export const ACCENT_VARS: Record<AccentColor, { accent: string; accentHover: str
 
 /** Top-level groups used by the settings navigation rail and the search. */
 export type SettingsSectionId =
+  | 'overview'
   | 'general'
   | 'appearance'
   | 'profile'
   | 'account'
+  | 'billing'
   | 'notifications'
   | 'privacy'
   | 'data'
@@ -184,22 +186,22 @@ export interface SettingsSectionMeta {
  */
 export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   {
-    id: 'appearance',
-    title: 'Appearance',
-    description: 'Theme, accent colour, text size and layout',
-    path: '/dashboard/settings/appearance',
-  },
-  {
-    id: 'profile',
-    title: 'Profile',
-    description: 'View your activity and edit your personal details',
-    path: '/dashboard/profile',
+    id: 'overview',
+    title: 'All settings',
+    description: 'Overview, search and quick access to every setting',
+    path: '/dashboard/settings/all',
   },
   {
     id: 'account',
     title: 'Account',
-    description: 'Email, password, two-factor authentication',
+    description: 'Email, password, two-factor authentication and plan',
     path: '/dashboard/settings/account',
+  },
+  {
+    id: 'appearance',
+    title: 'Appearance',
+    description: 'Theme, text size, contrast and chat layout',
+    path: '/dashboard/settings/appearance',
   },
   {
     id: 'notifications',
@@ -220,11 +222,22 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     path: '/dashboard/settings/data',
   },
   {
-    id: 'languages',
-    title: 'Languages',
-    description: 'The languages you are learning and contributing in',
-    path: '/dashboard/settings/languages',
-    hidden: true,
+    id: 'billing',
+    title: 'Plans & Billing',
+    description: 'Explore beta access, proposed plans and billing',
+    path: '/pricing?from=all',
+  },
+  {
+    id: 'profile',
+    title: 'Profile',
+    description: 'View your activity and edit your personal details',
+    path: '/dashboard/profile',
+  },
+  {
+    id: 'feedback',
+    title: 'Feedback',
+    description: 'Report a bug, suggest a feature, or vote on requests',
+    path: FEEDBACK_PORTAL_PATH,
   },
   {
     id: 'support',
@@ -233,22 +246,26 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     path: '/dashboard/settings/help',
   },
   {
-    id: 'feedback',
-    title: 'Feedback',
-    description: 'Report a bug, suggest a feature, or vote on requests',
-    path: FEEDBACK_PATH,
-  },
-  {
     id: 'legal',
     title: 'Legal',
     description: 'Privacy policy and terms of service',
     path: '/dashboard/privacy-policy',
+  },
+  // Retired for now: metadata stays so routes, search section titles and the
+  // data model keep working, but the rail does not link to them.
+  {
+    id: 'languages',
+    title: 'Languages',
+    description: 'The languages you are learning and contributing in',
+    path: '/dashboard/settings/languages',
+    hidden: true,
   },
   {
     id: 'general',
     title: 'General',
     description: 'Homepage suggestions and related content in chat',
     path: '/dashboard/settings',
+    hidden: true,
   },
 ];
 
@@ -262,7 +279,10 @@ export const VISIBLE_SETTINGS_SECTIONS = SETTINGS_SECTIONS.filter((section) => !
  */
 export const SETTINGS_ROUTES: string[] = [
   '/languages',
+  '/pricing',
+  '/settings/billing',
   '/dashboard/settings',
+  '/dashboard/settings/all',
   '/dashboard/settings/appearance',
   '/dashboard/settings/account',
   '/dashboard/settings/notifications',
@@ -272,7 +292,9 @@ export const SETTINGS_ROUTES: string[] = [
   '/dashboard/settings/blocked',
   '/dashboard/settings/languages',
   '/dashboard/settings/help',
+  '/dashboard/change-password',
   FEEDBACK_PATH,
+  FEEDBACK_PORTAL_PATH,
   '/dashboard/edit-profile',
   '/dashboard/profile',
   '/dashboard/privacy-policy',
@@ -330,12 +352,15 @@ export const GENERAL_TOGGLES = [
  * "changed" indicators key off.
  */
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
+  // The General section was retired from the UI; the toggles keep their data
+  // model and route but are hidden from search until they find a home again.
   ...GENERAL_TOGGLES.map((setting): SettingsCatalogEntry => ({
     ...setting,
     id: `general.${setting.key}`,
     section: 'general',
     scope: 'device',
     path: '/dashboard/settings',
+    hidden: true,
   })),
   {
     id: 'languages.preferredLanguage',
@@ -596,6 +621,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'account',
     key: 'voiceDataAllowed',
     path: '/dashboard/settings/privacy',
+    hidden: true,
   },
   {
     id: 'privacy.culturalDataAllowed',
@@ -606,6 +632,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     scope: 'account',
     key: 'culturalDataAllowed',
     path: '/dashboard/settings/privacy',
+    hidden: true,
   },
 
   // --- Data & storage ---------------------------------------------------
@@ -643,25 +670,23 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   // --- Moderation -------------------------------------------------------
   {
     id: 'moderation.mutedWords',
-    section: 'moderation',
+    section: 'privacy',
     title: 'Muted words',
     description: 'Hide posts that contain words or phrases you mute',
-    keywords: ['filter', 'profanity', 'block words', 'hide'],
+    keywords: ['filter', 'profanity', 'block words', 'hide', 'mute'],
     scope: 'device',
     key: 'mutedWords',
     path: '/dashboard/settings/muted',
-    hidden: true,
   },
   {
     id: 'moderation.blockedUsers',
-    section: 'moderation',
+    section: 'privacy',
     title: 'Blocked accounts',
     description: 'People who can no longer see or contact you',
     keywords: ['block', 'unblock', 'safety'],
     scope: 'device',
     key: 'blockedUsers',
     path: '/dashboard/settings/blocked',
-    hidden: true,
   },
 ];
 
@@ -718,19 +743,103 @@ export function scoreCatalogEntry(entry: SettingsSearchEntry, query: string): nu
   return 10;
 }
 
-/** Search the catalogue, returning the best matches first. */
-const feedbackSearchEntry: SettingsSearchEntry = {
-  id: 'section.feedback',
-  section: 'feedback',
-  title: 'Feedback',
-  description: 'Report a bug, suggest a feature, or vote on requests',
-  keywords: ['feature request', 'bug report', 'roadmap', 'suggestion', 'upvote'],
-  path: FEEDBACK_PATH,
-};
+/** Non-toggle destinations surfaced in settings search so every section is reachable. */
+const EXTRA_SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
+  {
+    id: 'section.feedback',
+    section: 'feedback',
+    title: 'Feedback & Roadmap',
+    description: 'Report a bug, suggest a feature, or vote on requests',
+    keywords: ['feedback', 'feature request', 'bug report', 'roadmap', 'suggestion', 'upvote'],
+    path: FEEDBACK_PORTAL_PATH,
+  },
+  {
+    id: 'account.email',
+    section: 'account',
+    title: 'Email & username',
+    description: 'View or update your account email and handle',
+    keywords: ['email', 'username', 'handle', 'account details'],
+    path: '/dashboard/settings/account',
+  },
+  {
+    id: 'account.password',
+    section: 'account',
+    title: 'Change password',
+    description: 'Update the password you sign in with',
+    keywords: ['password', 'security', 'reset password', 'login'],
+    path: '/dashboard/change-password',
+  },
+  {
+    id: 'account.twoFactor',
+    section: 'account',
+    title: 'Two-factor authentication',
+    description: 'Protect your account with a second verification step',
+    keywords: ['2fa', 'mfa', 'two factor', 'authenticator', 'security'],
+    path: '/dashboard/settings/account',
+  },
+  {
+    id: 'account.sessions',
+    section: 'account',
+    title: 'Active sessions',
+    description: 'Review and sign out of signed-in devices',
+    keywords: ['devices', 'sessions', 'sign out', 'security'],
+    path: '/dashboard/settings/account',
+  },
+  {
+    id: 'section.billing',
+    section: 'billing',
+    title: 'Plans & Billing',
+    description: 'Explore free beta benefits, proposed plans, and billing details',
+    keywords: [
+      'billing',
+      'plan',
+      'plans',
+      'pricing',
+      'explore',
+      'free beta',
+      'pro',
+      'ksh',
+      'invoices',
+    ],
+    path: '/pricing?from=all',
+  },
+  {
+    id: 'data.export',
+    section: 'data',
+    title: 'Export account data',
+    description: 'Download your account data or conversation text archive',
+    keywords: ['export', 'download', 'backup', 'json', 'ndjson', 'delete data'],
+    path: '/dashboard/settings/data',
+  },
+  {
+    id: 'section.support',
+    section: 'support',
+    title: 'Help & Support',
+    description: 'Frequently asked questions, assistant help and contact options',
+    keywords: ['help', 'support', 'faq', 'contact', 'report language issue'],
+    path: '/dashboard/settings/help',
+  },
+  {
+    id: 'section.legal.privacy',
+    section: 'legal',
+    title: 'Privacy Policy',
+    description: 'How your data is collected, used and protected',
+    keywords: ['legal', 'privacy policy', 'data rights'],
+    path: '/dashboard/privacy-policy',
+  },
+  {
+    id: 'section.legal.terms',
+    section: 'legal',
+    title: 'Terms of Service',
+    description: 'Rules, billing terms and refund conditions for using Samiati',
+    keywords: ['legal', 'terms', 'tos', 'refund', 'conditions'],
+    path: '/dashboard/terms-of-service',
+  },
+];
 
 export function searchSettingsCatalog(query: string): SettingsSearchEntry[] {
   if (!query.trim()) return [];
-  return [feedbackSearchEntry, ...SETTINGS_CATALOG]
+  return [...EXTRA_SETTINGS_SEARCH_ENTRIES, ...SETTINGS_CATALOG]
     .map((entry) => ({
       entry,
       score: entry.hidden ? -1 : scoreCatalogEntry(entry, query),

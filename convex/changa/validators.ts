@@ -1,5 +1,10 @@
 import { v } from "convex/values";
 
+export const changaRecordingModeValidator = v.union(
+    v.literal("read_phrase"),
+    v.literal("pronunciation"),
+);
+
 export const changaTaskTypeValues = [
     "lexicon_entry",
     "phrase_translation",

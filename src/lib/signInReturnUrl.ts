@@ -1,14 +1,35 @@
 import { validateChatHandoffReturnUrl } from './chatHandoff';
-import { FEEDBACK_PATH, feedbackHref } from './productFeedback';
+import {
+  FEEDBACK_CHANGELOG_PATH,
+  FEEDBACK_PATH,
+  FEEDBACK_PORTAL_PATH,
+  FEEDBACK_ROADMAP_PATH,
+  feedbackHref,
+  feedbackPortalHref,
+} from './productFeedback';
+
+const SAFE_POST_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** Only known app destinations and the existing chat handoff can be return URLs. */
 export function validateSignInReturnUrl(value: string | null): string {
   if (value === '/dashboard/maktaba') return value;
-  if (value === FEEDBACK_PATH) return FEEDBACK_PATH;
-  const prefix = FEEDBACK_PATH + '?post=';
-  if (value?.startsWith(prefix)) {
-    const id = value.slice(prefix.length);
-    if (/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return feedbackHref(id);
+  if (
+    value === FEEDBACK_PATH ||
+    value === FEEDBACK_PORTAL_PATH ||
+    value === FEEDBACK_ROADMAP_PATH ||
+    value === FEEDBACK_CHANGELOG_PATH
+  ) {
+    return value;
+  }
+  const settingsPrefix = FEEDBACK_PATH + '?post=';
+  if (value?.startsWith(settingsPrefix)) {
+    const id = value.slice(settingsPrefix.length);
+    if (SAFE_POST_ID.test(id)) return feedbackHref(id);
+  }
+  const portalPrefix = FEEDBACK_PORTAL_PATH + '/';
+  if (value?.startsWith(portalPrefix)) {
+    const id = value.slice(portalPrefix.length);
+    if (SAFE_POST_ID.test(id)) return feedbackPortalHref(id);
   }
   return validateChatHandoffReturnUrl(value);
 }

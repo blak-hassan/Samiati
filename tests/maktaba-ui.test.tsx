@@ -14,6 +14,7 @@ import { validateSignInReturnUrl } from '../src/lib/signInReturnUrl';
 const session = vi.hoisted(() => ({
   demo: true,
   authenticated: false,
+  datasetReleaseEnabled: true,
   query: vi.fn(),
   loadMore: vi.fn(),
   releases: [] as unknown[],
@@ -28,7 +29,18 @@ vi.mock('../src/lib/appMode', () => ({
 vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard/maktaba' }));
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: session.authenticated, isLoading: false }),
-  usePaginatedQuery: (query: Parameters<typeof getFunctionName>[0]) => {
+  useQuery: (query: Parameters<typeof getFunctionName>[0], args?: unknown) => {
+    if (args === 'skip') return undefined;
+    const name = getFunctionName(query);
+    if (name.endsWith('getLibraryAvailability')) {
+      return { datasetReleaseEnabled: session.datasetReleaseEnabled };
+    }
+    return undefined;
+  },
+  usePaginatedQuery: (query: Parameters<typeof getFunctionName>[0], args?: unknown) => {
+    if (args === 'skip') {
+      return { results: [], status: 'Exhausted', loadMore: session.loadMore };
+    }
     const name = getFunctionName(query);
     session.query(name);
     return {
@@ -44,12 +56,14 @@ let root: Root;
 const originalConvexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/dashboard/maktaba');
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
   resetDemoEcosystem();
   session.demo = true;
   session.authenticated = false;
+  session.datasetReleaseEnabled = true;
   session.status = 'Exhausted';
   session.releases = [];
   session.records = [];
@@ -191,10 +205,98 @@ describe('Maktaba library', () => {
     expect(host.textContent).toContain('Kiswahili · Dholuo');
     await search('no matching dataset');
     expect(host.textContent).toContain('No loaded datasets match your search');
+    expect(host.textContent).toContain('Search more releases');
     await click('Load more datasets');
     expect(session.loadMore).toHaveBeenCalledWith(12);
     session.releases = [];
     await render();
     expect(host.textContent).toContain('Load more datasets');
+  });
+
+  it('distinguishes disabled dataset releases from an empty catalog', async () => {
+    session.demo = false;
+    session.authenticated = true;
+    session.datasetReleaseEnabled = false;
+    process.env.NEXT_PUBLIC_CONVEX_URL = 'https://example.convex.cloud';
+    await render();
+    expect(host.textContent).toContain('not enabled in this environment yet');
+    expect(session.query).not.toHaveBeenCalled();
+  });
+
+  it('filters datasets by language, syncs shareable URL params, and restores dialog focus on close', async () => {
+    await render();
+    const language = host.querySelector<HTMLSelectElement>('#maktaba-language')!;
+    await act(async () => {
+      language.value = 'English';
+      language.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(window.location.search).toContain('language=English');
+    expect(host.textContent).toContain('English community collection');
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      '[aria-label="View records in English community collection"]'
+    )!;
+    trigger.focus();
+    await act(async () => trigger.click());
+    expect(window.location.search).toContain('dataset=English');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const closeButton = document.querySelector<HTMLButtonElement>(
+      '[role="dialog"] [data-slot="dialog-close"]'
+    );
+    expect(closeButton).not.toBeNull();
+    await act(async () => closeButton!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(window.location.search).not.toContain('dataset=');
+  });
+
+  it('filters records inside DatasetDialog, copies citations, and exports JSONL', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const createObjectURL = vi.fn().mockReturnValue('blob:maktaba-test');
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    await render();
+    const trigger = host.querySelector<HTMLButtonElement>(
+      '[aria-label="View records in English community collection"]'
+    )!;
+    await act(async () => trigger.click());
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const filterInput = dialog.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter loaded records"]'
+    )!;
+    expect(filterInput).not.toBeNull();
+
+    const copyBtn = [...dialog.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Copy citation')
+    )!;
+    await act(async () => copyBtn.click());
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('English community collection'));
+
+    const exportBtn = [...dialog.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Download JSONL')
+    )!;
+    await act(async () => exportBtn.click());
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:maktaba-test');
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        filterInput,
+        'no-matching-record-xyz'
+      );
+      filterInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(dialog.textContent).toContain('No loaded records match your filter');
+    anchorClick.mockRestore();
   });
 });

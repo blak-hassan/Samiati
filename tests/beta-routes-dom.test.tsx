@@ -329,7 +329,7 @@ describe('dashboard route availability mount boundary', () => {
 
   it.each([
     ['/dashboard/changa', 'Changa'],
-    ['/dashboard/changa-campaigns', 'Campaigns'],
+    ['/dashboard/changa-campaigns', 'Challenges'],
     ['/dashboard/validate', 'Community review'],
     ['/dashboard/changa-activity', 'My activity'],
     ['/dashboard/add-contribution', 'Changa'],

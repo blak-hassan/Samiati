@@ -1,11 +1,16 @@
 'use client';
 
-import { Suspense } from 'react';
-import { useQuery, useMutation } from 'convex/react';
+import { Component, Suspense, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useConvexAuth, useQuery, useMutation } from 'convex/react';
 import { api } from '../../../../convex/_generated/api';
 import CurationScreen from '@/components/screens/CurationScreen';
+import { ChangaSectionNav } from '@/components/changa/ChangaSectionNav';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { useNavigation } from '@/hooks/useNavigation';
 import { useSearchParams } from 'next/navigation';
+import { isDemoMode } from '@/lib/appMode';
 import { ContributionItem } from '@/types';
 import { Id } from '../../../../convex/_generated/dataModel';
 import type {
@@ -13,6 +18,40 @@ import type {
   changaSplitRecommendationValidator,
   changaReleaseStatusValidator,
 } from '../../../../convex/changa/validators';
+
+class CurationErrorBoundary extends Component<
+  { children: ReactNode; onRetry: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-8">
+        <div className="mx-auto max-w-xl space-y-4">
+          <ChangaSectionNav pathname="/dashboard/curation" />
+          <Card className="space-y-4 p-6" role="alert">
+            <h1 className="text-xl font-semibold">Curation workspace unavailable</h1>
+            <p className="text-sm text-muted-foreground">
+              Curation requires language moderator access and an enabled dataset release capability.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" className="min-h-11" onClick={this.props.onRetry}>
+                Retry
+              </Button>
+              <Button asChild variant="ghost" className="min-h-11">
+                <Link href="/dashboard/validate">Back to Review</Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+}
 
 const EXAMPLE_TYPE_MAP: Record<string, { label: string; desc: string }> = {
   lexicon_entry: { label: 'Word/Lexicon', desc: 'Single word with translation' },
@@ -120,10 +159,77 @@ function CurationContent() {
   );
 }
 
+function CurationGate() {
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const [attempt, setAttempt] = useState(0);
+
+  if (isDemoMode || !process.env.NEXT_PUBLIC_CONVEX_URL) {
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-8">
+        <div className="mx-auto max-w-xl space-y-4">
+          <ChangaSectionNav pathname="/dashboard/curation" />
+          <Card className="space-y-4 p-6">
+            <h1 className="text-xl font-semibold">Curation needs a connected account</h1>
+            <p className="text-sm text-muted-foreground">
+              Connect a moderator account to review and promote curated examples.
+            </p>
+            <Button asChild variant="outline" className="min-h-11 self-start">
+              <Link href="/dashboard/changa">Back to Changa</Link>
+            </Button>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-8">
+        <div className="mx-auto max-w-xl space-y-4">
+          <ChangaSectionNav pathname="/dashboard/curation" />
+          <p role="status" className="text-sm text-muted-foreground">
+            Checking your curation access…
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-8">
+        <div className="mx-auto max-w-xl space-y-4">
+          <ChangaSectionNav pathname="/dashboard/curation" />
+          <Card className="space-y-4 p-6">
+            <h1 className="text-xl font-semibold">Sign in required</h1>
+            <p className="text-sm text-muted-foreground">
+              Sign in with a language moderator account to open Curation.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild className="min-h-11">
+                <Link href="/sign-in?redirect_url=%2Fdashboard%2Fcuration">Sign in</Link>
+              </Button>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href="/dashboard/validate">Back to Review</Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <CurationErrorBoundary key={attempt} onRetry={() => setAttempt((value) => value + 1)}>
+      <CurationContent />
+    </CurationErrorBoundary>
+  );
+}
+
 export default function CurationPage() {
   return (
     <Suspense fallback={<div className="p-4">Loading...</div>}>
-      <CurationContent />
+      <CurationGate />
     </Suspense>
   );
 }

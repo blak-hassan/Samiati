@@ -4,6 +4,7 @@ import { requireCapability, isCapabilityEnabled } from '../lib/capabilities';
 import {
   requireChangaPilotAccount,
   isChangaPilotTextTaskType,
+  listChangaManagedLanguages,
   requireChangaPilotLanguage,
   requireChangaPilotManager,
   requireChangaPilotReviewer,
@@ -14,6 +15,7 @@ import {
   changaConsentScopeValidator,
   changaInputFieldValidator,
   changaPriorityValidator,
+  changaRecordingModeValidator,
   changaRewardProfileValidator,
   changaSchemaFieldValidator,
   changaSourceModeValidator,
@@ -23,6 +25,7 @@ import {
 } from './validators';
 import {
   assertSafeCapacity,
+  assertRecordingTaskContract,
   assertCanReacquireClaim,
   MAX_CONCURRENT_CLAIMS,
   isTextOnlyTaskTemplate,
@@ -36,6 +39,7 @@ import type { QueryCtx } from '../_generated/server';
 import { paginationOptsValidator } from 'convex/server';
 import { collectionCapacity } from './collectionCapacity';
 import { readQueueCursor, writeQueueCursor } from './queuePagination';
+import { CHANGA_RECORDING_MODES, type ChangaContributionFormat } from './recordingFormats';
 
 const MAX_LIST_LIMIT = 100;
 
@@ -44,12 +48,14 @@ export const getPilotAccess = query({
   handler: async (ctx, args) => {
     try {
       const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+      const managedLanguages = await listChangaManagedLanguages(ctx, access);
       return {
         status: 'ready' as const,
         languages: [...access.policy.languages],
         taskTypes: ['lexicon_entry', 'phrase_translation', 'sentence_translation'] as const,
         canWrite: isCapabilityEnabled('changaIntake'),
-        canManage: access.account.role === 'admin' || access.account.role === 'moderator',
+        canManage: managedLanguages.length > 0,
+        ...(isCapabilityEnabled('changaAudio') ? { audioEnabled: true } : {}),
       };
     } catch (error) {
       if (
@@ -151,6 +157,7 @@ const availableTaskArgs = {
   dialectCode: v.optional(v.string()),
   campaignId: v.optional(v.id('changaCampaigns')),
   taskType: v.optional(changaTaskTypeValidator),
+  format: v.optional(v.union(v.literal('text'), changaRecordingModeValidator)),
   expectedClerkId: v.optional(v.string()),
   excludeCompleted: v.optional(v.boolean()),
   excludeTaskIds: v.optional(v.array(v.id('changaTasks'))),
@@ -160,6 +167,7 @@ type TaskSelection = {
   dialectCode?: string;
   campaignId?: Id<'changaCampaigns'>;
   taskType?: string;
+  format?: ChangaContributionFormat;
   excludeCompleted?: boolean;
   excludeTaskIds?: Id<'changaTasks'>[];
 };
@@ -188,6 +196,7 @@ async function offeredTask(
   if (args.excludeTaskIds?.includes(task._id)) return false;
   if (args.campaignId && task.campaignId !== args.campaignId) return false;
   if (args.taskType && task.taskType !== args.taskType) return false;
+  if (args.format && (task.recordingMode ?? 'text') !== args.format) return false;
   if (
     task.domain === AI_CORRECTION_DOMAIN ||
     task.promptAudioAssetId ||
@@ -199,6 +208,7 @@ async function offeredTask(
   if (task.expiresAt !== undefined && task.expiresAt <= now) return false;
   try {
     requireChangaPilotTask(access, task.languageCode, task.taskType);
+    assertRecordingTaskContract(task);
   } catch {
     return false;
   }
@@ -283,6 +293,7 @@ export const listAvailableTasksPage = query({
       args.dialectCode,
       args.campaignId,
       args.taskType,
+      args.format,
       !!args.excludeCompleted,
       [...(args.excludeTaskIds ?? [])].sort(),
     ]);
@@ -321,6 +332,25 @@ export const listAvailableTasksPage = query({
   },
 });
 
+export const listRecordingModes = query({
+  args: { languageCode: v.string(), expectedClerkId: v.string() },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const language = requireChangaPilotLanguage(access, args.languageCode);
+    if (!isCapabilityEnabled('changaAudio')) return [];
+    const available = await Promise.all(CHANGA_RECORDING_MODES.map(async (mode) => {
+      const tasks = await ctx.db.query('changaTasks').withIndex('by_language_status_recording', (q) =>
+        q.eq('languageCode', language).eq('status', 'open').eq('recordingMode', mode)
+      ).take(50);
+      for (const task of tasks) {
+        if (await offeredTask(ctx, access, task, { excludeCompleted: true }, Date.now())) return mode;
+      }
+      return null;
+    }));
+    return available.filter((mode) => mode !== null);
+  },
+});
+
 export const getCollectionCapacity = query({
   args: { languageCode: v.string(), expectedClerkId: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -334,6 +364,7 @@ export const getMyUnfinishedTask = query({
     languageCode: v.string(),
     dialectCode: v.optional(v.string()),
     campaignId: v.optional(v.id('changaCampaigns')),
+    format: availableTaskArgs.format,
     expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -375,6 +406,7 @@ export const getTask = query({
     const task = await ctx.db.get(args.taskId);
     if (!task) return null;
     requireChangaPilotTask(access, task.languageCode, task.taskType);
+    assertRecordingTaskContract(task);
     if (task.domain === AI_CORRECTION_DOMAIN) {
       const statuses = [
         'draft',
@@ -581,6 +613,7 @@ export const createTask = mutation({
     campaignId: v.optional(v.id('changaCampaigns')),
     challengeId: v.optional(v.id('challenges')),
     taskType: changaTaskTypeValidator,
+    recordingMode: v.optional(changaRecordingModeValidator),
     languageCode: v.string(),
     dialectCode: v.optional(v.string()),
     regionCode: v.optional(v.string()),
@@ -602,8 +635,10 @@ export const createTask = mutation({
   handler: async (ctx, { expectedClerkId, ...args }) => {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, expectedClerkId);
-    requireChangaPilotManager(access);
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    if (managedLanguages.length === 0) throw new Error('Changa manager access denied');
     const languageCode = requireChangaPilotTask(access, args.languageCode, args.taskType);
+    if (!managedLanguages.includes(languageCode)) throw new Error('Changa manager access denied');
     if (args.status !== undefined && args.status !== 'open')
       throw new Error('New pilot tasks must be open');
     assertSafeCapacity(args.targetSubmissionCount);
@@ -616,6 +651,7 @@ export const createTask = mutation({
     }
     if (args.promptAudioAssetId || args.promptFields?.some((field) => field.inputType === 'audio'))
       throw new Error('Changa pilot tasks cannot require audio');
+    assertRecordingTaskContract(args);
     let templateVersion: number | undefined;
     if (args.templateId) {
       const template = await ctx.db.get(args.templateId);
@@ -627,15 +663,16 @@ export const createTask = mutation({
         throw new Error('Task template is unavailable');
       templateVersion = template.templateVersion;
     }
+    const now = Date.now();
     if (args.campaignId) {
       const campaign = await ctx.db.get(args.campaignId);
+      const isAttachableStatus = campaign?.status === 'active' || campaign?.status === 'draft';
       if (
         !campaign ||
-        campaign.status !== 'active' ||
+        !isAttachableStatus ||
         !Number.isFinite(campaign.startAt) ||
-        campaign.startAt > Date.now() ||
-        (campaign.endAt !== undefined &&
-          (!Number.isFinite(campaign.endAt) || campaign.endAt <= Date.now())) ||
+        (campaign.status === 'active' && campaign.startAt > now) ||
+        (campaign.endAt !== undefined && (!Number.isFinite(campaign.endAt) || campaign.endAt <= now)) ||
         !campaign.taskTypes.includes(args.taskType) ||
         (campaign.languageCode !== undefined && campaign.languageCode !== languageCode) ||
         !Number.isSafeInteger(campaign.goalCount) ||
@@ -647,7 +684,6 @@ export const createTask = mutation({
         throw new Error('Task campaign does not match the configured task scope');
       }
     }
-    const now = Date.now();
     if (args.expiresAt !== undefined && (!Number.isFinite(args.expiresAt) || args.expiresAt <= now))
       throw new Error('Task expiry must be in the future');
     return ctx.db.insert('changaTasks', {
@@ -657,7 +693,7 @@ export const createTask = mutation({
       priority: args.priority ?? 'normal',
       status: 'open',
       createdBy: access.account._id,
-      createdAt: Date.now(),
+      createdAt: now,
     });
   },
 });

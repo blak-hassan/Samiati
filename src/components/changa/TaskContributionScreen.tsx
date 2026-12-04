@@ -2,14 +2,15 @@
 
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery } from 'convex/react';
+import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Textarea } from '../ui/textarea';
 import { Label } from '../ui/label';
-import { useChangaDraft } from '../../hooks/useChangaDraft';
+import { useChangaDraft, type ChangaAudioSubmit } from '../../hooks/useChangaDraft';
+import { useChangaRecordingDraft } from '../../hooks/useChangaRecordingDraft';
 import { useChangaPilotTelemetry } from '../../hooks/useChangaPilotTelemetry';
 import {
   forgetPermissions,
@@ -18,10 +19,13 @@ import {
 } from '../../lib/changaConsentPreference';
 import type { ChangaQuickTaskType } from '../../../convex/changa/constants';
 import { CheckCircle2, Clock3, Languages, Loader2, Sparkles } from 'lucide-react';
+import { CHANGA_FORMAT_LABELS, type ChangaRecordingMode } from '../../../convex/changa/recordingFormats';
+import { ChangaRecorder } from './ChangaRecorder';
 
-type TextTask = {
+type ContributionTask = {
   _id: Id<'changaTasks'>;
-  taskType: Exclude<ChangaQuickTaskType, 'audio_reading'>;
+  taskType: ChangaQuickTaskType;
+  recordingMode?: ChangaRecordingMode;
   languageCode: string;
   dialectCode?: string;
   promptSourceText?: string;
@@ -29,13 +33,15 @@ type TextTask = {
 };
 
 interface Props {
-  task: TextTask;
+  task: ContributionTask;
   accountId: string;
   canWrite: boolean;
   onComplete: () => void;
   onNext: () => void;
   /** Opens another task immediately, without a picker. Falls back to onNext. */
   onContinue?: () => void;
+  /** Called immediately after a submission is confirmed by the server. */
+  onSubmitted?: () => void;
   /** Opens the explicit task picker. */
   onChooseTask?: () => void;
   showNextAfterReceipt?: boolean;
@@ -49,7 +55,7 @@ type ConsentPolicy = {
   requiredScopes: Array<'collection_storage' | 'training' | 'research'>;
 };
 const COPY: Record<
-  TextTask['taskType'],
+  ContributionTask['taskType'],
   { title: string; instruction: string; placeholder: string }
 > = {
   lexicon_entry: {
@@ -67,30 +73,60 @@ const COPY: Record<
     instruction: 'Translate the full meaning in natural language.',
     placeholder: 'Type the natural translation…',
   },
+  audio_reading: {
+    title: 'Record the phrase',
+    instruction: 'Read the prompt aloud in your natural accent.',
+    placeholder: 'Type the word you are pronouncing',
+  },
 };
-const CONTRIBUTION_NOUN: Record<TextTask['taskType'], string> = {
+const CONTRIBUTION_NOUN: Record<ContributionTask['taskType'], string> = {
   lexicon_entry: 'word',
   phrase_translation: 'phrase',
   sentence_translation: 'sentence',
+  audio_reading: 'recording',
 };
 const LANGUAGE_NAMES: Record<string, string> = {
   sw: 'Kiswahili',
   sheng: 'Sheng',
   en: 'English',
+  ki: 'Kikuyu',
+  luo: 'Dholuo',
+  luy: 'Luhya',
+  kam: 'Kamba',
+  kln: 'Kalenjin',
+  mer: 'Meru',
+  mas: 'Maasai',
+  guz: 'Gusii',
+  so: 'Somali',
 };
 
-export default function TaskContributionScreen({
+type AudioEditor = ReturnType<typeof useChangaRecordingDraft> & { send: ChangaAudioSubmit['send'] };
+
+export default function TaskContributionScreen(props: Props) {
+  return props.task.recordingMode ? <RecordingTaskEditor {...props} /> : <TaskEditor {...props} />;
+}
+
+function RecordingTaskEditor(props: Props) {
+  const recording = useChangaRecordingDraft(props.accountId, `task:${props.task._id}`);
+  const send = useAction(api.changa.submissions.submitAudioContribution);
+  return <TaskEditor {...props} audio={{ ...recording, send }} />;
+}
+
+function TaskEditor({
   task,
   accountId,
   canWrite,
   onComplete,
   onNext,
   onContinue,
+  onSubmitted,
   onChooseTask,
   showNextAfterReceipt = true,
   embedded = false,
-}: Props) {
+  audio,
+}: Props & { audio?: AudioEditor }) {
   const [policy, setPolicy] = useState<ConsentPolicy | null>(null);
+  const [recordingActive, setRecordingActive] = useState(false);
   const workspace = useChangaDraft(accountId, task._id, policy, { autoSave: canWrite });
   const skipTask = useMutation(api.changa.tasks.skipTask);
   const track = useChangaPilotTelemetry(accountId);
@@ -127,7 +163,7 @@ export default function TaskContributionScreen({
       );
       if (definition !== policyDefinition.current) {
         policyDefinition.current = definition;
-        const remembered = value ? readRememberedPermissions(accountId, value) : null;
+        const remembered = value && !task.recordingMode ? readRememberedPermissions(accountId, value) : null;
         setPermissionChoice(
           remembered ?? {
             version: value?.policyVersion ?? '',
@@ -140,7 +176,7 @@ export default function TaskContributionScreen({
       }
       setPolicy(value);
     },
-    [accountId]
+    [accountId, task.recordingMode]
   );
   const actionLock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -161,7 +197,27 @@ export default function TaskContributionScreen({
   const required = new Set(policy?.requiredScopes ?? []);
   const needsTraining = required.has('training');
   const needsResearch = required.has('research');
-  const copy = COPY[task.taskType];
+  const copy = task.recordingMode === 'pronunciation'
+    ? { title: 'Share a word and its pronunciation', instruction: 'Type your local word, then say that same word aloud.', placeholder: 'Type the local word' }
+    : COPY[task.taskType];
+  const needsText = task.recordingMode !== 'read_phrase';
+  const answerReady = (!needsText || Boolean(workspace.answer.trim())) && workspace.answer.length <= 5000;
+  const mediaReady = !audio || Boolean(audio.recording && !recordingActive && audio.status !== 'saving');
+  const savedAudioDraft = useRef('');
+  const { saveLatest, receipt, ready, offline, saving, submitting, recovery, savedAt } = workspace;
+  const captureId = audio?.recording?.captureId;
+  const clearRecording = audio?.clear;
+
+  useEffect(() => {
+    if (!captureId || savedAudioDraft.current === captureId || !canWrite || !ready || offline ||
+      saving || submitting || recovery || receipt || savedAt) return;
+    savedAudioDraft.current = captureId;
+    void saveLatest().catch(() => undefined);
+  }, [canWrite, captureId, offline, ready, receipt, recovery, saveLatest, savedAt, saving, submitting]);
+
+  useEffect(() => {
+    if (receipt && captureId) void clearRecording?.();
+  }, [captureId, clearRecording, receipt]);
   const prompt = task.promptSourceText || task.promptTargetText || 'This task has no prompt yet.';
 
   const submit = async () => {
@@ -171,8 +227,7 @@ export default function TaskContributionScreen({
       !collect ||
       (needsTraining && !training) ||
       (needsResearch && !research) ||
-      workspace.answer.trim().length === 0 ||
-      workspace.answer.length > 5000 ||
+      !answerReady || !mediaReady ||
       busy ||
       actionLock.current
     )
@@ -181,7 +236,11 @@ export default function TaskContributionScreen({
     setBusy(true);
     setLocalError(null);
     try {
-      await workspace.submit({ allowTraining: training, allowResearch: research });
+      await workspace.submit(
+        { allowTraining: audio ? false : training, allowResearch: audio ? false : research },
+        audio?.recording ? { recording: audio.recording, send: audio.send } : undefined
+      );
+      onSubmitted?.();
       if (policy) {
         if (rememberChoice)
           rememberPermissions(accountId, policy, {
@@ -190,7 +249,7 @@ export default function TaskContributionScreen({
             training,
             research,
           });
-        else forgetPermissions(accountId);
+        else if (!audio) forgetPermissions(accountId);
         setSubmittedPermissions({
           policyVersion: policy.policyVersion,
           training,
@@ -202,7 +261,7 @@ export default function TaskContributionScreen({
         setLocalError(
           error instanceof Error
             ? error.message
-            : 'Submission could not be confirmed. Your text remains here.'
+            : 'Submission could not be confirmed. Your draft is still here.'
         );
     } finally {
       actionLock.current = false;
@@ -234,6 +293,7 @@ export default function TaskContributionScreen({
         });
       if (!workspace.isCurrent()) return;
       workspace.clearLocalRecovery();
+      if (audio) await audio.clear();
       track('task_skipped', task._id);
       onNext();
     } catch {
@@ -245,6 +305,32 @@ export default function TaskContributionScreen({
     }
   };
 
+  const canSubmitContribution = Boolean(
+    workspace.ready &&
+      canWrite &&
+      policy &&
+      collect &&
+      (!needsTraining || training) &&
+      (!needsResearch || research) &&
+      answerReady && mediaReady &&
+      !busy &&
+      !workspace.saving &&
+      !workspace.submitting &&
+      !workspace.recovery &&
+      !workspace.offline
+  );
+
+  useEffect(() => {
+    if (!workspace.dirty || workspace.receipt) return;
+    const warnUnsaved = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnUnsaved);
+    return () => window.removeEventListener('beforeunload', warnUnsaved);
+  }, [workspace.dirty, workspace.receipt]);
+
+  const Heading = embedded ? 'h2' : 'h1';
   if (workspace.receipt) {
     const language = LANGUAGE_NAMES[task.languageCode] ?? task.languageCode;
     const noun = CONTRIBUTION_NOUN[task.taskType];
@@ -256,11 +342,15 @@ export default function TaskContributionScreen({
         ].join(', ')
       : null;
     return (
-      <Container className={embedded ? 'py-2' : 'min-h-screen px-4 py-12'}>
+      <Container
+        id={embedded ? undefined : 'main-content'}
+        tabIndex={embedded ? undefined : -1}
+        className={embedded ? 'py-2' : 'min-h-screen px-4 py-12'}
+      >
         <Card className="mx-auto max-w-lg space-y-5 p-8 text-center">
-          <CheckCircle2 className="mx-auto size-12 text-emerald-700" />
+          <CheckCircle2 className="mx-auto size-12 text-emerald-700" aria-hidden="true" />
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold">Contribution received</h1>
+            <Heading className="text-2xl font-bold">Contribution received</Heading>
             <p className="text-sm text-muted-foreground">
               Asante for contributing a {noun} in {language}. Community reviewers will check it
               next.
@@ -271,10 +361,13 @@ export default function TaskContributionScreen({
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>Community reviewers check your answer.</li>
               <li>
+                Track review updates or make a requested fix anytime in My activity.
+              </li>
+              <li>
                 If Changa notifications are on, you will get a message when there is a decision.
               </li>
               <li>
-                Reviewed work can appear in the collection; this receipt is not a training grant.
+                {audio ? 'The recording stays private to you and authorized reviewers.' : 'Reviewed work can appear in the collection; this receipt is not a training grant.'}
               </li>
             </ul>
           </section>
@@ -294,13 +387,13 @@ export default function TaskContributionScreen({
             )}
             <Button
               variant={showNextAfterReceipt ? 'outline' : 'default'}
-              className="w-full"
+              className="min-h-11 w-full"
               onClick={onComplete}
             >
-              Done for now
+              Done for now · View my activity
             </Button>
             {onChooseTask && (
-              <Button variant="ghost" className="w-full" onClick={onChooseTask}>
+              <Button variant="ghost" className="min-h-11 w-full" onClick={onChooseTask}>
                 Choose a different task
               </Button>
             )}
@@ -324,16 +417,16 @@ export default function TaskContributionScreen({
           <header className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-                <Languages className="size-3" />
-                {task.languageCode}
+                <Languages className="size-3" aria-hidden="true" />
+                {LANGUAGE_NAMES[task.languageCode] ?? task.languageCode}
                 {task.dialectCode ? ` · ${task.dialectCode}` : ''}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-                <Clock3 className="size-3" />
+                <Clock3 className="size-3" aria-hidden="true" />
                 about 15 seconds
               </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight">{copy.title}</h1>
+            <Heading className="text-2xl font-bold tracking-tight">{copy.title}</Heading>
             <p className="text-sm text-muted-foreground">{copy.instruction}</p>
           </header>
           <section className="rounded-xl border bg-muted/40 p-4">
@@ -342,13 +435,19 @@ export default function TaskContributionScreen({
             </p>
             <p className="text-lg font-medium leading-relaxed">{prompt}</p>
           </section>
-          <div className="space-y-2">
+          {needsText && <div className="space-y-2">
             <Label htmlFor="changa-answer">Your answer</Label>
             <Textarea
               id="changa-answer"
               value={workspace.answer}
               disabled={!workspace.ready || !canWrite || busy || Boolean(workspace.recovery)}
               onFocus={markStarted}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canSubmitContribution) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
               onChange={(event) => {
                 markStarted();
                 workspace.setAnswer(event.target.value);
@@ -356,10 +455,24 @@ export default function TaskContributionScreen({
               placeholder={copy.placeholder}
               className="min-h-28 text-base"
             />
-            <p className="text-xs text-muted-foreground">
-              {workspace.answer.length}/5000 characters
-            </p>
-          </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{workspace.answer.length}/5000 characters</span>
+              <span>Ctrl/⌘ + Enter to submit when ready</span>
+            </div>
+          </div>}
+          {audio && task.recordingMode && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{CHANGA_FORMAT_LABELS[task.recordingMode]}</p>
+              <ChangaRecorder
+                clip={audio.recording?.clip}
+                disabled={!workspace.ready || !canWrite || busy || audio.status === 'loading' || audio.status === 'saving'}
+                onCapture={(clip) => { markStarted(); void audio.capture(clip); }}
+                onRecordingChange={setRecordingActive}
+              />
+              {audio.status === 'saved' && <p role="status" className="text-sm">Recording saved on this device.</p>}
+              {audio.status === 'memory' && <p role="alert" className="text-sm">This device could not save your recording. Keep this page open until you submit it.</p>}
+            </div>
+          )}
           {workspace.recovery && (
             <section className="space-y-3 rounded-xl border p-4" aria-label="Recover private draft">
               <h2 className="font-semibold">We found text saved in this tab</h2>
@@ -383,7 +496,9 @@ export default function TaskContributionScreen({
           {workspace.offline && (
             <p role="status" className="rounded-lg border p-3 text-sm">
               You are offline.{' '}
-              {workspace.localBackupAvailable
+              {audio?.status === 'saved'
+                ? 'Your recording is saved on this device.'
+                : workspace.localBackupAvailable && needsText
                 ? 'Your latest text stays in this tab while you reconnect.'
                 : 'Keep this page open until your draft can be saved.'}{' '}
               Reconnecting saves a draft; you choose when to submit.
@@ -408,19 +523,22 @@ export default function TaskContributionScreen({
               <h2 id="consent-heading" className="font-semibold">
                 Permission for this contribution
               </h2>
-              <label className="flex items-start gap-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
                 <input
                   type="checkbox"
+                  className="size-4 shrink-0 accent-primary"
                   disabled={!workspace.ready || busy || workspace.submitting}
                   checked={collect}
                   onChange={(event) => choosePermission('collect', event.target.checked)}
                 />
-                <span>I agree that Samiati may collect and store this contribution.</span>
+                <span>{audio ? 'I agree that Samiati may store this recording and let authorized community reviewers listen to it.' : 'I agree that Samiati may collect and store this contribution.'}</span>
               </label>
-              {
-                <label className="flex items-start gap-3 text-sm">
+              {audio && <p className="text-sm text-muted-foreground">Recordings in this pilot are for private collection and human review.</p>}
+              {!audio && <>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
                   <input
                     type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
                     disabled={!workspace.ready || busy || workspace.submitting}
                     checked={training}
                     onChange={(event) => choosePermission('training', event.target.checked)}
@@ -430,21 +548,20 @@ export default function TaskContributionScreen({
                     {needsTraining ? 'required' : 'optional'}).
                   </span>
                 </label>
-              }
-              {
-                <label className="flex items-start gap-3 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
                   <input
                     type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
                     disabled={!workspace.ready || busy || workspace.submitting}
                     checked={research}
                     onChange={(event) => choosePermission('research', event.target.checked)}
                   />
                   <span>Allow research use ({needsResearch ? 'required' : 'optional'}).</span>
                 </label>
-              }
-              <label className="flex items-start gap-3 border-t pt-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border-t px-2 pt-3 pb-1.5 text-sm hover:bg-muted/40">
                 <input
                   type="checkbox"
+                  className="size-4 shrink-0 accent-primary"
                   disabled={!workspace.ready || busy || workspace.submitting}
                   checked={rememberChoice}
                   onChange={(event) => setRememberChoice(event.target.checked)}
@@ -454,6 +571,7 @@ export default function TaskContributionScreen({
                   change them on any task.
                 </span>
               </label>
+              </>}
               <p className="text-xs text-muted-foreground">
                 {policy.summaryText ?? 'The current Changa consent policy applies.'} Policy{' '}
                 {policy.policyVersion}. Public attribution is off.
@@ -478,7 +596,7 @@ export default function TaskContributionScreen({
           )}
           {!workspace.saving && workspace.savedAt && !workspace.dirty && (
             <p role="status" className="rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800">
-              Private draft saved.
+              {audio ? 'Draft details saved to Changa.' : 'Private draft saved.'}
             </p>
           )}
           {!workspace.saving &&
@@ -510,35 +628,22 @@ export default function TaskContributionScreen({
             <Button
               className="min-h-11 w-full"
               size="lg"
-              disabled={
-                !workspace.ready ||
-                !canWrite ||
-                !policy ||
-                !collect ||
-                (needsTraining && !training) ||
-                (needsResearch && !research) ||
-                !workspace.answer.trim() ||
-                workspace.answer.length > 5000 ||
-                busy ||
-                workspace.saving ||
-                workspace.submitting ||
-                Boolean(workspace.recovery) ||
-                workspace.offline
-              }
+              disabled={!canSubmitContribution}
               onClick={submit}
             >
               {busy || workspace.submitting ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" />
-                  Submitting…
+                  {audio ? 'Uploading recording…' : 'Submitting…'}
                 </>
               ) : (
-                'Submit contribution'
+                audio && localError ? 'Retry submission' : 'Submit contribution'
               )}
             </Button>
             <div className="grid grid-cols-2 gap-3">
               <Button
                 variant="outline"
+                className="min-h-11"
                 disabled={
                   !workspace.ready ||
                   !canWrite ||
@@ -553,6 +658,7 @@ export default function TaskContributionScreen({
               </Button>
               <Button
                 variant="ghost"
+                className="min-h-11"
                 disabled={
                   !workspace.ready ||
                   !workspace.cleanupReady ||

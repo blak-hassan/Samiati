@@ -4,7 +4,11 @@ import {
   demoFeedbackActions as actions,
   getDemoFeedbackSnapshot,
   readDemoBoard,
+  resolveDemoChangelog,
+  searchDemoPosts,
   selectDemoPosts,
+  selectDemoRoadmap,
+  selectDemoSummary,
   subscribeDemoFeedback,
 } from '../src/lib/demoProductFeedback';
 
@@ -15,6 +19,49 @@ const create = (title: string) =>
 afterEach(() => {
   vi.restoreAllMocks();
   window.localStorage.clear();
+});
+
+it('includes Mushenee as an ordinary member feature request with voting and discussion', async () => {
+  const postId = 'demo-mushenee';
+  expect(board().posts[0]).toMatchObject({
+    id: postId,
+    title: 'Mushenee',
+    kind: 'feature',
+    tag: 'other',
+    status: 'gathering-interest',
+    author: 'Demo member',
+    team: false,
+    votes: 1,
+    voted: false,
+    following: false,
+  });
+  expect(
+    selectDemoPosts(board().posts, { sort: 'trending', kind: 'feature', search: 'Mushenee' }).map(
+      (post) => post.id
+    )
+  ).toEqual([postId]);
+  expect(
+    selectDemoPosts(board().posts, { sort: 'new', kind: 'bug' }).map((post) => post.id)
+  ).not.toContain(postId);
+
+  await actions.vote(postId, true);
+  await actions.vote(postId, true);
+  await actions.follow(postId, true);
+  await actions.reply(postId, 'I would like to connect with other speakers here.');
+  const saved = board();
+  expect(saved.posts.find((post) => post.id === postId)).toMatchObject({
+    author: 'Demo member',
+    team: false,
+    votes: 2,
+    voted: true,
+    following: true,
+    commentCount: 1,
+  });
+  expect(saved.comments).toEqual([
+    expect.objectContaining({ postId, body: 'I would like to connect with other speakers here.' }),
+  ]);
+  const newer = await create('Offline dictionary downloads');
+  expect(selectDemoPosts(board().posts, { sort: 'new' })[0].id).toBe(newer);
 });
 
 it('keeps independent local requests and reflects local and cross-tab changes', async () => {
@@ -136,4 +183,59 @@ it('loads valid requests in the presence of malformed browser records', async ()
   window.localStorage.setItem(key + '-broken', 'invalid data');
   window.localStorage.setItem(key + '-unknown', '{"type":"unsupported"}');
   expect(board().posts.find((item) => item.id === post)?.title).toBe('Saved on this device');
+});
+
+it('supports editing, internal notes, Kanban roadmap, duplicate search, notifications, and changelog in demo mode', async () => {
+  const postId = await create('Voice search shortcuts');
+  await actions.updatePost!(postId, {
+    title: 'Keyboard & voice shortcuts',
+    body: 'Press / to search languages.',
+    kind: 'feature',
+    tag: 'accessibility',
+  });
+  await actions.setStatus(postId, 'planned', 'Queued for next sprint.');
+  await actions.reply(postId, 'Internal sprint note', undefined, true);
+  const publicReplyId = await actions.reply(postId, 'Public answer');
+  expect(publicReplyId).toBeUndefined();
+
+  const current = board();
+  expect(current.posts.find((p) => p.id === postId)).toMatchObject({
+    title: 'Keyboard & voice shortcuts',
+    status: 'planned',
+    commentCount: 1,
+  });
+  expect(current.notifications.some((n) => n.postId === postId && !n.isRead)).toBe(true);
+  await actions.markNotificationsRead!();
+  expect(board().notifications.every((n) => n.isRead)).toBe(true);
+
+  const summary = selectDemoSummary(board());
+  expect(summary.byStatus.planned).toBe(1);
+  expect(summary.changelogCount).toBeGreaterThanOrEqual(2);
+
+  const roadmap = selectDemoRoadmap(board().posts, {});
+  expect(roadmap.find((c) => c.status === 'planned')?.posts.map((p) => p.id)).toEqual([postId]);
+  expect(searchDemoPosts(board().posts, 'voice shortcuts').map((d) => d.id)).toEqual([postId]);
+
+  const entryId = await actions.createChangelog!({
+    title: 'Shortcuts release',
+    body: 'Added keyboard shortcuts.',
+    stage: 'in-progress',
+    version: 'v1.6',
+    linkedPostIds: [postId],
+  });
+  const releases = resolveDemoChangelog(board(), undefined, 'in-progress');
+  expect(releases[0]).toMatchObject({ id: entryId, version: 'v1.6', stage: 'in-progress' });
+  expect(releases[0].linkedPosts.map((p) => p.id)).toEqual([postId]);
+
+  await actions.updatePost!(postId, {
+    title: 'Keyboard & voice shortcuts',
+    body: 'Press / to search languages.',
+    updateType: 'improved',
+  });
+  expect(
+    selectDemoPosts(board().posts, { sort: 'new', updateType: 'improved' }).map((p) => p.id)
+  ).toEqual([postId]);
+
+  await actions.deleteChangelog!(entryId);
+  expect(resolveDemoChangelog(board()).some((e) => e.id === entryId)).toBe(false);
 });

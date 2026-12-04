@@ -1,18 +1,10 @@
-'use client';
-
-import React from 'react';
-import { Screen } from '@/types';
-import ChallengeWinnersScreen from '@/components/screens/ChallengeWinnersScreen';
-import { useNavigation } from '@/hooks/useNavigation';
+import ChangaCampaignRedirect from '@/components/changa/ChangaCampaignRedirect';
 
 export default function ChallengeWinnersPage() {
-  const { navigate, goBack } = useNavigation();
-
   return (
-    <ChallengeWinnersScreen
-      navigate={navigate}
-      goBack={goBack}
-      onViewProfile={(user) => navigate(Screen.PROFILE, { user })}
+    <ChangaCampaignRedirect
+      title="Opening campaign progress and recognition…"
+      actionLabel="View campaign recognition"
     />
   );
 }

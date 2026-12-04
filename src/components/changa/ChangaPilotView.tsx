@@ -119,12 +119,25 @@ function ConnectedPilotView({ title, children }: PilotViewProps) {
         <p role="status">Connecting to your account…</p>
       </PilotNotice>
     );
-  if (!user?.id || !isAuthenticated)
+  if (!user?.id || !isAuthenticated) {
+    const returnPath =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard/')
+        ? `${window.location.pathname}${window.location.search}`
+        : '/dashboard/changa';
     return (
       <PilotNotice title={title}>
         <p>Sign in to open Changa.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild className="min-h-11">
+            <Link href={`/sign-in?redirect_url=${encodeURIComponent(returnPath)}`}>Sign in</Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/dashboard">Back to Samiati</Link>
+          </Button>
+        </div>
       </PilotNotice>
     );
+  }
 
   return (
     <AccountPilotView key={user.id} accountId={user.id} title={title}>
@@ -170,6 +183,14 @@ function PilotAccessView({ title, accountId, children }: PilotViewProps & { acco
     return (
       <PilotNotice title={title}>
         <p>The Changa pilot is unavailable for this account.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/dashboard/maktaba">Explore Maktaba</Link>
+          </Button>
+          <Button asChild variant="ghost" className="min-h-11">
+            <Link href="/dashboard">Back to Samiati</Link>
+          </Button>
+        </div>
       </PilotNotice>
     );
   return children({ accountId, access });

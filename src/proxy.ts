@@ -9,6 +9,7 @@ const publicRoutes = [
   '/sign-in',
   '/sign-up',
   '/forgot-password',
+  '/feedback',
   '/languages',
   '/onboarding',
   '/pricing',

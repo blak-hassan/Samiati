@@ -1,5 +1,6 @@
 import { makeFunctionReference } from 'convex/server';
 import type { Id } from '../../convex/_generated/dataModel';
+import type { ChangaRecordingMode } from '../../convex/changa/recordingFormats';
 
 export type TextSnapshot = {
   targetText: string;
@@ -11,7 +12,7 @@ export type CorrectionRead = {
   sourceSubmissionId: Id<'changaSubmissions'>;
   currentSubmissionId: Id<'changaSubmissions'>;
   rootSubmissionId: Id<'changaSubmissions'>;
-  task: { taskId: Id<'changaTasks'>; taskType: string; languageCode: string; sourceText?: string };
+  task: { taskId: Id<'changaTasks'>; taskType: string; languageCode: string; sourceText?: string; recordingMode?: ChangaRecordingMode };
   source: {
     revision: number;
     reviewRound: number;
@@ -33,6 +34,8 @@ export type CorrectionRead = {
   needsFixExplanation: {
     decisionReasons: string[];
     voteComments: string[];
+    issueCodes?: string[];
+    suggestedFixes?: string[];
     automatedPeerNeedsFixMayHaveNoDecisionReason: boolean;
   };
 };
@@ -102,6 +105,7 @@ export const correctionRefs = {
         _id: Id<'changaSubmissions'>;
         taskId: Id<'changaTasks'>;
         submissionType: string;
+        recordingMode?: ChangaRecordingMode;
         languageCode: string;
         status: string;
         revision: number;

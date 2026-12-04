@@ -3,6 +3,8 @@ import { v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
 import { query, type QueryCtx } from '../_generated/server';
 import { currentRevision, currentRound } from './reviewPolicy';
+import { isChangaPilotTextTaskType, requireChangaPilotAccount, requireChangaPilotLanguage } from '../lib/changaPilot';
+import { isCapabilityEnabled } from '../lib/capabilities';
 
 async function requireActivityOwner(ctx: QueryCtx, expectedClerkId: string) {
   if (!expectedClerkId) throw new Error('Expected account subject is required');
@@ -21,6 +23,21 @@ function activityStatus(submission: Doc<'changaSubmissions'>): string {
     ? 'withdrawn'
     : submission.status;
 }
+
+export const getMyRequestedFix = query({
+  args: { expectedClerkId: v.string(), languageCode: v.string() },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const language = requireChangaPilotLanguage(access, args.languageCode);
+    const rows = await ctx.db.query('changaSubmissions').withIndex('by_user_status', (q) =>
+      q.eq('userId', access.account._id).eq('status', 'needs_fix')
+    ).order('desc').take(30);
+    const row = rows.find((item) => item.languageCode === language && item.withdrawnAt === undefined &&
+      !item.correctionSuccessorId && (isChangaPilotTextTaskType(item.submissionType) ||
+        Boolean(item.recordingMode && isCapabilityEnabled('changaAudio'))));
+    return row ? { submissionId: row._id } : null;
+  },
+});
 
 export const listMyContributionHistory = query({
   args: {
@@ -60,6 +77,7 @@ export const listMyContributionHistory = query({
           _id: submission._id,
           taskId: submission.taskId,
           submissionType: submission.submissionType,
+          ...(submission.recordingMode ? { recordingMode: submission.recordingMode } : {}),
           languageCode: submission.languageCode,
           status: activityStatus(submission),
           revision: currentRevision(submission),

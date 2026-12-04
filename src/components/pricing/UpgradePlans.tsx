@@ -4,27 +4,19 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Check, Mail, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BILLING_SUPPORT_HREF } from '@/lib/pricing';
+import {
+  BILLING_SUPPORT_HREF,
+  FREE_BETA_PLAN_BENEFITS,
+  PROPOSED_PLAN_OPTIONS,
+  type ProposedPlanOption,
+} from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-
-type PlanOption = '500' | '2000' | 'business';
-
-const freePlanBenefits = [
-  'Live text chat for invited accounts',
-  'Explore experimental and planned languages',
-  'Browse stories in Rada',
-] as const;
-
-const planOptions: ReadonlyArray<{ id: PlanOption; label: string; price: string }> = [
-  { id: '500', label: 'Ksh 500', price: 'Ksh 500' },
-  { id: '2000', label: 'Ksh 2,000', price: 'Ksh 2,000' },
-  { id: 'business', label: 'Business', price: '' },
-];
 
 /** Proposed prices are information for enquiries, not purchasable entitlements. */
 const UpgradePlans: React.FC = () => {
-  const [planOption, setPlanOption] = useState<PlanOption>('500');
-  const selectedPlan = planOptions.find((option) => option.id === planOption) ?? planOptions[0];
+  const [planOption, setPlanOption] = useState<ProposedPlanOption>('500');
+  const selectedPlan =
+    PROPOSED_PLAN_OPTIONS.find((option) => option.id === planOption) ?? PROPOSED_PLAN_OPTIONS[0];
   const business = planOption === 'business';
   const enquiryUrl = new URL(BILLING_SUPPORT_HREF);
   enquiryUrl.searchParams.set(
@@ -65,7 +57,7 @@ const UpgradePlans: React.FC = () => {
             everyone.
           </p>
           <ul className="mt-6 space-y-3">
-            {freePlanBenefits.map((benefit) => (
+            {FREE_BETA_PLAN_BENEFITS.map((benefit) => (
               <li key={benefit} className="flex items-start gap-2 text-sm text-muted-foreground">
                 <Check className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
                 {benefit}
@@ -89,7 +81,7 @@ const UpgradePlans: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <Sparkles className="size-4 text-primary-ink" aria-hidden="true" />
-              Pro & teams
+              Pro &amp; teams
             </h2>
             <span className="rounded-full border border-primary/25 px-3 py-1 text-xs font-medium text-primary-ink">
               In development
@@ -100,7 +92,7 @@ const UpgradePlans: React.FC = () => {
             aria-label="Proposed plan to ask about"
             className="mt-6 grid grid-cols-3 gap-1 rounded-xl border border-border/70 bg-background/40 p-1"
           >
-            {planOptions.map((option) => (
+            {PROPOSED_PLAN_OPTIONS.map((option) => (
               <button
                 key={option.id}
                 type="button"
@@ -122,9 +114,7 @@ const UpgradePlans: React.FC = () => {
               {business ? 'Business plans' : 'Pro, in the making'}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {business
-                ? 'Team plans are still being prepared. Tell us what your team needs.'
-                : 'We’re exploring two monthly price options. Features, usage limits, and differences between plans are still being defined.'}
+              {selectedPlan.summary}
             </p>
             <p className="mt-5 text-xs font-medium text-muted-foreground">
               {business

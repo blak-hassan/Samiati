@@ -98,13 +98,19 @@ describe('correction contributor screen', () => {
   });
 
   it('shows safe visible withdrawal failure and acknowledgement while keeping owner state mounted', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     m.mutate.mockRejectedValueOnce(new Error('private provider withdrawal body'));
     act(() => root.render(<CorrectionContributionScreen submissionId="opaque-id" />));
     await act(async () => {
       [...container.querySelectorAll('button')]
         .find((button) => button.textContent?.includes('Withdraw'))
         ?.click();
+    });
+    const confirmFirst = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Confirm withdrawal')
+    );
+    expect(confirmFirst).toBeDefined();
+    await act(async () => {
+      confirmFirst?.click();
       await Promise.resolve();
     });
     expect(container.textContent).toContain('Withdrawal could not be confirmed');
@@ -114,6 +120,12 @@ describe('correction contributor screen', () => {
       [...container.querySelectorAll('button')]
         .find((button) => button.textContent?.includes('Withdraw'))
         ?.click();
+    });
+    const confirmSecond = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Confirm withdrawal')
+    );
+    await act(async () => {
+      confirmSecond?.click();
       await Promise.resolve();
     });
     expect(container.textContent).toContain('Withdrawal request received');
@@ -131,5 +143,40 @@ describe('correction contributor screen', () => {
     expect(container.textContent).toContain('Retry owner read');
     expect(container.textContent).not.toContain('private owner query body');
     consoleError.mockRestore();
+  });
+
+  it('renders a read-only submission summary and next-step links for non-editable statuses', () => {
+    m.query.mockImplementation((r: unknown) =>
+      r === correctionRefs.read
+        ? {
+            sourceSubmissionId: 'opaque-id',
+            currentSubmissionId: 'opaque-id',
+            rootSubmissionId: 'opaque-id',
+            task: {
+              taskId: 'task',
+              taskType: 'lexicon_entry',
+              languageCode: 'sw',
+              sourceText: 'Original prompt text',
+            },
+            source: {
+              revision: 1,
+              reviewRound: 0,
+              status: 'validated',
+              targetText: 'My accepted answer',
+            },
+            draft: null,
+            needsFixExplanation: {
+              decisionReasons: [],
+              voteComments: [],
+              automatedPeerNeedsFixMayHaveNoDecisionReason: false,
+            },
+          }
+        : undefined
+    );
+    act(() => root.render(<CorrectionContributionScreen submissionId="opaque-id" />));
+    expect(container.textContent).toContain('Original prompt text');
+    expect(container.textContent).toContain('My accepted answer');
+    expect(container.querySelector('a[href="/dashboard/changa"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/dashboard/changa-activity"]')).not.toBeNull();
   });
 });

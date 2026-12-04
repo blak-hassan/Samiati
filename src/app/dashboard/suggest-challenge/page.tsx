@@ -1,10 +1,11 @@
-'use client';
-
-import SuggestChallengeScreen from '@/components/screens/SuggestChallengeScreen';
-import { useNavigation } from '@/hooks/useNavigation';
+import ChangaCampaignRedirect from '@/components/changa/ChangaCampaignRedirect';
 
 export default function SuggestChallengePage() {
-  const { navigate, goBack } = useNavigation();
-
-  return <SuggestChallengeScreen navigate={navigate} goBack={goBack} />;
+  return (
+    <ChangaCampaignRedirect
+      propose
+      title="Opening the Changa campaign proposal form…"
+      actionLabel="Propose a campaign"
+    />
+  );
 }

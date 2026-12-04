@@ -4,11 +4,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowUpRight,
   Bell,
   ChevronRight,
+  CreditCard,
   Database,
   HelpCircle,
   Languages,
+  LayoutGrid,
   MessageSquarePlus,
   Palette,
   Scale,
@@ -18,14 +21,17 @@ import {
   UserCog,
 } from 'lucide-react';
 import AccountPageHeader from './AccountPageHeader';
+import SettingsSearch from './SettingsSearch';
 import { SETTINGS_SECTIONS, VISIBLE_SETTINGS_SECTIONS, SettingsSectionId } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ElementType> = {
+  overview: LayoutGrid,
   general: Settings2,
   appearance: Palette,
   profile: UserCog,
   account: User,
+  billing: CreditCard,
   notifications: Bell,
   privacy: Shield,
   data: Database,
@@ -36,6 +42,8 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ElementType> = {
   legal: Scale,
 };
 
+const EXTERNAL_WORKSPACE_SECTIONS = new Set<SettingsSectionId>(['feedback', 'billing']);
+
 export interface SettingsShellProps {
   title: string;
   /** Rendered on the right of the header — e.g. a "Restore defaults" button. */
@@ -43,16 +51,18 @@ export interface SettingsShellProps {
   /** The current settings area, used to highlight the rail. */
   activeSection?: SettingsSectionId;
   children: React.ReactNode;
-  /** Hide the section rail (used by the settings index page). */
+  /** Hide the section rail. */
   hideRail?: boolean;
-  /** Where the back arrow points. Defaults to the settings index. */
+  /** Where the back arrow points. Defaults to Samiati chat so users never bounce through an intermediate page. */
   backHref?: string;
+  /** Accessible label for the back arrow. */
+  backLabel?: string;
 }
 
 /**
  * Shared chrome for every settings screen: a sticky header plus the section
- * rail. T3Chat uses the same rail across all of its settings pages so the
- * user always knows where they are and can jump sideways without going back.
+ * rail with inline search on desktop so users can jump directly to any
+ * setting or return straight to chat.
  */
 const SettingsShell: React.FC<SettingsShellProps> = ({
   title,
@@ -60,16 +70,18 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
   activeSection,
   children,
   hideRail = false,
-  backHref = '/dashboard/settings',
+  backHref = '/dashboard',
+  backLabel = 'Back to chat',
 }) => {
   const pathname = usePathname();
 
   const resolvedActive =
     activeSection ??
-    SETTINGS_SECTIONS.find((section) => section.path === pathname)?.id ??
-    SETTINGS_SECTIONS.find(
-      (section) => section.id !== 'general' && pathname.startsWith(`${section.path}/`)
-    )?.id;
+    SETTINGS_SECTIONS.find((section) => section.path.split('?')[0] === pathname)?.id ??
+    SETTINGS_SECTIONS.find((section) => {
+      const basePath = section.path.split('?')[0];
+      return section.id !== 'general' && pathname.startsWith(`${basePath}/`);
+    })?.id;
 
   const navRef = useRef<HTMLElement>(null);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -91,11 +103,29 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
     };
   }, [resolvedActive]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const target = document.getElementById(decodeURIComponent(hash));
+    if (!target) return;
+    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    target.classList.add('ring-2', 'ring-primary/60', 'ring-inset');
+    const timer = window.setTimeout(() => {
+      target.classList.remove('ring-2', 'ring-primary/60', 'ring-inset');
+    }, 2200);
+    return () => {
+      window.clearTimeout(timer);
+      target.classList.remove('ring-2', 'ring-primary/60', 'ring-inset');
+    };
+  }, [pathname]);
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <AccountPageHeader
         title={title}
         backHref={backHref}
+        backLabel={backLabel}
         actions={headerAction}
         wide={!hideRail}
       />
@@ -107,16 +137,20 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
         )}
       >
         {!hideRail ? (
-          <div className="relative flex shrink-0 items-center border-b border-border/70 lg:block lg:border-r lg:border-b-0">
+          <div className="relative hidden shrink-0 items-center border-b border-border/70 lg:block lg:border-r lg:border-b-0">
             <nav
               ref={navRef}
               aria-label="Settings sections"
               className="min-w-0 flex-1 overflow-x-auto px-4 py-3 [scrollbar-width:none] lg:sticky lg:top-[calc(4rem+var(--demo-toolbar-offset))] lg:max-h-[calc(100dvh-4rem-var(--demo-toolbar-offset))] lg:w-64 lg:overflow-y-auto lg:py-6 lg:pr-4 lg:pl-8 lg:[scrollbar-width:thin]"
             >
+              <div className="mb-3 hidden lg:block">
+                <SettingsSearch compact />
+              </div>
               <ul className="flex gap-1 lg:flex-col">
                 {VISIBLE_SETTINGS_SECTIONS.map((section) => {
                   const Icon = SECTION_ICONS[section.id];
                   const isActive = resolvedActive === section.id;
+                  const opensWorkspace = EXTERNAL_WORKSPACE_SECTIONS.has(section.id);
                   return (
                     <li key={section.id} className="shrink-0">
                       <Link
@@ -130,7 +164,13 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
                         )}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        {section.title}
+                        <span className="flex-1">{section.title}</span>
+                        {opensWorkspace ? (
+                          <ArrowUpRight
+                            className="size-3.5 shrink-0 opacity-60"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                       </Link>
                     </li>
                   );

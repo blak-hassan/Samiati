@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Database, Download, Fingerprint, Image as ImageIcon, Wifi } from 'lucide-react';
+import { Database, Download, Fingerprint, Image as ImageIcon, Mail, Wifi } from 'lucide-react';
 import { Switch } from '../ui/switch';
 import SettingsRow from '../settings/SettingsRow';
 import SettingsSection from '../settings/SettingsSection';
@@ -325,12 +325,20 @@ const SettingsDataContent: React.FC<Props> = ({
               </span>
             }
           />
-          <a
-            className="block p-4 text-sm font-semibold text-foreground underline"
-            href="mailto:hasb8882@gmail.com?subject=Samiati%20data%20deletion%20request"
-          >
-            Request data deletion
-          </a>
+          <SettingsRow
+            id="data.deleteRequest"
+            title="Request data deletion"
+            description="Email Samiati support to request a full copy or deletion of your account data"
+            icon={<Mail className="w-5 h-5" />}
+            control={
+              <a
+                className="text-xs font-bold text-primary underline"
+                href="mailto:hasb8882@gmail.com?subject=Samiati%20data%20deletion%20request"
+              >
+                Email request
+              </a>
+            }
+          />
           {onManageAccount ? (
             <SettingsRow
               id="data.manageAccount"

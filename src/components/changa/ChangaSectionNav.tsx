@@ -2,14 +2,39 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { isLocalChangaPreview } from '../../../config/betaScope';
+import { isDemoMode } from '@/lib/appMode';
+import { isLocalChangaPilotUi } from '@/lib/changaPilotUi';
 import { cn } from '@/lib/utils';
 
-export const CHANGA_SECTION_LINKS = [
+export type ChangaSectionLink = {
+  readonly label: string;
+  readonly href: string;
+};
+
+export const CHANGA_SECTION_LINKS: readonly ChangaSectionLink[] = [
   { label: 'Changa', href: '/dashboard/changa' },
   { label: 'Review', href: '/dashboard/validate' },
   { label: 'Challenges', href: '/dashboard/challenges' },
   { label: 'Maktaba', href: '/dashboard/maktaba' },
 ] as const;
+
+export const CHANGA_PILOT_SECTION_LINKS: readonly ChangaSectionLink[] = [
+  { label: 'Changa', href: '/dashboard/changa' },
+  { label: 'Review', href: '/dashboard/validate' },
+  { label: 'Challenges', href: '/dashboard/changa-campaigns' },
+  { label: 'Maktaba', href: '/dashboard/maktaba' },
+] as const;
+
+export const CHANGA_CORE_SECTION_LINKS: readonly ChangaSectionLink[] = [
+  { label: 'Maktaba', href: '/dashboard/maktaba' },
+] as const;
+
+export function getChangaSectionLinks(): readonly ChangaSectionLink[] {
+  if (isDemoMode) return CHANGA_SECTION_LINKS;
+  if (isLocalChangaPilotUi || isLocalChangaPreview) return CHANGA_PILOT_SECTION_LINKS;
+  return CHANGA_CORE_SECTION_LINKS;
+}
 
 const reviewPaths = [
   '/dashboard/validate',
@@ -30,23 +55,34 @@ const challengePaths = [
   '/dashboard/suggest-challenge',
 ];
 
+const campaignPaths = ['/dashboard/changa-campaigns'];
+
 export function ChangaSectionNav({ pathname }: { pathname?: string }) {
   const currentPathname = usePathname();
   const current = (pathname ?? currentPathname ?? '').replace(/\/$/, '');
+  const links = getChangaSectionLinks();
+  const hasCampaignsTab = links.some((item) => item.href === '/dashboard/changa-campaigns');
+  const hasChallengesTab = links.some((item) => item.href === '/dashboard/challenges');
+  const fallbackHref = links.some((item) => item.href === '/dashboard/changa')
+    ? '/dashboard/changa'
+    : '/dashboard/maktaba';
+
   const activeHref = reviewPaths.includes(current)
     ? '/dashboard/validate'
-    : challengePaths.includes(current)
-      ? '/dashboard/challenges'
-      : current === '/dashboard/maktaba'
-        ? '/dashboard/maktaba'
-        : '/dashboard/changa';
+    : campaignPaths.includes(current) && hasCampaignsTab
+      ? '/dashboard/changa-campaigns'
+      : challengePaths.includes(current) && hasChallengesTab
+        ? '/dashboard/challenges'
+        : current === '/dashboard/maktaba'
+          ? '/dashboard/maktaba'
+          : fallbackHref;
 
   return (
     <nav
       aria-label="Changa sections"
       className="flex items-center gap-1 overflow-x-auto border-b border-border/70 pb-2 [scrollbar-width:none]"
     >
-      {CHANGA_SECTION_LINKS.map(({ label, href }) => (
+      {links.map(({ label, href }) => (
         <Link
           key={href}
           href={href}

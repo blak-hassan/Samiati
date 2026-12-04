@@ -58,6 +58,8 @@ Password, two-factor authentication, active sessions and account deletion are ow
 
 `SettingsShell` owns the sticky header and the section rail. On phones the rail is hidden — every settings screen shows only the back button and title, matching the legal pages. From `lg` up the rail is a sticky left column. The settings index (`hideRail`) relies on `SettingsSearch` instead.
 
+The rail order is: All settings, Account, Appearance, Notifications, Privacy & Safety, Data & Storage, Plans & Billing, Profile, Feedback, Help & Support, Legal. The **General** section (Visual answers / Homepage suggestions / Web search toggles) is retired: its link, its settings-index block and its search rows are hidden (`hidden: true` on the section and catalogue entries), but the toggles, their defaults and `/dashboard/settings` all still exist so it can be restored later. `Languages` stays hidden the same way.
+
 ## Feedback board
 
 `/dashboard/settings/feedback` is a T3 Chat-style feedback board: Board / Roadmap / Following views, a New post composer (category, optional tag, title, details), search with category/tag/status/sort filters, votes, threaded comments, share link, and a moderation bar (status, pin, merge, hide) for staff.

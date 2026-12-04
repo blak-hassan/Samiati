@@ -37,7 +37,8 @@ export function requiredProcessorsForTask(taskType: string | undefined): readonl
 export async function enqueueSubmissionProcessing(
   db: MutationCtx['db'],
   submissionId: Id<'changaSubmissions'>,
-  taskType: string | undefined
+  taskType: string | undefined,
+  privateRecording = false
 ): Promise<Id<'changaProcessingRuns'>[]> {
   const existing = await db
     .query('changaProcessingRuns')
@@ -49,7 +50,7 @@ export async function enqueueSubmissionProcessing(
 
   const created: Id<'changaProcessingRuns'>[] = [];
   for (const processor of requiredProcessorsForTask(taskType)) {
-    if (queued.has(processor)) continue;
+    if (queued.has(processor) || (privateRecording && processor === 'asr')) continue;
     created.push(
       await db.insert('changaProcessingRuns', {
         submissionId,
@@ -307,7 +308,9 @@ export const enqueueProcessing = internalMutation({
     if (!submission) throw new Error('Submission not found');
     if (isWithdrawn(submission)) throw new Error('Withdrawn submissions cannot be processed');
 
-    await enqueueSubmissionProcessing(ctx.db, args.submissionId, submission.submissionType);
+    if (submission.recordingMode && args.processor === 'asr')
+      throw new Error('Private Changa recordings use human review');
+    await enqueueSubmissionProcessing(ctx.db, args.submissionId, submission.submissionType, Boolean(submission.recordingMode));
     return args.submissionId;
   },
 });

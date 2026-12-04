@@ -9,8 +9,9 @@ function ValidationContent() {
   const { goBack } = useNavigation();
   const searchParams = useSearchParams();
   const languageCode = searchParams.get('language') || undefined;
+  const campaignId = searchParams.get('campaignId') || undefined;
 
-  return <ValidationRunner languageCode={languageCode} goBack={goBack} />;
+  return <ValidationRunner languageCode={languageCode} campaignId={campaignId} goBack={goBack} />;
 }
 
 export default function ValidationPage() {

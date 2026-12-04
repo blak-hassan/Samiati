@@ -1,12 +1,15 @@
-import { mutation, query } from '../_generated/server';
+import { internalMutation, mutation, query } from '../_generated/server';
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import { requireCapability } from '../lib/capabilities';
 import {
+  isChangaPilotSubjectAdmitted,
   isChangaPilotTextTaskType,
+  listChangaManagedLanguages,
+  normalizeChangaPilotLanguage,
+  requireChangaLanguageManager,
   requireChangaPilotAccount,
   requireChangaPilotLanguage,
-  requireChangaPilotManager,
   type ChangaPilotAccess,
   type ChangaPilotLanguage,
   type ChangaPilotTextTaskType,
@@ -16,7 +19,11 @@ import {
   changaRewardProfileValidator,
   changaTaskTypeValidator,
 } from './validators';
-import { computeCampaignAccounting, validAccountingCampaign } from './campaignAccounting';
+import {
+  CAMPAIGN_ACCOUNTING_LIMITS,
+  computeCampaignAccounting,
+  validAccountingCampaign,
+} from './campaignAccounting';
 
 const WINDOW = 200;
 const MAX_DATE = 8.64e15;
@@ -79,6 +86,20 @@ function validateScope(
 function validateGoal(goalCount: number): void {
   if (!Number.isSafeInteger(goalCount) || goalCount < 1 || goalCount > 1000)
     throw new Error('Campaign goal must be an integer from 1 to 1000');
+}
+
+function validateDefaultValidationCount(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 100)
+    throw new Error('Default review quorum must be an integer from 1 to 100');
+  return value;
+}
+
+function validateSuggestedDurationDays(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 365)
+    throw new Error('Suggested duration must be an integer from 1 to 365 days');
+  return value;
 }
 
 function validReward(reward: Doc<'changaCampaigns'>['rewardProfile']): boolean {
@@ -183,11 +204,78 @@ export const listActiveCampaigns = query({
           .order('desc')
           .take(WINDOW + 1);
     tooMany(rows);
+    const now = Date.now();
     return rows
       .filter(
         (campaign) =>
-          validCampaign(access, campaign) && (!language || campaign.languageCode === language)
+          validCampaign(access, campaign) &&
+          (campaign.endAt === undefined || campaign.endAt > now) &&
+          (!language || campaign.languageCode === language)
       )
+      .slice(0, limit);
+  },
+});
+
+export const listCompletedCampaigns = query({
+  args: {
+    languageCode: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const limit = boundedLimit(args.limit, 20);
+    const language =
+      args.languageCode === undefined
+        ? undefined
+        : requireChangaPilotLanguage(access, args.languageCode);
+    const now = Date.now();
+    const [completedRows, activeRows] = await Promise.all([
+      language
+        ? ctx.db
+            .query('changaCampaigns')
+            .withIndex('by_language_status', (q) =>
+              q.eq('languageCode', language).eq('status', 'completed')
+            )
+            .order('desc')
+            .take(WINDOW)
+        : ctx.db
+            .query('changaCampaigns')
+            .withIndex('by_status', (q) => q.eq('status', 'completed'))
+            .order('desc')
+            .take(WINDOW),
+      language
+        ? ctx.db
+            .query('changaCampaigns')
+            .withIndex('by_language_status_endAt', (q) =>
+              q
+                .eq('languageCode', language)
+                .eq('status', 'active')
+                .gt('endAt', undefined)
+                .lte('endAt', now)
+            )
+            .order('desc')
+            .take(50)
+        : ctx.db
+            .query('changaCampaigns')
+            .withIndex('by_status', (q) => q.eq('status', 'active'))
+            .order('desc')
+            .take(WINDOW),
+    ]);
+    const expiredActive = activeRows.filter(
+      (campaign) => campaign.endAt !== undefined && campaign.endAt <= now
+    );
+    const merged = new Map<string, Doc<'changaCampaigns'>>();
+    for (const campaign of [...completedRows, ...expiredActive]) {
+      if (
+        validCampaign(access, campaign) &&
+        (!language || campaign.languageCode === language)
+      ) {
+        merged.set(String(campaign._id), campaign);
+      }
+    }
+    return [...merged.values()]
+      .sort((a, b) => (b.endAt ?? b.createdAt) - (a.endAt ?? a.createdAt))
       .slice(0, limit);
   },
 });
@@ -199,6 +287,7 @@ export const createCampaign = mutation({
     languageCode: v.optional(v.string()),
     taskTypes: v.array(changaTaskTypeValidator),
     goalCount: v.number(),
+    defaultValidationCount: v.optional(v.number()),
     rewardProfile: v.optional(changaRewardProfileValidator),
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
@@ -208,13 +297,17 @@ export const createCampaign = mutation({
   handler: async (ctx, args) => {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    requireChangaPilotManager(access);
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    if (managedLanguages.length === 0) throw new Error('Changa manager access denied');
     if (args.status !== undefined && args.status !== 'draft')
       throw new Error('New campaigns must be drafts');
     const title = requiredText(args.title, 'Title', 200);
     const description = requiredText(args.description, 'Description', 2000);
     const scope = validateScope(access, args.languageCode, args.taskTypes);
+    if (!managedLanguages.includes(scope.languageCode))
+      throw new Error('Changa manager access denied');
     validateGoal(args.goalCount);
+    const defaultValidationCount = validateDefaultValidationCount(args.defaultValidationCount);
     validateReward(args.rewardProfile);
     const createdAt = Date.now();
     const startAt =
@@ -226,6 +319,7 @@ export const createCampaign = mutation({
       ...scope,
       goalCount: args.goalCount,
       currentCount: 0,
+      defaultValidationCount,
       rewardProfile: args.rewardProfile,
       startAt,
       endAt: args.endAt,
@@ -243,6 +337,7 @@ export const submitCampaignProposal = mutation({
     languageCode: v.optional(v.string()),
     taskTypes: v.array(changaTaskTypeValidator),
     goalCount: v.number(),
+    suggestedDurationDays: v.optional(v.number()),
     rationale: v.optional(v.string()),
     expectedClerkId: v.optional(v.string()),
   },
@@ -253,6 +348,7 @@ export const submitCampaignProposal = mutation({
     const description = requiredText(args.description, 'Description', 2000);
     const scope = validateScope(access, args.languageCode, args.taskTypes);
     validateGoal(args.goalCount);
+    const suggestedDurationDays = validateSuggestedDurationDays(args.suggestedDurationDays);
     const rationale = optionalNote(args.rationale);
     const createdAt = Date.now();
     return ctx.db.insert('changaCampaignProposals', {
@@ -260,6 +356,7 @@ export const submitCampaignProposal = mutation({
       description,
       ...scope,
       goalCount: args.goalCount,
+      suggestedDurationDays,
       rationale,
       status: 'pending',
       proposedBy: access.account._id,
@@ -283,12 +380,11 @@ export const listCampaignProposals = query({
   },
   handler: async (ctx, args) => {
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    const limit = boundedLimit(
-      args.limit,
-      access.account.role === 'admin' || access.account.role === 'moderator' ? 50 : 20
-    );
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    const isGlobalManager = access.account.role === 'admin' || access.account.role === 'moderator';
+    const manager = managedLanguages.length > 0;
+    const limit = boundedLimit(args.limit, manager ? 50 : 20);
     const status = args.status ?? 'pending';
-    const manager = access.account.role === 'admin' || access.account.role === 'moderator';
     const rows = manager
       ? await ctx.db
           .query('changaCampaignProposals')
@@ -305,9 +401,14 @@ export const listCampaignProposals = query({
       .filter(
         (proposal) =>
           proposal.status === status &&
-          (manager
-            ? validStoredScope(access, proposal)
-            : proposal.proposedBy === access.account._id && validStoredScope(access, proposal))
+          validStoredScope(access, proposal) &&
+          (isGlobalManager
+            ? true
+            : manager
+              ? (proposal.languageCode !== undefined &&
+                  managedLanguages.includes(proposal.languageCode as ChangaPilotLanguage)) ||
+                proposal.proposedBy === access.account._id
+              : proposal.proposedBy === access.account._id)
       )
       .slice(0, limit);
   },
@@ -318,12 +419,22 @@ export const reviewCampaignProposal = mutation({
     proposalId: v.id('changaCampaignProposals'),
     decision: v.union(v.literal('approved'), v.literal('adapted'), v.literal('rejected')),
     reviewNote: v.optional(v.string()),
+    adaptedDraft: v.optional(
+      v.object({
+        title: v.optional(v.string()),
+        description: v.optional(v.string()),
+        goalCount: v.optional(v.number()),
+        defaultValidationCount: v.optional(v.number()),
+        durationDays: v.optional(v.number()),
+      })
+    ),
     expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    requireChangaPilotManager(access);
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    if (managedLanguages.length === 0) throw new Error('Changa manager access denied');
     const note = optionalNote(args.reviewNote);
     const proposal = await ctx.db.get(args.proposalId);
     if (!proposal) throw new Error('Campaign proposal not found');
@@ -337,6 +448,11 @@ export const reviewCampaignProposal = mutation({
       (proposal.rationale !== undefined && !requiredStoredText(proposal.rationale, 2000))
     )
       throw new Error('Campaign proposal scope or fields are unavailable');
+    if (
+      !proposal.languageCode ||
+      !managedLanguages.includes(proposal.languageCode as ChangaPilotLanguage)
+    )
+      throw new Error('Changa manager access denied');
     if (proposal.status !== 'pending') {
       if (
         proposal.status === args.decision &&
@@ -347,15 +463,37 @@ export const reviewCampaignProposal = mutation({
       throw new Error('This proposal has already been reviewed');
     }
     const reviewedAt = Date.now();
-    if (args.decision === 'approved') {
-      await ctx.db.insert('changaCampaigns', {
-        title: proposal.title,
-        description: proposal.description,
+    let createdCampaignId: Id<'changaCampaigns'> | undefined;
+    if (args.decision === 'approved' || (args.decision === 'adapted' && args.adaptedDraft)) {
+      const draftTitle =
+        args.adaptedDraft?.title !== undefined
+          ? requiredText(args.adaptedDraft.title, 'Title', 200)
+          : proposal.title;
+      const draftDescription =
+        args.adaptedDraft?.description !== undefined
+          ? requiredText(args.adaptedDraft.description, 'Description', 2000)
+          : proposal.description;
+      const draftGoal = args.adaptedDraft?.goalCount ?? proposal.goalCount;
+      validateGoal(draftGoal);
+      const draftQuorum = validateDefaultValidationCount(
+        args.adaptedDraft?.defaultValidationCount
+      );
+      const durationDays = validateSuggestedDurationDays(
+        args.adaptedDraft?.durationDays ?? proposal.suggestedDurationDays
+      );
+      const endAt =
+        durationDays !== undefined ? reviewedAt + durationDays * 24 * 60 * 60 * 1000 : undefined;
+      validateTimes(reviewedAt, endAt);
+      createdCampaignId = await ctx.db.insert('changaCampaigns', {
+        title: draftTitle,
+        description: draftDescription,
         languageCode: proposal.languageCode,
         taskTypes: proposal.taskTypes as ChangaPilotTextTaskType[],
-        goalCount: proposal.goalCount,
+        goalCount: draftGoal,
         currentCount: 0,
+        defaultValidationCount: draftQuorum,
         startAt: reviewedAt,
+        endAt,
         status: 'draft',
         createdBy: access.account._id,
         createdAt: reviewedAt,
@@ -366,7 +504,40 @@ export const reviewCampaignProposal = mutation({
       reviewedBy: access.account._id,
       reviewedAt,
       reviewNote: note,
+      ...(createdCampaignId ? { createdCampaignId } : {}),
     });
+
+    // Notify proposer if they have not paused Changa notifications.
+    const proposer = await ctx.db.get(proposal.proposedBy);
+    if (
+      proposer &&
+      proposer._id !== access.account._id &&
+      !proposer.notificationPreferences?.pauseAll &&
+      proposer.notificationPreferences?.changa !== false
+    ) {
+      const decisionLabel =
+        args.decision === 'approved'
+          ? 'approved as a draft challenge'
+          : args.decision === 'adapted'
+            ? createdCampaignId
+              ? 'adapted into a draft challenge'
+              : 'adapted by moderators'
+            : 'not selected for now';
+      await ctx.db.insert('notifications', {
+        userId: proposer._id,
+        type: 'challenge',
+        title: `Challenge proposal ${args.decision === 'rejected' ? 'reviewed' : args.decision}`,
+        message: `Your challenge idea "${proposal.title}" was ${decisionLabel}.${note ? ` Note: ${note}` : ''}`,
+        time: reviewedAt,
+        isRead: false,
+        targetScreen: 'CHANGA_CAMPAIGNS',
+        metadata: {
+          proposalId: args.proposalId,
+          decision: args.decision,
+          campaignId: createdCampaignId,
+        },
+      });
+    }
     return args.proposalId;
   },
 });
@@ -378,15 +549,22 @@ function requiredStoredText(value: string, maximum: number): boolean {
 export const activateCampaign = mutation({
   args: {
     campaignId: v.id('changaCampaigns'),
+    notifySpeakers: v.optional(v.boolean()),
     expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
-    requireChangaPilotManager(access);
+    const managedLanguages = await listChangaManagedLanguages(ctx, access);
+    if (managedLanguages.length === 0) throw new Error('Changa manager access denied');
     const campaign = await ctx.db.get(args.campaignId);
     if (!campaign || !validAccountingCampaign(access, campaign))
       throw new Error('Campaign activation unavailable');
+    if (
+      !campaign.languageCode ||
+      !managedLanguages.includes(campaign.languageCode as ChangaPilotLanguage)
+    )
+      throw new Error('Changa manager access denied');
     const now = Date.now();
     if (campaign.status === 'active') return args.campaignId;
     if (campaign.status !== 'draft') throw new Error('Only draft campaigns can be activated');
@@ -395,7 +573,142 @@ export const activateCampaign = mutation({
     if (campaign.endAt !== undefined && campaign.endAt <= now)
       throw new Error('Campaign cannot be activated after its end time');
     await ctx.db.patch(args.campaignId, { status: 'active' });
+
+    if (args.notifySpeakers) {
+      const targetLang = campaign.languageCode;
+      const users = await ctx.db.query('users').take(200);
+      let sent = 0;
+      for (const user of users) {
+        if (sent >= 100) break;
+        if (
+          user._id === access.account._id ||
+          user.isGuest ||
+          !user.clerkId ||
+          !isChangaPilotSubjectAdmitted(access.policy, user.clerkId) ||
+          user.notificationPreferences?.pauseAll ||
+          user.notificationPreferences?.changa === false
+        ) {
+          continue;
+        }
+        const speaksLanguage = (user.languages ?? []).some((entry) => {
+          const normalized = normalizeChangaPilotLanguage(entry.id);
+          return normalized === targetLang;
+        });
+        if (!speaksLanguage) continue;
+        await ctx.db.insert('notifications', {
+          userId: user._id,
+          type: 'challenge',
+          title: `New challenge: ${campaign.title}`,
+          message: `Help reach ${campaign.goalCount} accepted contributions in "${campaign.title}".`,
+          time: now,
+          isRead: false,
+          targetScreen: 'CHANGA_CAMPAIGNS',
+          metadata: {
+            campaignId: campaign._id,
+            languageCode: targetLang,
+          },
+        });
+        sent += 1;
+      }
+    }
     return args.campaignId;
+  },
+});
+
+export const inviteUserToChallenge = mutation({
+  args: {
+    campaignId: v.id('changaCampaigns'),
+    targetUserId: v.id('users'),
+    role: v.optional(v.union(v.literal('contributor'), v.literal('reviewer'))),
+    message: v.optional(v.string()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    requireCapability('changaIntake');
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const campaign = await ctx.db.get(args.campaignId);
+    if (!campaign || !validAccountingCampaign(access, campaign) || !campaign.languageCode) {
+      throw new Error('Challenge unavailable');
+    }
+    const language = campaign.languageCode as ChangaPilotLanguage;
+    if (campaign.status !== 'active' || args.role === 'reviewer') {
+      await requireChangaLanguageManager(ctx, access, language);
+    }
+    if (args.targetUserId === access.account._id) {
+      throw new Error('You cannot invite yourself to a challenge');
+    }
+    const target = await ctx.db.get(args.targetUserId);
+    if (
+      !target ||
+      target.isGuest ||
+      !target.clerkId ||
+      !isChangaPilotSubjectAdmitted(access.policy, target.clerkId)
+    ) {
+      throw new Error('Invited member is unavailable');
+    }
+    const note = optionalNote(args.message);
+    const now = Date.now();
+    let grantedReviewer = false;
+
+    if (args.role === 'reviewer') {
+      const existing = await ctx.db
+        .query('changaRoleGrants')
+        .withIndex('by_user_language', (q) =>
+          q.eq('userId', target._id).eq('languageCode', language)
+        )
+        .take(51);
+      const alreadyReviewer = existing.some(
+        (grant) =>
+          grant.status === 'active' &&
+          (grant.expiresAt === undefined || grant.expiresAt > now) &&
+          ['community_reviewer', 'verified_expert', 'language_moderator'].includes(grant.role)
+      );
+      if (!alreadyReviewer && existing.length < 50) {
+        await Promise.all(
+          existing
+            .filter((grant) => grant.status === 'active')
+            .map((grant) => ctx.db.patch(grant._id, { status: 'revoked' }))
+        );
+        await ctx.db.insert('changaRoleGrants', {
+          userId: target._id,
+          languageCode: language,
+          role: 'community_reviewer',
+          grantedBy: access.account._id,
+          status: 'active',
+          grantedAt: now,
+        });
+        grantedReviewer = true;
+      }
+    }
+
+    const canNotify =
+      !target.notificationPreferences?.pauseAll && target.notificationPreferences?.changa !== false;
+    if (canNotify) {
+      const inviter = await ctx.db.get(access.account._id);
+      const inviterName = inviter?.name ?? 'A Samiati member';
+      const roleCopy = args.role === 'reviewer' ? 'as a reviewer' : 'to contribute';
+      await ctx.db.insert('notifications', {
+        userId: target._id,
+        type: 'challenge',
+        title: `Challenge invite: ${campaign.title}`,
+        message: `${inviterName} invited you ${roleCopy} in "${campaign.title}".${note ? ` "${note}"` : ''}`,
+        time: now,
+        isRead: false,
+        targetScreen: 'CHANGA_CAMPAIGNS',
+        metadata: {
+          campaignId: campaign._id,
+          languageCode: language,
+          inviterId: access.account._id,
+          role: args.role ?? 'contributor',
+        },
+      });
+    }
+
+    return {
+      invited: true as const,
+      notified: canNotify,
+      grantedReviewer,
+    };
   },
 });
 
@@ -403,6 +716,121 @@ export const getCampaignLeaderboard = query({
   args: { campaignId: v.id('changaCampaigns'), limit: v.optional(v.number()) },
   handler: async () => {
     throw new Error('Campaign leaderboard unavailable: private attribution is not approved');
+  },
+});
+
+export const listChallengeContributors = query({
+  args: {
+    campaignId: v.id('changaCampaigns'),
+    limit: v.optional(v.number()),
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
+    const limit = boundedLimit(args.limit, 20);
+    const campaign = await ctx.db.get(args.campaignId);
+    if (!campaign || !validAccountingCampaign(access, campaign))
+      throw new Error('Challenge contributors unavailable');
+    if (campaign.status !== 'active' && campaign.status !== 'completed') {
+      await requireChangaLanguageManager(ctx, access, campaign.languageCode);
+    }
+
+    const tasks = await ctx.db
+      .query('changaTasks')
+      .withIndex('by_campaign_status', (q) => q.eq('campaignId', campaign._id))
+      .take(CAMPAIGN_ACCOUNTING_LIMITS.tasks + 1);
+    if (tasks.length > CAMPAIGN_ACCOUNTING_LIMITS.tasks) {
+      throw new Error('Challenge task budget exceeded');
+    }
+
+    const totals = new Map<
+      Id<'users'>,
+      { acceptedCount: number; submittedCount: number }
+    >();
+    let remainingSubmissions = CAMPAIGN_ACCOUNTING_LIMITS.submissions;
+    for (const task of tasks) {
+      if (remainingSubmissions <= 0) break;
+      const rows = await ctx.db
+        .query('changaSubmissions')
+        .withIndex('by_task_status', (q) => q.eq('taskId', task._id))
+        .take(remainingSubmissions);
+      remainingSubmissions -= rows.length;
+      for (const row of rows) {
+        if (
+          !row.userId ||
+          row.status === 'draft' ||
+          row.status === 'withdrawn' ||
+          row.withdrawnAt !== undefined ||
+          row.correctionSuccessorId !== undefined
+        ) {
+          continue;
+        }
+        const entry = totals.get(row.userId) ?? { acceptedCount: 0, submittedCount: 0 };
+        entry.submittedCount += 1;
+        if (row.status === 'validated' || row.status === 'curated') {
+          entry.acceptedCount += 1;
+        }
+        totals.set(row.userId, entry);
+      }
+    }
+
+    const rankedIds = [...totals.entries()].sort(
+      ([, a], [, b]) =>
+        b.acceptedCount - a.acceptedCount || b.submittedCount - a.submittedCount
+    );
+    const myIndex = rankedIds.findIndex(([userId]) => userId === access.account._id);
+    const publicRows: Array<{
+      rank: number;
+      userId: Id<'users'>;
+      name: string;
+      handle: string;
+      avatar: string;
+      acceptedCount: number;
+      submittedCount: number;
+      isCurrentUser: boolean;
+    }> = [];
+
+    for (let index = 0; index < rankedIds.length && publicRows.length < limit; index++) {
+      const [userId, counts] = rankedIds[index];
+      const user = await ctx.db.get(userId);
+      if (!user || user.isGuest) continue;
+      if (user.profileVisible === false || user.showChanga === false) continue;
+      publicRows.push({
+        rank: index + 1,
+        userId,
+        name: user.name,
+        handle: user.handle,
+        avatar: user.avatar,
+        acceptedCount: counts.acceptedCount,
+        submittedCount: counts.submittedCount,
+        isCurrentUser: userId === access.account._id,
+      });
+    }
+
+    return {
+      totalContributors: rankedIds.length,
+      myRank: myIndex >= 0 ? myIndex + 1 : null,
+      contributors: publicRows,
+    };
+  },
+});
+
+export const completeExpiredCampaigns = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const active = await ctx.db
+      .query('changaCampaigns')
+      .withIndex('by_status', (q) => q.eq('status', 'active'))
+      .take(WINDOW);
+    let completed = 0;
+    for (const campaign of active) {
+      if (campaign.endAt !== undefined && campaign.endAt <= now) {
+        await ctx.db.patch(campaign._id, { status: 'completed' });
+        completed += 1;
+      }
+    }
+    return completed;
   },
 });
 
@@ -416,7 +844,9 @@ export const getCampaignProgress = query({
     const campaign = await ctx.db.get(args.campaignId);
     if (!campaign || !validAccountingCampaign(access, campaign))
       throw new Error('Campaign progress unavailable');
-    if (campaign.status !== 'active') requireChangaPilotManager(access);
+    if (campaign.status !== 'active') {
+      await requireChangaLanguageManager(ctx, access, campaign.languageCode);
+    }
     const asOf = Date.now();
     return {
       campaignId: campaign._id,
@@ -483,8 +913,11 @@ export const getCampaignOutcome = query({
     return {
       acceptedCount: progress.acceptedCount,
       contributionCount: progress.contributionCount,
+      goalCount: campaign.goalCount,
       awaitingReview: progress.inReviewCount + progress.needsFixCount,
       myAcceptedCount: progress.myAcceptedCount,
+      endAt: campaign.endAt ?? null,
+      publishedReleaseId: campaign.publishedReleaseId ?? null,
     };
   },
 });

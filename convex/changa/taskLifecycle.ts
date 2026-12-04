@@ -1,6 +1,7 @@
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { Doc, Id } from '../_generated/dataModel';
 import { requireChangaPilotTask, type ChangaPilotAccess } from '../lib/changaPilot';
+import { isChangaRecordingMode } from './recordingFormats';
 
 export const TASK_CLAIM_DURATION_MS = 20 * 60 * 1000;
 export const MAX_CONCURRENT_CLAIMS = 10;
@@ -9,6 +10,23 @@ const MAX_TASK_HISTORY_ROWS = 100;
 
 type DbCtx = QueryCtx | MutationCtx;
 const SUPPORTED_TEXT_CONSENT_SCOPES = new Set(['collection_storage', 'training', 'research']);
+
+export function assertRecordingTaskContract(task: Pick<
+  Doc<'changaTasks'>,
+  'taskType' | 'recordingMode' | 'promptSourceText' | 'templateId' | 'campaignId' | 'challengeId' | 'promptAudioAssetId' | 'promptFields'
+>): void {
+  if (task.taskType !== 'audio_reading') {
+    if (task.recordingMode) throw new Error('Recording format requires an audio task');
+    return;
+  }
+  if (
+    !isChangaRecordingMode(task.recordingMode) ||
+    !task.promptSourceText?.trim() ||
+    task.promptSourceText.length > 500 ||
+    task.templateId || task.campaignId || task.challengeId ||
+    task.promptAudioAssetId || task.promptFields?.length
+  ) throw new Error('This Changa recording prompt is unavailable');
+}
 
 export function isTextOnlyTaskTemplate(template: Doc<'changaTaskTemplates'>): boolean {
   return (
@@ -55,6 +73,7 @@ export async function requireEligibleTask(
 ): Promise<Doc<'changaTasks'>> {
   if (!task) throw new Error('This task is no longer available');
   const language = requireChangaPilotTask(access, task.languageCode, task.taskType);
+  assertRecordingTaskContract(task);
   if (language !== task.languageCode) throw new Error('Task language is not canonical');
   if (
     task.status !== 'open' ||

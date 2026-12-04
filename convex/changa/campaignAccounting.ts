@@ -4,6 +4,7 @@ import {
   isChangaPilotTextTaskType,
   normalizeChangaPilotLanguage,
   type ChangaPilotAccess,
+  type ChangaPilotLanguage,
 } from '../lib/changaPilot';
 import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
 import { isTextOnlyTaskTemplate } from './taskLifecycle';
@@ -154,7 +155,7 @@ export async function computeCampaignAccounting(
     if (
       !isChangaPilotTextTaskType(task.taskType) ||
       normalizeChangaPilotLanguage(task.languageCode) !== task.languageCode ||
-      !access.policy.languages.has(task.languageCode as 'sw' | 'sheng' | 'en') ||
+      !access.policy.languages.has(task.languageCode as ChangaPilotLanguage) ||
       !campaign.taskTypes.includes(task.taskType) ||
       campaign.languageCode !== task.languageCode ||
       task.domain === AI_CORRECTION_DOMAIN ||
@@ -395,6 +396,11 @@ export async function computeCampaignAccounting(
     ...counts,
     occupiedSlots,
     remainingGoalSlots: Math.max(0, campaign.goalCount - occupiedSlots),
+    acceptedPercent: Math.min(100, Math.round((counts.acceptedCount / campaign.goalCount) * 100)),
+    remainingAcceptedCount: Math.max(0, campaign.goalCount - counts.acceptedCount),
+    acceptedGoalReached: counts.acceptedCount >= campaign.goalCount,
+    defaultValidationCount: campaign.defaultValidationCount ?? null,
+    publishedReleaseId: campaign.publishedReleaseId ?? null,
     overGoal: occupiedSlots > campaign.goalCount,
     ...campaignAllocationState(campaign, occupiedSlots, asOf),
   };

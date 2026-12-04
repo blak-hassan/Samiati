@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as changa from '../src/lib/changa';
+import * as changaReview from '../src/lib/changaReview';
 import * as history from '../src/components/chat/history';
 import { Screen } from '../src/types';
 
@@ -154,10 +155,18 @@ function reviewer() {
       },
     },
     'lucide-react': icons,
+    'next/link': { default: 'a' },
     '@clerk/nextjs': { useUser: () => ({ user: { id: 'clerk-a' } }) },
     '../../lib/changa': changa,
+    '../../lib/changaReview': changaReview,
     '../../lib/appMode': { isDemoMode: false },
+    '../../lib/productLanguages': { getProductLanguage: () => undefined },
+    './ChangaSectionNav': { ChangaSectionNav: () => null },
+    './ReviewLanguageMenu': { ReviewLanguageMenu: () => null },
+    './PrivateRecordingPlayback': { PrivateRecordingPlayback: () => null },
     '../../hooks/useChangaReview': {
+      reviewItemKey: (item: { _id: string; revision: number; reviewRound: number; requiresModerator?: boolean }) =>
+        `${item._id}|${item.revision}|${item.reviewRound}|${item.requiresModerator ? 'moderation' : 'peer'}`,
       useChangaReview() {
         if (!state.queue.some((item) => item._id === state.selected))
           state.selected = state.queue[0]?._id ?? '';

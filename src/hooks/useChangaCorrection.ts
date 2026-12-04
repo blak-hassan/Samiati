@@ -3,10 +3,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useMutation, useQuery, useConvexAuth } from 'convex/react';
 import type { Id } from '../../convex/_generated/dataModel';
 import { correctionRefs, type TextSnapshot, type WriteContext } from '../lib/changaCorrectionApi';
+import type { FunctionArgs } from 'convex/server';
+import type { api } from '../../convex/_generated/api';
+import type { ChangaRecordingDraft } from '../lib/changaRecordingDraft';
 
 const key = () => globalThis.crypto?.randomUUID?.() ?? `correction-${Date.now()}-${Math.random()}`;
 type Consent = { collection: boolean; training: boolean; research: boolean };
 type Retry<T> = { signature: string; args: T };
+export type ChangaAudioCorrection = {
+  recording: ChangaRecordingDraft;
+  send: (args: FunctionArgs<typeof api.changa.corrections.submitAudioCorrection>) => Promise<{ submissionId: Id<'changaSubmissions'> }>;
+  onConfirmed: () => void;
+};
 const genericError =
   'This correction action could not be completed. Your text is still here; retry or reload the current correction.';
 
@@ -47,7 +55,7 @@ export function useChangaCorrection(
   const mounted = useRef(false);
   const activeAuth = useRef(enabled);
   const saveRetry = useRef<Retry<Parameters<typeof saveCall>[0]> | null>(null);
-  const submitRetry = useRef<Retry<Parameters<typeof submitCall>[0]> | null>(null);
+  const submitRetry = useRef<(Retry<Parameters<typeof submitCall>[0]> & { audio?: ChangaAudioCorrection }) | null>(null);
   const operationCount = useRef(0);
   const pendingSubmit = useRef<number | null>(null);
   const pendingSave = useRef<number | null>(null);
@@ -372,7 +380,12 @@ export function useChangaCorrection(
     finishOperation,
   ]);
 
-  const submit = useCallback(async () => {
+  const sendCorrection = useCallback(async (args: Parameters<typeof submitCall>[0], audio?: ChangaAudioCorrection) => {
+    if (!audio) return submitCall(args);
+    return audio.send({ ...args, bytes: await audio.recording.clip.arrayBuffer(), mimeType: audio.recording.clip.type });
+  }, [submitCall]);
+
+  const submit = useCallback(async (audio?: ChangaAudioCorrection) => {
     const existing = submitRetry.current;
     if (lock.current || !available() || !activeAuth.current || !enabled)
       throw new Error('Correction is not ready to submit.');
@@ -382,7 +395,8 @@ export function useChangaCorrection(
       setBusy(true);
       setError('');
       try {
-        const result = await submitCall(existing.args);
+        const result = await sendCorrection(existing.args, existing.audio);
+        existing.audio?.onConfirmed();
         if (!canUse(op.token, op.source, true)) return;
         setReceipt(result.submissionId);
         submitRetry.current = null;
@@ -414,7 +428,9 @@ export function useChangaCorrection(
       (context.policy.requiredScopes.includes('research') && !consent.research)
     )
       throw new Error('Review and accept the required collection choices before submitting.');
-    if (!form.targetText.trim()) throw new Error('Add an answer before submitting.');
+    if (read.task.recordingMode && !audio) throw new Error('Record the correction before submitting.');
+    if (read.task.recordingMode !== 'read_phrase' && !form.targetText.trim())
+      throw new Error('Add an answer before submitting.');
     const capturedSource = sourceIdentity;
     const continuationToken = operationToken.current;
     let savedVersion = version;
@@ -450,15 +466,15 @@ export function useChangaCorrection(
       requestKey: key(),
       consent: {
         isGranted: true,
-        allowTraining: consent.training,
-        allowResearch: consent.research,
+        allowTraining: audio ? false : consent.training,
+        allowResearch: audio ? false : consent.research,
         allowPublicAttribution: false,
         grantedAt: Date.now(),
       },
       consentPolicyVersion: context.policy.policyVersion,
     };
     const signature = JSON.stringify([scope, savedVersion, snapshot, args]);
-    submitRetry.current = { signature, args };
+    submitRetry.current = { signature, args, audio };
     setFrozenSubmitConsent({
       collection: true,
       training: consent.training,
@@ -469,7 +485,8 @@ export function useChangaCorrection(
     setBusy(true);
     setError('');
     try {
-      const result = await submitCall(args);
+      const result = await sendCorrection(args, audio);
+      audio?.onConfirmed();
       if (!canUse(op.token, capturedSource, true)) return;
       setReceipt(result.submissionId);
       submitRetry.current = null;
@@ -501,7 +518,7 @@ export function useChangaCorrection(
     save,
     accountId,
     scope,
-    submitCall,
+    sendCorrection,
     submitUncertain,
     saveUncertain,
     canUse,

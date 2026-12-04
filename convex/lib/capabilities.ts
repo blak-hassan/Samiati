@@ -9,6 +9,7 @@ export type ServerCapability =
     | "textAi"
     | "legacyAi"
     | "changaIntake"
+    | "changaAudio"
     | "datasetRelease"
     | "voice"
     | "sms"
@@ -20,6 +21,7 @@ const CAPABILITY_ENV: Record<ServerCapability, string> = {
     textAi: "SAMIATI_ENABLE_TEXT_AI",
     legacyAi: "SAMIATI_ENABLE_LEGACY_AI",
     changaIntake: "SAMIATI_ENABLE_CHANGA_INTAKE",
+    changaAudio: "SAMIATI_ENABLE_CHANGA_AUDIO",
     datasetRelease: "SAMIATI_ENABLE_DATASET_RELEASE",
     voice: "SAMIATI_ENABLE_VOICE",
     sms: "SAMIATI_ENABLE_SMS",

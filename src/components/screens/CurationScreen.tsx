@@ -29,16 +29,31 @@ const CurationScreen: React.FC<Props> = ({
   const [selectedType, setSelectedType] = useState<string>('lexicon_entry');
   const [selectedSplit, setSelectedSplit] = useState<string>('train');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handlePromote = async () => {
     if (!selectedItem || !onPromote) return;
 
     setIsSubmitting(true);
+    setActionError(null);
     try {
       await onPromote(selectedItem.id, selectedType, selectedSplit);
       setSelectedItem(null);
-    } catch (error) {
-      console.error('Failed to promote:', error);
+    } catch {
+      setActionError('Could not promote this submission. Check your permissions and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleApprove = async (itemId: string, status: string) => {
+    if (!onApprove) return;
+    setIsSubmitting(true);
+    setActionError(null);
+    try {
+      await onApprove(itemId, status);
+    } catch {
+      setActionError('Could not update this curated example. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -48,8 +63,10 @@ const CurationScreen: React.FC<Props> = ({
     <div className="flex flex-col h-full bg-white dark:bg-background-dark">
       <header className="flex items-center p-4 border-b border-border bg-background/95 backdrop-blur-md sticky top-0 z-30">
         <button
+          type="button"
+          aria-label="Go back"
           onClick={goBack}
-          className="p-2 -ml-2 text-stone-900 dark:text-white hover:bg-muted rounded-full"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center -ml-2 text-stone-900 dark:text-white hover:bg-muted rounded-full"
         >
           <IconRenderer name="arrow_back" size={24} />
         </button>
@@ -62,9 +79,11 @@ const CurationScreen: React.FC<Props> = ({
       <div className="flex p-2 border-b border-border bg-muted/30">
         {['candidates', 'curated'].map((tab) => (
           <button
+            type="button"
             key={tab}
+            aria-pressed={activeTab === tab}
             onClick={() => setActiveTab(tab as typeof activeTab)}
-            className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${
+            className={`min-h-11 flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${
               activeTab === tab
                 ? 'bg-white dark:bg-surface-dark shadow-sm'
                 : 'text-muted-foreground'
@@ -75,13 +94,23 @@ const CurationScreen: React.FC<Props> = ({
         ))}
       </div>
 
-      <main className="flex-1 overflow-y-auto p-4">
+      <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-4">
+        {actionError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {actionError}
+          </p>
+        )}
         {activeTab === 'candidates' ? (
           selectedItem ? (
             <div className="animate-in fade-in slide-in-from-right-4">
               <button
+                type="button"
+                aria-label="Back to candidates"
                 onClick={() => setSelectedItem(null)}
-                className="flex items-center gap-2 text-sm font-bold text-muted-foreground mb-4"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-muted-foreground mb-4"
               >
                 <IconRenderer name="arrow_back" size={16} /> Back
               </button>
@@ -174,10 +203,11 @@ const CurationScreen: React.FC<Props> = ({
                 </div>
               ) : (
                 pendingItems.map((item) => (
-                  <div
+                  <button
+                    type="button"
                     key={item.id}
                     onClick={() => setSelectedItem(item)}
-                    className="bg-muted/30 border border-border/50 rounded-2xl p-4 cursor-pointer hover:bg-muted/50 hover:border-success/30 transition-all"
+                    className="w-full text-left bg-muted/30 border border-border/50 rounded-2xl p-4 cursor-pointer hover:bg-muted/50 hover:border-success/30 transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 rounded-xl bg-success/10 flex items-center justify-center shrink-0">
@@ -201,7 +231,7 @@ const CurationScreen: React.FC<Props> = ({
                         size={20}
                       />
                     </div>
-                  </div>
+                  </button>
                 ))
               )}
             </div>
@@ -246,16 +276,18 @@ const CurationScreen: React.FC<Props> = ({
                     <div className="flex gap-2 mt-3 pt-3 border-t border-border">
                       <Button
                         size="sm"
-                        onClick={() => onApprove?.(item.id, 'approved')}
-                        className="flex-1 h-8 rounded-lg text-xs font-bold"
+                        disabled={isSubmitting}
+                        onClick={() => void handleApprove(item.id, 'approved')}
+                        className="min-h-11 flex-1 rounded-lg text-xs font-bold"
                       >
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => onApprove?.(item.id, 'retired')}
-                        className="flex-1 h-8 rounded-lg text-xs font-bold"
+                        disabled={isSubmitting}
+                        onClick={() => void handleApprove(item.id, 'retired')}
+                        className="min-h-11 flex-1 rounded-lg text-xs font-bold"
                       >
                         Retire
                       </Button>
