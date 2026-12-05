@@ -119,26 +119,33 @@ export default function ConnectedActivityWorkspace({
   return (
     <>
       <Card className="gap-3 p-4">
-        <label className="grid gap-2 font-semibold">
-          Your contribution language
-          <select
-            className="min-h-11 min-w-0 rounded-xl border bg-background px-3 text-sm"
-            value={language}
-            onChange={(event) => {
-              const value = languages.find((item) => item === event.target.value);
-              if (!value) return;
-              setChoice(value);
-              setChallenge(undefined);
-              rememberChangaLanguage(accountId, value);
-            }}
-          >
-            {savedLanguages.map((value) => (
-              <option key={value} value={value}>
-                {changaLanguageName(value)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid min-w-36 flex-1 gap-2 font-semibold">
+            Your contribution language
+            <select
+              className="min-h-11 min-w-0 rounded-xl border bg-background px-3 text-sm"
+              value={language}
+              onChange={(event) => {
+                const value = languages.find((item) => item === event.target.value);
+                if (!value) return;
+                setChoice(value);
+                setChallenge(undefined);
+                rememberChangaLanguage(accountId, value);
+              }}
+            >
+              {savedLanguages.map((value) => (
+                <option key={value} value={value}>
+                  {changaLanguageName(value)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <WorkshopReminder
+            language={label}
+            scope={accountId}
+            onStart={canWrite ? () => router.push(next.href) : undefined}
+          />
+        </div>
         {availableToAdd.length > 0 && (
           <form
             className="flex flex-wrap items-end gap-2"
@@ -198,7 +205,6 @@ export default function ConnectedActivityWorkspace({
           Progress reflects the contributions loaded so far. Load more below for older activity.
         </p>
       )}
-      <WorkshopReminder language={label} scope={accountId} />
       <Card className="gap-3 p-4">
         <h2 className="text-lg font-semibold">Your challenge circle</h2>
         <p className="text-sm text-muted-foreground">

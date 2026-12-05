@@ -197,7 +197,15 @@ export function ChangaRecorder({
   const displayTime = '0:' + String(elapsedSeconds).padStart(2, '0');
 
   return (
-    <section aria-label="Voice recording" className="space-y-3 rounded-xl border p-4">
+    <section
+      aria-label="Voice recording"
+      data-changa-recording={
+        showCaptureState && (state === 'recording' || state === 'asking' || state === 'finishing')
+          ? 'true'
+          : undefined
+      }
+      className="space-y-3 rounded-xl border p-4"
+    >
       {showCaptureState && (
         <div
           className={

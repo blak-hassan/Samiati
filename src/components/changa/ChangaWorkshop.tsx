@@ -418,7 +418,11 @@ export default function ChangaWorkshop() {
         {tab === 'task' ? (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ">
             <section className={surface} aria-labelledby="workshop-task">
-              <WorkshopReminder language={language} cueOnly />
+              <WorkshopReminder
+                language={language}
+                cueOnly
+                suppressNudge={recording || Boolean(text.trim()) || challengeOpen}
+              />
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-ink">
@@ -682,14 +686,22 @@ export default function ChangaWorkshop() {
         ) : (
           <div className="space-y-4">
             <section className={surface} aria-labelledby="workshop-activity">
-              <h2
-                id="workshop-activity"
-                ref={heading}
-                tabIndex={-1}
-                className="font-display text-2xl font-semibold"
-              >
-                My activity
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="workshop-activity"
+                  ref={heading}
+                  tabIndex={-1}
+                  className="font-display text-2xl font-semibold"
+                >
+                  My activity
+                </h2>
+                <WorkshopReminder
+                  language={language}
+                  preview
+                  suppressNudge={challengeOpen}
+                  onStart={() => goto('task')}
+                />
+              </div>
               <p className={'mt-2 ' + quiet}>
                 Pick what you want to contribute to. Your progress and practice drafts stay here.
               </p>
@@ -784,7 +796,6 @@ export default function ChangaWorkshop() {
                 goto('task');
               }}
             />
-            <WorkshopReminder language={language} />
             <section className={surface} aria-labelledby="activity-challenge">
               <h3 id="activity-challenge" className="font-display text-xl font-semibold">
                 Everyday {language}
