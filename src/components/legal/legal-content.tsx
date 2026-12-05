@@ -213,15 +213,15 @@ export const privacyPolicy: LegalDocumentData = {
       content: (
         <>
           <p>
-            Changa collects language examples and recordings for review and the development of
-            language resources and models. The current contribution flow requires an affirmative
-            training-consent choice. We record the policy version, time, permitted purposes, and
-            attribution preference associated with a submission. Signed-in peer reviewers and
-            moderators may access contribution text or audio for validation and quality review.
+            Changa asks for permission before collecting and storing a contribution for the uses
+            shown on the task. In the first public Kiswahili round, contributions are text only and
+            used for private human review, not training, research, public attribution, or public
+            dataset release. We record the policy version, time, permitted purposes, and
+            attribution preference associated with each submission.
           </p>
           <p>
-            The standard Changa permission covers collecting and storing your submission, peer
-            validation, and internal language-model training and evaluation. It does not authorize
+            Permission for private review covers collecting, storing, and showing your submission
+            to authorized reviewers. It does not authorize AI training, evaluation,
             separate research studies, commercial use or licensing of contribution data, public
             dataset release, or public attribution of your name. Those purposes require a separate,
             specific opt-in describing the intended use and recipients. Internal training permission
@@ -757,10 +757,10 @@ export const termsOfService: LegalDocumentData = {
           <p>
             You must be at least 18 to contribute, and you may submit only your own voice or
             material you have authority to provide. Do not include another person&apos;s private
-            information or a child&apos;s recording. The contribution flow requires a separate
-            affirmative permission for collection, storage, peer validation, and internal
-            language-model training and evaluation, recorded against a consent-policy version.
-            Declining it does not prevent you using other available Samiati tools.
+            information or a child&apos;s recording. The task shows the permission required for
+            collection, storage, and the specific intended use. The first public Kiswahili round
+            is text-only and for private human review. Choosing not to contribute does not prevent
+            you from using other available Samiati tools.
           </p>
           <p>
             Standard training consent does not authorize separate research studies, commercial use

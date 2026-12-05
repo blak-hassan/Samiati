@@ -99,7 +99,8 @@ const SettingsPrivacyScreen: React.FC<Props> = ({ privacy, onChange }) => {
         <SettingsSection title="Data consent">
           <div className="px-4 py-4">
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Your data contributions on Changa will be used to train the model.
+              Each Changa task shows how your contribution may be used. The current Kiswahili
+              round is for private human review only, not AI training or public data sharing.
             </p>
           </div>
         </SettingsSection>
