@@ -8,12 +8,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const VISITOR_ID =
   /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|vid-[a-z\d]{1,12}(?:-[a-z\d]{0,8}){2})$/i;
 
-export const musheneeIdentityArgs = v.union(
-  v.object({ expectedClerkId: v.string() }),
-  v.object({ visitorId: v.string() })
-);
+// Convex requires an object at the top level of a function's argument validator.
+export const musheneeIdentityArgs = {
+  expectedClerkId: v.optional(v.string()),
+  visitorId: v.optional(v.string()),
+};
 
-type MusheneeIdentity = typeof musheneeIdentityArgs.type;
+type MusheneeIdentity = { expectedClerkId?: string; visitorId?: string };
 
 export function getMusheneeStats(ctx: QueryCtx | MutationCtx) {
   return ctx.db
@@ -25,11 +26,11 @@ export function getMusheneeStats(ctx: QueryCtx | MutationCtx) {
 export async function getMusheneeMember(ctx: QueryCtx | MutationCtx, args: MusheneeIdentity) {
   const identity = await ctx.auth.getUserIdentity();
   let memberKey: string;
-  if ('expectedClerkId' in args) {
-    if (!identity || identity.subject !== args.expectedClerkId) return null;
+  if (args.expectedClerkId !== undefined) {
+    if (args.visitorId !== undefined || !identity || identity.subject !== args.expectedClerkId) return null;
     memberKey = `account:${identity.subject}`;
   } else {
-    if (identity || !VISITOR_ID.test(args.visitorId)) return null;
+    if (identity || args.visitorId === undefined || !VISITOR_ID.test(args.visitorId)) return null;
     memberKey = `browser:${args.visitorId.toLowerCase()}`;
   }
 
@@ -62,7 +63,7 @@ export async function joinMusheneeWaitlist(ctx: MutationCtx, args: MusheneeIdent
   const stats = await getMusheneeStats(ctx);
   const count = stats?.count ?? 0;
   if (member.entry) return { count };
-  if ('visitorId' in args) await countNewGuestJoin(ctx);
+  if (args.visitorId !== undefined) await countNewGuestJoin(ctx);
 
   await ctx.db.insert('musheneeWaitlist', { memberKey: member.memberKey });
   if (stats) await ctx.db.patch(stats._id, { count: count + 1 });
