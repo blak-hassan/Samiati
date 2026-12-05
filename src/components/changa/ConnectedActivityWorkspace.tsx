@@ -70,6 +70,7 @@ export default function ConnectedActivityWorkspace({
   onLanguage: (language: string) => void;
 }) {
   const router = useRouter();
+  const showPeers = process.env.NEXT_PUBLIC_SAMIATI_CHANGA_PEER_ACTIVITY === '1';
   const requested = useSearchParams().get('language');
   const access = useQuery(api.changa.tasks.getPilotAccess, { expectedClerkId: accountId });
   const [choice, setChoice] = useState(() => requested ?? readChangaLanguage(accountId));
@@ -170,11 +171,13 @@ export default function ConnectedActivityWorkspace({
               ))}
             </select>
           </label>
-          <WorkshopReminder
-            language={label}
-            scope={accountId}
-            onStart={canWrite ? () => router.push(next.href) : undefined}
-          />
+          {process.env.NEXT_PUBLIC_SAMIATI_CHANGA_CONNECTED_REMINDERS === '1' && (
+            <WorkshopReminder
+              language={label}
+              scope={accountId}
+              onStart={canWrite ? () => router.push(next.href) : undefined}
+            />
+          )}
         </div>
         <p className="text-sm text-muted-foreground">
           Switch between your active contribution languages, or add another from the catalog.
@@ -211,7 +214,9 @@ export default function ConnectedActivityWorkspace({
       <Card className="gap-3 p-4">
         <h2 className="text-lg font-semibold">Your challenge circle</h2>
         <p className="text-sm text-muted-foreground">
-          See progress together without sharing what anyone wrote or recorded.
+          {showPeers
+            ? 'See progress together without sharing what anyone wrote or recorded.'
+            : 'Find available challenges in your contribution language.'}
         </p>
         {!campaigns ? (
           <p role="status">Finding active challenges.</p>
@@ -238,16 +243,18 @@ export default function ConnectedActivityWorkspace({
         )}
         {selected && (
           <div className="space-y-3">
-            <ChangaQueryBoundary
-              key={selected._id}
-              fallback={(retry) => (
-                <Button variant="outline" onClick={retry}>
-                  Retry challenge circle
-                </Button>
-              )}
-            >
-              <ConnectedCampaignPeers accountId={accountId} campaignId={selected._id} />
-            </ChangaQueryBoundary>
+            {showPeers && (
+              <ChangaQueryBoundary
+                key={selected._id}
+                fallback={(retry) => (
+                  <Button variant="outline" onClick={retry}>
+                    Retry challenge circle
+                  </Button>
+                )}
+              >
+                <ConnectedCampaignPeers accountId={accountId} campaignId={selected._id} />
+              </ChangaQueryBoundary>
+            )}
             {canWrite && (
               <Button variant="outline" asChild>
                 <Link

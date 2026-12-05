@@ -90,7 +90,9 @@ export default function ChangaLanguageEnrollment({
   const [variety, setVariety] = useState('');
   const requests = useQuery(
     api.changa.languageRequests.mine,
-    open ? { expectedClerkId: accountId } : 'skip'
+    open && process.env.NEXT_PUBLIC_SAMIATI_CHANGA_LANGUAGE_REQUESTS === '1'
+      ? { expectedClerkId: accountId }
+      : 'skip'
   );
   const submit = useMutation(api.changa.languageRequests.submit);
   const withdraw = useMutation(api.changa.languageRequests.withdraw);

@@ -144,7 +144,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
       {EDITOR_ACTIVITY_ENABLED && (
         <>
           <ChangaContributionTabs active="contribute" language={language} />
-          {language && (
+          {language && process.env.NEXT_PUBLIC_SAMIATI_CHANGA_CONNECTED_REMINDERS === '1' && (
             <WorkshopReminder cueOnly language={changaLanguageName(language)} scope={accountId} />
           )}
         </>

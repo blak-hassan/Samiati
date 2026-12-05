@@ -109,6 +109,8 @@ function chooseLanguage(query: string, name: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_PEER_ACTIVITY', '1');
+  vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_CONNECTED_REMINDERS', '1');
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -123,6 +125,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   act(() => root.unmount());
   host.remove();
 });
@@ -200,4 +203,19 @@ it('does not show private-only or superseded records as heatmap activity', () =>
   ]);
   const [noTimestamp] = boardEvents([makeRow('older', 'sw', 'validated')], 'sw');
   expect(noTimestamp.at).toBeUndefined();
+});
+
+it('keeps the personal calendar and language picker when staged sharing and reminders are off', () => {
+  vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_PEER_ACTIVITY', '0');
+  vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_CONNECTED_REMINDERS', '0');
+  vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_LANGUAGE_REQUESTS', '0');
+  render();
+  expect(host.querySelector('[aria-label="Changa progress"]')).toBeTruthy();
+  expect(host.textContent).not.toMatch(/reminder/i);
+  press('Everyday Kiswahili');
+  expect(state.peer).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('Open challenge tasks');
+  chooseLanguage('Yoruba', 'Yoruba');
+  press('Save and continue');
+  expect(document.body.textContent).toContain('Live tasks and requests are not open yet');
 });
