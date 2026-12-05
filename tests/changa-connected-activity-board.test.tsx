@@ -19,6 +19,11 @@ vi.mock('convex/react', () => ({
     switch (getFunctionName(reference)) {
       case 'changa/tasks:getPilotAccess':
         return { status: 'ready', languages: ['sw', 'ki'], canWrite: true };
+      case 'changa/activity:getMyRecentAcceptedProgress':
+        return {
+          complete: true,
+          dates: args.languageCode === 'sw' ? [{ at: Date.now(), count: 2 }] : [],
+        };
       case 'changa/campaigns:listActiveCampaigns':
         return [
           {
@@ -210,7 +215,9 @@ it('keeps the personal calendar and language picker when staged sharing and remi
   vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_CONNECTED_REMINDERS', '0');
   vi.stubEnv('NEXT_PUBLIC_SAMIATI_CHANGA_LANGUAGE_REQUESTS', '0');
   render();
-  expect(host.querySelector('[aria-label="Changa progress"]')).toBeTruthy();
+  const calendar = host.querySelector('[aria-label="Changa progress"]');
+  expect(calendar?.textContent).toContain('2 accepted');
+  expect(boardEvents(rows, 'sw').some((event) => event.status === 'Accepted')).toBe(false);
   expect(host.textContent).not.toMatch(/reminder/i);
   press('Everyday Kiswahili');
   expect(state.peer).not.toHaveBeenCalled();

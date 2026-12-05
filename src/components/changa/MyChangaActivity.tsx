@@ -286,7 +286,11 @@ function ActivityQuery({
           </Card>
         ) : scopedResults.length === 0 ? (
           <Card className="space-y-3 p-8 text-center">
-            <h2 className="text-lg font-semibold">No contributions yet</h2>
+            <h2 className="text-lg font-semibold">
+              {status === 'CanLoadMore' || status === 'LoadingMore'
+                ? 'No contributions in the loaded history'
+                : 'No contributions yet'}
+            </h2>
             <Button onClick={() => navigate(Screen.CHANGA, language ? { language } : undefined)}>
               Start your first task
             </Button>

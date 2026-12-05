@@ -75,12 +75,18 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
     requestKey: 'fixture-draft-v1',
     targetText: 'Habari za asubuhi?',
   });
-  const history = () =>
+  const history = (numItems = 10) =>
     writer.query(api.changa.activity.listMyContributionHistory, {
       expectedClerkId: 'pilot-writer',
-      paginationOpts: { cursor: null, numItems: 10 },
+      paginationOpts: { cursor: null, numItems },
     });
   expect((await history()).page).toMatchObject([{ _id: draft.submissionId, status: 'draft' }]);
+  const progress = (languageCode = 'sw') =>
+    writer.query(api.changa.activity.getMyRecentAcceptedProgress, {
+      expectedClerkId: 'pilot-writer',
+      languageCode,
+    });
+  await expect(progress()).resolves.toEqual({ complete: true, dates: [] });
   const submitArgs = {
     submissionId: draft.submissionId,
     expectedDraftVersion: draft.draftVersion,
@@ -117,6 +123,9 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
   ).resolves.toMatchObject([{ scopes: ['collection_storage'], attributionPreference: 'private' }]);
   await writer.mutation(api.changa.submissions.submitSubmission, submitArgs);
   expect((await history()).page).toMatchObject([{ status: 'in_validation' }]);
+  const submittedAt = (await history()).page[0].submittedAt;
+  expect(submittedAt).toEqual(expect.any(Number));
+  await expect(progress()).resolves.toEqual({ complete: true, dates: [] });
   const queue = await reviewer.query(api.changa.validation.listValidationQueue, {
     languageCode: 'sw',
     expectedClerkId: 'pilot-reviewer',
@@ -131,6 +140,14 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
   });
   expect(result.status).toBe('validated');
   expect((await history()).page).toMatchObject([{ _id: draft.submissionId, status: 'validated' }]);
+  await expect(progress()).resolves.toEqual({ complete: true, dates: [{ at: submittedAt }] });
+  await expect(progress('ki')).resolves.toEqual({ complete: true, dates: [] });
+  await expect(
+    reviewer.query(api.changa.activity.getMyRecentAcceptedProgress, {
+      expectedClerkId: 'pilot-reviewer',
+      languageCode: 'sw',
+    })
+  ).resolves.toEqual({ complete: true, dates: [] });
   expect(
     await writer.query(api.changa.campaigns.getCampaignProgress, {
       campaignId: fixture.campaignId,
@@ -201,6 +218,28 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
       campaignId: fixture.campaignId,
     })
   ).resolves.toMatchObject({ acceptedCount: 1, myAcceptedCount: 0 });
+
+  // A full history page can contain drafts updated after this accepted submission.
+  await t.run(async (ctx) => {
+    const accepted = (await ctx.db.get(draft.submissionId))!;
+    const newest = Math.max(Date.now(), accepted.updatedAt) + 1;
+    for (let i = 0; i < 101; i++) {
+      await ctx.db.insert('changaSubmissions', {
+        userId: accepted.userId,
+        taskId,
+        languageCode: 'sw',
+        submissionType: 'phrase_translation',
+        status: 'draft',
+        consent: submitArgs.consent,
+        license: 'internal',
+        updatedAt: newest,
+      });
+    }
+  });
+  const fullPage = (await history(100)).page;
+  expect(fullPage).toHaveLength(100);
+  expect(fullPage.every((row) => row.status === 'draft')).toBe(true);
+  await expect(progress()).resolves.toEqual({ complete: true, dates: [{ at: submittedAt }] });
 });
 
 it('counts only first-time contributors with a complete seven-day window and removes expired measurements', async () => {

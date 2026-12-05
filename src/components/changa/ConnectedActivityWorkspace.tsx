@@ -127,16 +127,20 @@ export default function ConnectedActivityWorkspace({
 
   return (
     <>
-      {!loading && (
-        <ChangaProgressHeatmap
-          key={language}
-          personal={boardEvents(rows, language).flatMap((event) =>
-            event.status === 'Accepted' && typeof event.at === 'number' ? [{ at: event.at }] : []
-          )}
-          friends={[]}
-          personalOnly
-        />
-      )}
+      <ChangaQueryBoundary
+        key={language}
+        fallback={(retry) => (
+          <Card className="gap-3 p-4">
+            <h2 className="text-lg font-semibold">Progress calendar</h2>
+            <p role="status">Your recent accepted progress couldn't load.</p>
+            <Button type="button" variant="outline" onClick={retry}>
+              Retry calendar
+            </Button>
+          </Card>
+        )}
+      >
+        <ConnectedPersonalProgress accountId={accountId} language={language} />
+      </ChangaQueryBoundary>
       {canWrite && (
         <Card className="gap-3 p-4">
           <h2 className="text-lg font-semibold">Next up</h2>
@@ -208,7 +212,7 @@ export default function ConnectedActivityWorkspace({
       )}
       {hasMore && (
         <p className="text-sm text-muted-foreground">
-          Progress reflects the contributions loaded so far. Load more below for older activity.
+          Goals and review below use the history loaded so far. Load more for older contributions.
         </p>
       )}
       <Card className="gap-3 p-4">
@@ -272,6 +276,32 @@ export default function ConnectedActivityWorkspace({
           </div>
         )}
       </Card>
+    </>
+  );
+}
+
+function ConnectedPersonalProgress({
+  accountId,
+  language,
+}: {
+  accountId: string;
+  language: string;
+}) {
+  const progress = useQuery(api.changa.activity.getMyRecentAcceptedProgress, {
+    expectedClerkId: accountId,
+    languageCode: language,
+  });
+
+  if (!progress) return <p role="status">Loading your progress calendar.</p>;
+
+  return (
+    <>
+      <ChangaProgressHeatmap personal={progress.dates} friends={[]} personalOnly />
+      {!progress.complete && (
+        <p className="text-sm text-muted-foreground">
+          This calendar shows the most recent activity. Some earlier contributions may be missing.
+        </p>
+      )}
     </>
   );
 }

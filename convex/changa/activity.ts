@@ -3,7 +3,11 @@ import { v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
 import { query, type QueryCtx } from '../_generated/server';
 import { currentRevision, currentRound } from './reviewPolicy';
-import { isChangaPilotTextTaskType, requireChangaPilotAccount, requireChangaPilotLanguage } from '../lib/changaPilot';
+import {
+  isChangaPilotTextTaskType,
+  requireChangaPilotAccount,
+  requireChangaPilotLanguage,
+} from '../lib/changaPilot';
 import { isCapabilityEnabled } from '../lib/capabilities';
 
 async function requireActivityOwner(ctx: QueryCtx, expectedClerkId: string) {
@@ -29,12 +33,21 @@ export const getMyRequestedFix = query({
   handler: async (ctx, args) => {
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const language = requireChangaPilotLanguage(access, args.languageCode);
-    const rows = await ctx.db.query('changaSubmissions').withIndex('by_user_status', (q) =>
-      q.eq('userId', access.account._id).eq('status', 'needs_fix')
-    ).order('desc').take(30);
-    const row = rows.find((item) => item.languageCode === language && item.withdrawnAt === undefined &&
-      !item.correctionSuccessorId && (isChangaPilotTextTaskType(item.submissionType) ||
-        Boolean(item.recordingMode && isCapabilityEnabled('changaAudio'))));
+    const rows = await ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_status', (q) =>
+        q.eq('userId', access.account._id).eq('status', 'needs_fix')
+      )
+      .order('desc')
+      .take(30);
+    const row = rows.find(
+      (item) =>
+        item.languageCode === language &&
+        item.withdrawnAt === undefined &&
+        !item.correctionSuccessorId &&
+        (isChangaPilotTextTaskType(item.submissionType) ||
+          Boolean(item.recordingMode && isCapabilityEnabled('changaAudio')))
+    );
     return row ? { submissionId: row._id } : null;
   },
 });
@@ -90,6 +103,43 @@ export const listMyContributionHistory = query({
       })
     );
     return { ...page, page: pageItems };
+  },
+});
+
+const PROGRESS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const PROGRESS_MAX_READS = 2_500;
+
+/** Recent accepted dates, independent of the paginated contribution history. */
+export const getMyRecentAcceptedProgress = query({
+  args: { expectedClerkId: v.string(), languageCode: v.string() },
+  handler: async (ctx, args) => {
+    const user = await requireActivityOwner(ctx, args.expectedClerkId);
+    // Extra time covers the browser's local 28-calendar-day window, including DST.
+    const now = Date.now();
+    const rows = await ctx.db
+      .query('changaSubmissions')
+      .withIndex('by_user_submittedAt', (q) =>
+        q
+          .eq('userId', user._id)
+          .gte('submittedAt', now - PROGRESS_WINDOW_MS)
+          .lte('submittedAt', now)
+      )
+      .order('desc')
+      .take(PROGRESS_MAX_READS + 1);
+
+    return {
+      complete: rows.length <= PROGRESS_MAX_READS,
+      dates: rows
+        .slice(0, PROGRESS_MAX_READS)
+        .flatMap((row) =>
+          row.languageCode === args.languageCode &&
+          (activityStatus(row) === 'validated' || activityStatus(row) === 'curated') &&
+          !row.correctionSuccessorId &&
+          typeof row.submittedAt === 'number'
+            ? [{ at: row.submittedAt }]
+            : []
+        ),
+    };
   },
 });
 
