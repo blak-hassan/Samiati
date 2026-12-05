@@ -59,6 +59,7 @@ interface Props {
   /** Render within the Changa home rather than as a second page landmark. */
   embedded?: boolean;
   showCaptureState?: boolean;
+  legacyCampaignLayout?: boolean;
 }
 type ConsentPolicy = {
   policyVersion: string;
@@ -143,10 +144,12 @@ function TaskEditor({
   showNextAfterReceipt = true,
   embedded = false,
   showCaptureState = false,
+  legacyCampaignLayout = false,
   audio,
 }: Props & { audio?: AudioEditor }) {
   const [policy, setPolicy] = useState<ConsentPolicy | null>(null);
   const [recordingActive, setRecordingActive] = useState(false);
+  const [qualityHint, setQualityHint] = useState<string>();
   const workspace = useChangaDraft(accountId, task._id, policy, { autoSave: canWrite });
   const skipTask = useMutation(api.changa.tasks.skipTask);
   const track = useChangaPilotTelemetry(accountId);
@@ -294,7 +297,23 @@ function TaskEditor({
   useEffect(() => {
     if (receipt && captureId) void clearRecording?.();
   }, [captureId, clearRecording, receipt]);
-  const prompt = task.promptSourceText || task.promptTargetText || 'This task has no prompt yet.';
+  const language = LANGUAGE_NAMES[task.languageCode] ?? task.languageCode;
+  const readAloud = !legacyCampaignLayout && task.recordingMode === 'read_phrase';
+  const prompt =
+    (readAloud
+      ? task.promptTargetText || task.promptSourceText
+      : task.promptSourceText || task.promptTargetText) ?? 'This task has no prompt yet.';
+  const promptCard = (
+    <section
+      className="rounded-xl border bg-muted/40 p-4"
+      aria-label={readAloud ? 'Read aloud' : 'Prompt'}
+    >
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {readAloud ? 'Read aloud' : 'Prompt'}
+      </p>
+      <p className="text-lg font-medium leading-relaxed">{prompt}</p>
+    </section>
+  );
 
   const submit = async () => {
     if (
@@ -416,7 +435,6 @@ function TaskEditor({
 
   const Heading = embedded ? 'h2' : 'h1';
   if (workspace.receipt) {
-    const language = LANGUAGE_NAMES[task.languageCode] ?? task.languageCode;
     const noun = CONTRIBUTION_NOUN[task.taskType];
     const permissionSummary = submittedPermissions
       ? [
@@ -436,8 +454,9 @@ function TaskEditor({
           <div className="space-y-2">
             <Heading className="text-2xl font-bold">Contribution received</Heading>
             <p className="text-sm text-muted-foreground">
-              Asante for contributing a {noun} in {language}. Community reviewers will check it
-              next.
+              {legacyCampaignLayout
+                ? `Asante for contributing a ${noun} in ${language}. Community reviewers will check it next.`
+                : `Your ${noun} in ${language} was submitted to Changa. It is no longer just a draft and now awaits human review.`}
             </p>
           </div>
           <section className="space-y-2 rounded-xl bg-muted/50 p-4 text-left text-sm">
@@ -451,7 +470,9 @@ function TaskEditor({
               <li>
                 {audio
                   ? 'The recording stays private to you and authorized reviewers.'
-                  : 'Reviewed work can appear in the collection; this receipt is not a training grant.'}
+                  : legacyCampaignLayout
+                    ? 'Reviewed work can appear in the collection; this receipt is not a training grant.'
+                    : 'This receipt confirms submission, not review approval.'}
               </li>
             </ul>
           </section>
@@ -466,7 +487,7 @@ function TaskEditor({
           <div className="space-y-3">
             {showNextAfterReceipt && (
               <Button className="min-h-11 w-full" size="lg" onClick={onContinue ?? onNext}>
-                One more · about 15 seconds
+                {legacyCampaignLayout ? 'One more · about 15 seconds' : 'Do another'}
               </Button>
             )}
             <Button
@@ -476,7 +497,7 @@ function TaskEditor({
             >
               Done for now
             </Button>
-            {onChooseTask && (
+            {!legacyCampaignLayout && onChooseTask && (
               <Button variant="ghost" className="min-h-11 w-full" onClick={onChooseTask}>
                 Choose a different task
               </Button>
@@ -511,14 +532,27 @@ function TaskEditor({
               </span>
             </div>
             <Heading className="text-2xl font-bold tracking-tight">{copy.title}</Heading>
-            <p className="text-sm text-muted-foreground">{copy.instruction}</p>
-          </header>
-          <section className="rounded-xl border bg-muted/40 p-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Prompt
+            <p className="text-sm text-muted-foreground">
+              {legacyCampaignLayout
+                ? copy.instruction
+                : readAloud
+                  ? `Read the text below aloud in ${language}, using your natural accent.`
+                  : task.recordingMode === 'pronunciation'
+                    ? `Type the word in ${language}, then record yourself saying it.`
+                    : `Write the answer in ${language}. ${copy.instruction}`}
             </p>
-            <p className="text-lg font-medium leading-relaxed">{prompt}</p>
-          </section>
+            {!legacyCampaignLayout && !audio && (
+              <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer underline">See an example</summary>
+                <p className="mt-2">
+                  {task.languageCode === 'sw'
+                    ? 'For example, “See you tomorrow” can be “Tutaonana kesho.”'
+                    : 'For example, if the prompt means “See you tomorrow,” use the phrase you would actually say to someone, not a word-for-word translation.'}
+                </p>
+              </details>
+            )}
+          </header>
+          {!readAloud && promptCard}
           {needsText && (
             <div className="space-y-2">
               <Label htmlFor="changa-answer">Your answer</Label>
@@ -553,8 +587,18 @@ function TaskEditor({
           {audio && task.recordingMode && (
             <div className="space-y-2">
               <p className="text-sm font-medium">{CHANGA_FORMAT_LABELS[task.recordingMode]}</p>
+              {readAloud
+                ? promptCard
+                : !legacyCampaignLayout &&
+                  workspace.answer.trim() && (
+                    <p className="text-sm">
+                      Say the word you typed: <strong>{workspace.answer.trim()}</strong>
+                    </p>
+                  )}
               <ChangaRecorder
                 showCaptureState={showCaptureState}
+                checkQuality={showCaptureState}
+                onQualityChange={setQualityHint}
                 clip={audio.recording?.clip}
                 disabled={
                   !workspace.ready ||
@@ -569,6 +613,11 @@ function TaskEditor({
                 }}
                 onRecordingChange={setRecordingActive}
               />
+              {qualityHint && (
+                <p role="status" className="rounded-lg border p-3 text-sm">
+                  {qualityHint} Listen back and retake if needed.
+                </p>
+              )}
               {audio.status === 'saved' && (
                 <p role="status" className="text-sm">
                   Recording saved on this device.
@@ -741,7 +790,13 @@ function TaskEditor({
           )}
           {!workspace.saving && workspace.savedAt && !workspace.dirty && (
             <p role="status" className="rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800">
-              {audio ? 'Draft details saved to Changa.' : 'Private draft saved.'}
+              {legacyCampaignLayout
+                ? audio
+                  ? 'Draft details saved to Changa.'
+                  : 'Private draft saved.'
+                : audio
+                  ? 'Draft details saved to Changa. Not submitted.'
+                  : 'Private draft saved to Changa. Not submitted.'}
             </p>
           )}
           {!workspace.saving &&
@@ -751,7 +806,11 @@ function TaskEditor({
             !workspace.error &&
             !localError && (
               <p role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-                Unsaved changes — your private draft saves automatically.
+                {legacyCampaignLayout
+                  ? 'Unsaved changes. Your private draft saves automatically.'
+                  : workspace.localBackupAvailable && needsText
+                    ? 'Changes are kept in this tab while your Changa draft saves.'
+                    : 'Your latest changes have not been saved yet.'}
               </p>
             )}
           {(localError || workspace.error) && (
@@ -819,6 +878,17 @@ function TaskEditor({
                 Skip this task
               </Button>
             </div>
+            {!legacyCampaignLayout && onChooseTask && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 w-full"
+                onClick={onChooseTask}
+                disabled={busy || workspace.saving || recordingActive}
+              >
+                Browse other prompts
+              </Button>
+            )}
           </div>
         </Card>
       </div>

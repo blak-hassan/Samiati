@@ -64,6 +64,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
       access.languages[0]
   );
   const [languageChanged, setLanguageChanged] = useState(false);
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [dialect, setDialect] = useState('');
   const [formatChoice, setFormatChoice] = useState<{
     language: string;
@@ -191,29 +192,49 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
           </div>
         </Card>
       ) : (
-        <div className="flex flex-wrap gap-3">
-          <label className="grid gap-1 text-sm font-medium">
-            Contribution language
-            <select
-              value={language ?? ''}
-              onChange={(event) => {
-                const value = access.languages.find((value) => value === event.target.value);
-                if (!value) return;
-                setLanguageChoice(value);
-                setLanguageChanged(true);
-                rememberChangaLanguage(accountId, value);
-                setDialect('');
-              }}
-              className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
-            >
-              {access.languages.map((item) => (
-                <option key={item} value={item}>
-                  {changaLanguageName(item)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {language === 'sheng' && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Contributing in</span>
+            <strong>{changaLanguageName(language ?? '')}</strong>
+            {access.languages.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="min-h-11"
+                aria-label="Change contribution language"
+                aria-expanded={showLanguagePicker}
+                onClick={() => setShowLanguagePicker((visible) => !visible)}
+              >
+                {showLanguagePicker ? 'Done' : 'Change'}
+              </Button>
+            )}
+          </div>
+          {showLanguagePicker && (
+            <label className="grid gap-1 text-sm font-medium">
+              Contribution language
+              <select
+                value={language ?? ''}
+                onChange={(event) => {
+                  const value = access.languages.find((value) => value === event.target.value);
+                  if (!value) return;
+                  setLanguageChoice(value);
+                  setLanguageChanged(true);
+                  rememberChangaLanguage(accountId, value);
+                  setDialect('');
+                  setShowLanguagePicker(false);
+                }}
+                className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
+              >
+                {access.languages.map((item) => (
+                  <option key={item} value={item}>
+                    {changaLanguageName(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(showLanguagePicker || access.languages.length === 1) && language === 'sheng' && (
             <label className="grid gap-1 text-sm font-medium">
               Sheng variety
               <select
@@ -259,7 +280,10 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
       )}
 
       <section aria-labelledby="changa-text-tasks" className="space-y-3">
-        <h2 id="changa-text-tasks" className="font-display text-xl font-semibold">
+        <h2
+          id="changa-text-tasks"
+          className={campaignId ? 'font-display text-xl font-semibold' : 'sr-only'}
+        >
           Your next contribution
         </h2>
         {!access.canWrite ? (

@@ -223,19 +223,22 @@ describe('connected Changa consumer screens', () => {
   it('restores only this account’s permitted language and remembers explicit switches', () => {
     rememberChangaLanguage('pilot-user', 'en');
     renderHome();
+    expect(container.textContent).toContain('Contributing inEnglish');
+    expect(container.querySelector('select')).toBeNull();
+    act(() => button('Change')?.click());
     expect(container.querySelector('select')?.value).toBe('en');
     act(() => {
       const select = container.querySelector('select')!;
       select.value = 'sw';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(container.querySelector('select')?.value).toBe('sw');
+    expect(container.textContent).toContain('Contributing inKiswahili');
     mocks.user = { id: 'another-account' };
     renderHome();
-    expect(container.querySelector('select')?.value).toBe('sw');
+    expect(container.textContent).toContain('Contributing inKiswahili');
     mocks.user = { id: 'pilot-user' };
     renderHome();
-    expect(container.querySelector('select')?.value).toBe('sw');
+    expect(container.textContent).toContain('Contributing inKiswahili');
   });
 
   it('continues directly, preserves the current editor across queue changes, and pages past empty batches', () => {
@@ -509,7 +512,12 @@ describe('connected Changa consumer screens', () => {
     expect(button('View overview')).toBeDefined();
 
     answers[names.completedCampaigns] = [
-      { ...listedCampaign, _id: 'campaign-done', title: 'Finished Sheng Sprint', status: 'completed' },
+      {
+        ...listedCampaign,
+        _id: 'campaign-done',
+        title: 'Finished Sheng Sprint',
+        status: 'completed',
+      },
     ];
     answers[names.outcome] = {
       acceptedCount: 10,

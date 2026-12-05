@@ -320,7 +320,7 @@ export default function ChangaQuickTaskSession({
         {resume?._id === selection._id && (
           <p className="text-sm text-muted-foreground">Continue your unfinished task.</p>
         )}
-        {canOfferNew && (
+        {campaignId && canOfferNew && (
           <div className="flex justify-end">
             <Button variant="ghost" size="sm" onClick={() => setBrowsing(true)}>
               Browse other prompts
@@ -334,6 +334,7 @@ export default function ChangaQuickTaskSession({
           canWrite={canWrite}
           embedded={embedded}
           showCaptureState={embedded && !campaignId}
+          legacyCampaignLayout={Boolean(campaignId)}
           onComplete={onActivity}
           onNext={advance}
           onContinue={advance}

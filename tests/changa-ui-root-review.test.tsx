@@ -287,9 +287,9 @@ describe('independent real Changa screen and hook review', () => {
       button('Submit contribution').click();
     });
     expect(container.textContent).toContain('Contribution received');
-    expect(container.textContent).toContain('One more · about 15 seconds');
+    expect(container.textContent).toContain('Do another');
     await act(async () => {
-      button('One more · about 15 seconds').click();
+      button('Do another').click();
     });
     expect(container.textContent).toContain('Second quick prompt');
     expect(container.textContent).not.toContain('Choose another task');

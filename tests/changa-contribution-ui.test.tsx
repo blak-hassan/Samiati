@@ -160,6 +160,8 @@ describe('Changa contribution editor DOM', () => {
     render();
     expect((container.querySelector('#changa-answer') as HTMLTextAreaElement).disabled).toBe(false);
     expect(container.textContent).not.toMatch(/record|audio|code-switch/i);
+    expect(container.textContent).toContain('Write the answer in Kiswahili.');
+    expect(container.querySelector('details summary')?.textContent).toBe('See an example');
     const checkboxes = [
       ...container.querySelectorAll('input[type="checkbox"]'),
     ] as HTMLInputElement[];
@@ -172,6 +174,7 @@ describe('Changa contribution editor DOM', () => {
     state.receipt = 'submission-1';
     render();
     expect(container.textContent).toContain('Contribution received');
+    expect(container.textContent).toContain('was submitted to Changa');
     expect(container.textContent).toContain('does not mean it passed review');
     expect(container.textContent).not.toContain('accepted');
   });

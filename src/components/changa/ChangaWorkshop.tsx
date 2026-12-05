@@ -13,11 +13,10 @@ import {
   Heart,
   Mic,
   PencilLine,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ChangaRecorder } from './ChangaRecorder';
+import WorkshopVoiceTask from './WorkshopVoiceTask';
 
 type Language = 'Kikuyu' | 'Kiswahili';
 type Tab = 'task' | 'activity' | 'languages';
@@ -26,6 +25,8 @@ type Entry = { key: string; answer: string; status: Status };
 type Request = { name: string; variety: string; role: string };
 type Saved = {
   language: Language;
+  format?: 'text' | 'voice';
+  voiceIndex?: Partial<Record<Language, number>>;
   remember: boolean;
   grant: boolean;
   entries: Entry[];
@@ -62,6 +63,11 @@ function restore(): Saved {
     if (!v || (v.language !== 'Kikuyu' && v.language !== 'Kiswahili')) return start;
     return {
       language: v.language,
+      format: v.format === 'voice' ? 'voice' : 'text',
+      voiceIndex: {
+        Kikuyu: v.voiceIndex?.Kikuyu === 1 ? 1 : 0,
+        Kiswahili: v.voiceIndex?.Kiswahili === 1 ? 1 : 0,
+      },
       remember: v.remember !== false,
       grant: v.remember !== false && v.grant === true,
       entries: Array.isArray(v.entries)
@@ -114,11 +120,10 @@ export default function ChangaWorkshop() {
   const [persistent, setPersistent] = useState(true);
   const [tab, setTab] = useState<Tab>('task');
   const [offset, setOffset] = useState(0);
-  const [mode, setMode] = useState<'text' | 'voice'>('text');
   const [agreed, setAgreed] = useState(false);
   const [submitted, setSubmitted] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [clip, setClip] = useState<Blob>();
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
@@ -140,6 +145,9 @@ export default function ChangaWorkshop() {
   }, [submitted]);
 
   const { language, entries, drafts, grant, remember } = saved;
+  const mode = saved.format ?? 'text';
+  const voiceIndex = saved.voiceIndex?.[language] ?? 0;
+  const setMode = (format: 'text' | 'voice') => setSaved((s) => ({ ...s, format }));
   const slots = prompts[language].map((prompt, i) => ({ prompt, id: language + ':' + i }));
   const available = slots.filter(({ id }) => !entries.some((entry) => entry.key === id));
   const task = edit
@@ -150,11 +158,15 @@ export default function ChangaWorkshop() {
     (entry) => entry.key.startsWith(language + ':') && entry.status === 'Accepted'
   ).length;
   const reviewed = initialAccepted + accepted;
+  const voicePrompts =
+    language === 'Kikuyu'
+      ? ['Wi mwega?', 'Nĩ wega.']
+      : ['Tutakutana kesho.', 'Asante kwa msaada wako.'];
+  const voicePrompt = voicePrompts[voiceIndex % voicePrompts.length];
 
   function goto(next: Tab) {
     setTab(next);
     setFeedback('');
-    setClip(undefined);
     setRecording(false);
     setAgreed(false);
     requestAnimationFrame(() => heading.current?.focus());
@@ -168,8 +180,8 @@ export default function ChangaWorkshop() {
   }
   function changeLanguage(value: Language) {
     setSaved((s) => ({ ...s, language: value }));
+    setLanguageOpen(false);
     resetTask();
-    setClip(undefined);
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -236,10 +248,31 @@ export default function ChangaWorkshop() {
     form.reset();
   }
 
+  const navigation = (
+    <nav
+      aria-label="Changa workspace"
+      className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border bg-card p-1 sm:max-w-xl"
+    >
+      {tabs.map(({ id, label, icon: Icon }) => (
+        <Button
+          key={id}
+          type="button"
+          variant={tab === id ? 'secondary' : 'ghost'}
+          aria-pressed={tab === id}
+          className="min-h-11 gap-1.5 px-1 text-xs sm:text-sm"
+          onClick={() => goto(id)}
+        >
+          <Icon size={16} aria-hidden />
+          {label}
+        </Button>
+      ))}
+    </nav>
+  );
+
   return (
     <main id="main-content" className="min-h-dvh bg-background text-foreground">
-      <div className="mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-7">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mx-auto max-w-5xl px-4 py-2 sm:px-8 sm:py-5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/dashboard"
             className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
@@ -250,41 +283,11 @@ export default function ChangaWorkshop() {
             Design preview · practice only
           </span>
         </div>
-        <header className="relative isolate mb-5 overflow-hidden rounded-3xl border border-primary/25 bg-card p-5 sm:p-8">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,oklch(0.73_0.13_56_/_0.22),transparent_65%)]"
-          />
-          <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-primary-ink">
-            <Sparkles size={15} aria-hidden /> Changa · Documenting Culture
-          </p>
-          <h1 className="font-editorial text-4xl leading-tight tracking-tight sm:text-6xl">
-            Help your language
-            <br className="hidden sm:block" /> in one minute.
-          </h1>
-          <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Share a sentence the way you’d really say it. Fluent speakers review it, and you’ll see
-            what your contribution helped build.
-          </p>
+        <header className="mb-3 flex items-baseline justify-between gap-3 border-b border-border/70 pb-3">
+          <h1 className="font-editorial text-3xl tracking-tight">Changa</h1>
+          <span className="text-sm text-muted-foreground">Documenting Culture</span>
         </header>
-        <nav
-          aria-label="Changa workspace"
-          className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border bg-card p-1 sm:max-w-xl"
-        >
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <Button
-              key={id}
-              type="button"
-              variant={tab === id ? 'secondary' : 'ghost'}
-              aria-pressed={tab === id}
-              className="min-h-11 gap-1.5 px-1 text-xs sm:text-sm"
-              onClick={() => goto(id)}
-            >
-              <Icon size={16} aria-hidden />
-              {label}
-            </Button>
-          ))}
-        </nav>
+        {tab !== 'task' && navigation}
         {!persistent && (
           <p className="mb-3 text-sm" role="status">
             This browser can’t save practice work after you close the page.
@@ -296,9 +299,9 @@ export default function ChangaWorkshop() {
           </p>
         )}
         {tab === 'task' ? (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto]">
             <section className={surface} aria-labelledby="workshop-task">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-ink">
                     <Clock3 size={14} aria-hidden /> About 1 minute
@@ -309,10 +312,23 @@ export default function ChangaWorkshop() {
                     tabIndex={-1}
                     className="font-display text-2xl font-semibold"
                   >
-                    Your next task
+                    {mode === 'voice' ? 'Read aloud in ' + language : 'Translate into ' + language}
                   </h2>
                 </div>
-                <label className="grid gap-1 text-xs font-medium">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-11"
+                  disabled={!ready || recording}
+                  aria-expanded={languageOpen}
+                  aria-controls="workshop-language-picker"
+                  onClick={() => setLanguageOpen((open) => !open)}
+                >
+                  Change<span className="sr-only"> language</span>
+                </Button>
+              </div>
+              <div id="workshop-language-picker" hidden={!languageOpen} className="mb-3">
+                <label className="grid gap-1 text-sm font-medium">
                   Contribution language
                   <select
                     className={field}
@@ -325,6 +341,14 @@ export default function ChangaWorkshop() {
                   </select>
                 </label>
               </div>
+              {mode === 'text' && task && !submitted && (
+                <div className="mb-3 rounded-2xl border bg-background/60 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    English prompt
+                  </p>
+                  <p className="mt-1 text-xl font-medium">{task.prompt}</p>
+                </div>
+              )}
               <div
                 role="group"
                 aria-label="Contribution format"
@@ -337,7 +361,6 @@ export default function ChangaWorkshop() {
                   disabled={recording}
                   onClick={() => {
                     setMode('text');
-                    setClip(undefined);
                     setFeedback('');
                   }}
                 >
@@ -356,56 +379,59 @@ export default function ChangaWorkshop() {
                 </Button>
               </div>
               {mode === 'voice' ? (
-                <div className="space-y-4">
-                  <p className={quiet}>
-                    Test your microphone and listen back. Nothing is uploaded, no voice is
-                    generated, and this does not count toward progress.
-                  </p>
-                  <ChangaRecorder
-                    showCaptureState
-                    clip={clip}
-                    onCapture={setClip}
-                    onRecordingChange={setRecording}
-                  />
-                  {clip && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setClip(undefined);
-                        setFeedback('Recording discarded. Nothing was uploaded.');
-                      }}
-                    >
-                      Discard recording
-                    </Button>
-                  )}
-                </div>
+                <WorkshopVoiceTask
+                  key={language + ':' + voicePrompt}
+                  language={language}
+                  prompt={voicePrompt}
+                  draftKey={language + ':' + voicePrompt}
+                  onRecordingChange={setRecording}
+                  onNext={() =>
+                    setSaved((s) => ({
+                      ...s,
+                      voiceIndex: {
+                        ...s.voiceIndex,
+                        [language]: (voiceIndex + 1) % voicePrompts.length,
+                      },
+                    }))
+                  }
+                />
               ) : submitted ? (
                 <div className="space-y-4 rounded-2xl border border-primary/30 bg-primary/5 p-5">
                   <Check aria-hidden className="text-primary-ink" />
                   <h3 ref={receipt} tabIndex={-1} className="text-lg font-semibold">
-                    Practice contribution received
+                    Received for review
                   </h3>
                   <p className={quiet}>
-                    It’s in review, not accepted yet. This example stays on this browser.
+                    Practice receipt only. In the real flow, this means Samiati received your
+                    contribution but has not accepted it. Nothing was sent from this preview.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" onClick={() => goto('activity')}>
-                      See review status
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        resetTask();
+                        requestAnimationFrame(() => heading.current?.focus());
+                      }}
+                    >
+                      Do another <ArrowRight aria-hidden />
                     </Button>
-                    <Button variant="ghost" type="button" onClick={resetTask}>
-                      Try another <ArrowRight aria-hidden />
+                    <Button variant="ghost" type="button" onClick={() => goto('activity')}>
+                      See review status
                     </Button>
                   </div>
                 </div>
               ) : task ? (
                 <form onSubmit={submit} className="space-y-4">
-                  <div className="rounded-2xl border bg-background/60 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      English → {language}
+                  <details className="rounded-xl border px-3 py-1">
+                    <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">
+                      Show one example
+                    </summary>
+                    <p className="pb-3 text-sm leading-relaxed text-muted-foreground">
+                      {language === 'Kikuyu'
+                        ? 'For example, “How are you?” can be “Wi mwega?” Use the words you would naturally say.'
+                        : 'For example, “We will meet tomorrow” can be “Tutakutana kesho.” Use the words you would naturally say.'}
                     </p>
-                    <p className="mt-2 text-xl font-medium">{task.prompt}</p>
-                  </div>
+                  </details>
                   <label className="grid gap-1.5 text-sm font-medium">
                     Your natural translation
                     <textarea
@@ -425,7 +451,7 @@ export default function ChangaWorkshop() {
                   {text && (
                     <p className="text-xs text-muted-foreground">
                       {persistent
-                        ? 'Draft kept on this device'
+                        ? 'Saved on this device. Not sent.'
                         : 'Draft kept only while this page is open'}{' '}
                       · {text.length}/500
                     </p>
@@ -483,7 +509,11 @@ export default function ChangaWorkshop() {
                 </div>
               )}
             </section>
-            <aside aria-label="Your impact" className="space-y-4">
+            <div className="lg:col-start-1 lg:row-start-2">{navigation}</div>
+            <aside
+              aria-label="Your impact"
+              className="space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2"
+            >
               <section className={surface} aria-labelledby="workshop-goal">
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-ink">
                   <Flag size={15} aria-hidden /> Example challenge

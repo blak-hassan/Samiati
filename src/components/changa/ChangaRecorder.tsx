@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../ui/button';
+import { startChangaVoiceCheck } from '@/lib/changaVoiceQuality';
 import {
   CHANGA_MAX_RECORDING_BYTES,
   CHANGA_MAX_RECORDING_SECONDS,
@@ -30,13 +31,17 @@ export function ChangaRecorder({
   onCapture,
   onRecordingChange,
   showCaptureState = false,
+  checkQuality = false,
+  onQualityChange,
 }: {
   clip?: Blob;
   disabled?: boolean;
   onCapture: (clip: Blob) => void;
   onRecordingChange?: (active: boolean) => void;
-  /** Extended feedback for Changa’s main contribution screen and its preview only. */
+  /** Extended feedback for Changa's main contribution screen and its preview only. */
   showCaptureState?: boolean;
+  checkQuality?: boolean;
+  onQualityChange?: (hint: string | undefined) => void;
 }) {
   const [state, setState] = useState<'idle' | 'asking' | 'recording' | 'finishing'>('idle');
   const [error, setError] = useState('');
@@ -67,6 +72,8 @@ export function ChangaRecorder({
     recorder: MediaRecorder;
     stream: MediaStream;
     timer: ReturnType<typeof setTimeout>;
+    meter?: ReturnType<typeof startChangaVoiceCheck>;
+    stopAt?: number;
   } | null>(null);
   const activeCallback = useRef(onRecordingChange);
   useEffect(() => {
@@ -78,6 +85,7 @@ export function ChangaRecorder({
       session.current++;
       if (active.current) {
         clearTimeout(active.current.timer);
+        active.current.meter?.close();
         if (active.current.recorder.state !== 'inactive') active.current.recorder.stop();
         active.current.stream.getTracks().forEach((track) => track.stop());
         active.current = null;
@@ -92,7 +100,7 @@ export function ChangaRecorder({
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setError(
         showCaptureState
-          ? 'Microphone access isn’t available here. Open Changa directly in Chrome or Safari and tap Record.'
+          ? 'Microphone access is not available here. Open Changa directly in Chrome or Safari and tap Record.'
           : 'This browser cannot access a microphone here. Open Changa in a browser that supports recording.'
       );
       return;
@@ -112,6 +120,7 @@ export function ChangaRecorder({
       if (!mime) throw new Error('Recording format unsupported');
       const recorder = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 64_000 });
       const chunks: Blob[] = [];
+      let meter: ReturnType<typeof startChangaVoiceCheck> | undefined;
       recorder.ondataavailable = ({ data }) => {
         if (data.size > 0) chunks.push(data);
       };
@@ -121,6 +130,7 @@ export function ChangaRecorder({
         clearTimeout(active.current?.timer);
         active.current = null;
         stream?.getTracks().forEach((track) => track.stop());
+        meter?.close();
         setError('Recording was interrupted. Try again.');
         setState('idle');
         activeCallback.current?.(false);
@@ -129,20 +139,28 @@ export function ChangaRecorder({
         stream?.getTracks().forEach((track) => track.stop());
         if (id !== session.current) return;
         clearTimeout(active.current?.timer);
+        const duration = (active.current?.stopAt ?? performance.now()) - beganAt.current;
         active.current = null;
+        const hint = meter?.finish(duration);
         const take = new Blob(chunks, { type: recorder.mimeType || mime });
-        if (take.size >= 32 && take.size <= CHANGA_MAX_RECORDING_BYTES) onCapture(take);
-        else setError('No usable recording was captured. Try a shorter take.');
+        if (take.size >= 32 && take.size <= CHANGA_MAX_RECORDING_BYTES) {
+          onQualityChange?.(hint);
+          onCapture(take);
+        } else {
+          setError('No usable recording was captured. Try recording the full prompt again.');
+        }
         setState('idle');
         activeCallback.current?.(false);
       };
       recorder.start();
       beganAt.current = performance.now();
+      meter = checkQuality ? startChangaVoiceCheck(stream) : undefined;
       setElapsedSeconds(0);
       active.current = {
         recorder,
         stream,
         timer: setTimeout(() => stop(), CHANGA_MAX_RECORDING_SECONDS * 1000),
+        meter,
       };
       setState('recording');
     } catch (problem) {
@@ -159,7 +177,7 @@ export function ChangaRecorder({
           : showCaptureState &&
               problem instanceof Error &&
               problem.message === 'Recording format unsupported'
-            ? 'This browser can’t save a compatible recording. Try opening Changa directly in Chrome or Safari.'
+            ? 'This browser cannot save a compatible recording. Try opening Changa directly in Chrome or Safari.'
             : 'The microphone could not start. Check your device and try again.'
       );
       setState('idle');
@@ -169,6 +187,7 @@ export function ChangaRecorder({
 
   function stop() {
     if (active.current?.recorder.state !== 'recording') return;
+    active.current.stopAt = performance.now();
     setState('finishing');
     active.current.recorder.stop();
   }
@@ -234,7 +253,7 @@ export function ChangaRecorder({
           onClick={() => void start()}
           className="min-h-11"
         >
-          {clip ? 'Record again' : 'Record'}
+          {clip ? (showCaptureState ? 'Retake' : 'Record again') : 'Record'}
         </Button>
       )}
       {showCaptureState && state === 'asking' && (
