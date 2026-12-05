@@ -8,6 +8,7 @@ import { SignUp } from '@clerk/nextjs';
 import { isDemoMode } from '@/lib/appMode';
 import { validateSignInReturnUrl } from '@/lib/signInReturnUrl';
 import LegalLinks from '@/components/legal/LegalLinks';
+import AuthServiceState from '@/components/auth/AuthServiceState';
 import { AccountPage } from '@/components/auth/AccountPage';
 import { accountAppearance } from '@/components/auth/accountAppearance';
 
@@ -37,14 +38,16 @@ function SignUpContent() {
 
   return (
     <AccountPage>
-      <SignUp
-        appearance={accountAppearance}
-        routing="path"
-        path="/sign-up"
-        signInUrl={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}
-        forceRedirectUrl={returnUrl}
-        signInForceRedirectUrl={returnUrl}
-      />
+      <AuthServiceState>
+        <SignUp
+          appearance={accountAppearance}
+          routing="path"
+          path="/sign-up"
+          signInUrl={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}
+          forceRedirectUrl={returnUrl}
+          signInForceRedirectUrl={returnUrl}
+        />
+      </AuthServiceState>
       <p className="mt-6 text-center text-xs leading-6 text-muted-foreground">
         Samiati is for adults aged 18 and over. By creating an account, you confirm you are at least
         18 and agree to Samiati&apos;s{' '}

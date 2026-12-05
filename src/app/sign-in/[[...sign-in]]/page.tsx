@@ -7,6 +7,7 @@ import { SignIn } from '@clerk/nextjs';
 import { isDemoMode } from '@/lib/appMode';
 import { validateSignInReturnUrl } from '@/lib/signInReturnUrl';
 import LegalLinks from '@/components/legal/LegalLinks';
+import AuthServiceState from '@/components/auth/AuthServiceState';
 import { AccountPage } from '@/components/auth/AccountPage';
 import { accountAppearance } from '@/components/auth/accountAppearance';
 
@@ -36,14 +37,16 @@ function SignInContent() {
 
   return (
     <AccountPage>
-      <SignIn
-        appearance={accountAppearance}
-        routing="path"
-        path="/sign-in"
-        signUpUrl={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}
-        forceRedirectUrl={returnUrl}
-        signUpForceRedirectUrl={returnUrl}
-      />
+      <AuthServiceState>
+        <SignIn
+          appearance={accountAppearance}
+          routing="path"
+          path="/sign-in"
+          signUpUrl={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}
+          forceRedirectUrl={returnUrl}
+          signUpForceRedirectUrl={returnUrl}
+        />
+      </AuthServiceState>
       <div className="mt-6">
         <LegalLinks />
       </div>

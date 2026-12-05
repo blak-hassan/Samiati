@@ -6,11 +6,21 @@ import ForgotPasswordPage from '@/app/forgot-password/page';
 
 const auth = vi.hoisted(() => ({
   params: new URLSearchParams(),
+  state: 'loaded' as 'loading' | 'loaded' | 'failed',
   signIn: vi.fn(() => null),
   signUp: vi.fn(() => null),
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => auth.params }));
-vi.mock('@clerk/nextjs', () => ({ SignIn: auth.signIn, SignUp: auth.signUp }));
+vi.mock('@clerk/nextjs', () => ({
+  SignIn: auth.signIn,
+  SignUp: auth.signUp,
+  ClerkLoading: ({ children }: { children: React.ReactNode }) =>
+    auth.state === 'loading' ? children : null,
+  ClerkFailed: ({ children }: { children: React.ReactNode }) =>
+    auth.state === 'failed' ? children : null,
+  ClerkLoaded: ({ children }: { children: React.ReactNode }) =>
+    auth.state === 'loaded' ? children : null,
+}));
 vi.mock('@/lib/appMode', () => ({ isDemoMode: false }));
 vi.mock('@/demo/DemoAuthScreen', () => ({ default: () => null }));
 
@@ -50,4 +60,21 @@ describe('auth form handoff', () => {
       );
     }
   );
+});
+
+it('shows a status or retry rather than leaving either auth route blank', () => {
+  try {
+    for (const Page of [SignInPage, SignUpPage]) {
+      auth.state = 'loading';
+      const loading = renderToStaticMarkup(<Page />);
+      expect(loading).toContain('role="status"');
+      expect(loading).toContain('Connecting to Samiati');
+      auth.state = 'failed';
+      const failed = renderToStaticMarkup(<Page />);
+      expect(failed).toContain('role="alert"');
+      expect(failed).toContain('Retry sign-in');
+    }
+  } finally {
+    auth.state = 'loaded';
+  }
 });
