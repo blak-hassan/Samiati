@@ -23,8 +23,8 @@ import {
 } from '@/lib/changaLanguageCatalog';
 import WorkshopVoiceTask from './WorkshopVoiceTask';
 import WorkshopActivityBoard from './WorkshopActivityBoard';
+import ChangaProgressHeatmap from './ChangaProgressHeatmap';
 import WorkshopReminder from './WorkshopReminder';
-import WorkshopChallengePeers from './WorkshopChallengePeers';
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,31 @@ import {
 const allLanguages = ['Kikuyu', 'Kiswahili', 'Dholuo', 'Sheng'] as const;
 type SeedLanguage = (typeof allLanguages)[number];
 type Language = string;
+// The shared challenge uses fictional totals; personal progress uses only this device.
+const exampleChallenge = (language: string) => {
+  const day = (offset: number, count: number) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - offset);
+    return { at: date.getTime(), count };
+  };
+  return {
+    title: 'Everyday ' + language,
+    personal: [day(2, 3), day(4, 1), day(7, 4), day(9, 2), day(12, 1)],
+    friends: [
+      {
+        id: 'sample-amina',
+        displayName: 'Amina',
+        days: [day(2, 2), day(3, 4), day(7, 1), day(10, 2)],
+      },
+      {
+        id: 'sample-brian',
+        displayName: 'Brian',
+        days: [day(2, 1), day(4, 2), day(5, 1), day(13, 3)],
+      },
+    ],
+  };
+};
 const isSeedLanguage = (value: unknown): value is SeedLanguage =>
   allLanguages.some((item) => item === value);
 type Tab = 'task' | 'activity';
@@ -241,6 +266,7 @@ export default function ChangaWorkshop() {
   const [role, setRole] = useState<PracticeRole>();
   const [practiceDecision, setPracticeDecision] = useState<'accept' | 'fix'>();
   const [challengeOpen, setChallengeOpen] = useState(false);
+  const [progressRequest, setProgressRequest] = useState<{ language: string; sequence: number }>();
   const [activityScope, setActivityScope] = useState<'all' | 'current'>('all');
   const [recording, setRecording] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -321,6 +347,7 @@ export default function ChangaWorkshop() {
       languages: [...new Set([...(s.languages ?? start.languages ?? []), value])],
     }));
     setLanguageOpen(false);
+    setProgressRequest(undefined);
     resetTask();
   }
   function openWizard() {
@@ -816,8 +843,59 @@ export default function ChangaWorkshop() {
                 />
               </div>
               <p className={'mt-2 ' + quiet}>
-                Pick what you want to contribute to. Your progress and practice drafts stay here.
+                See your progress, then pick one small thing to do next.
               </p>
+            </section>
+            <div className="flex justify-end">
+              <label className="grid gap-1 text-xs font-medium">
+                My personal activity for
+                <select
+                  className={field}
+                  value={activityScope}
+                  onChange={(e) =>
+                    setActivityScope(e.target.value === 'current' ? 'current' : 'all')
+                  }
+                >
+                  <option value="all">All my languages</option>
+                  <option value="current">{language} only</option>
+                </select>
+              </label>
+            </div>
+
+            <ChangaProgressHeatmap
+              key={
+                language +
+                ':' +
+                (progressRequest?.language === language ? progressRequest.sequence : 0)
+              }
+              defaultView={progressRequest?.language === language ? 'Together' : 'Me'}
+              personal={events.flatMap((event) =>
+                event.status === 'Accepted' && validTime(event.at) ? [{ at: event.at }] : []
+              )}
+              friends={[]}
+              challenge={exampleChallenge(starterLanguage ? 'Dholuo' : language)}
+              preview
+            />
+            <section className={surface} aria-labelledby="activity-next">
+              <h3 id="activity-next" className="font-display text-xl font-semibold">
+                Next up
+              </h3>
+              <p className={'mt-1 ' + quiet}>
+                One small task keeps you moving. Your current language is {language}.
+              </p>
+              <Button
+                type="button"
+                className="mt-3"
+                onClick={chosenRole === 'reviewer' ? startReview : startContribution}
+              >
+                {chosenRole === 'reviewer'
+                  ? 'Try a sample review'
+                  : available.length
+                    ? 'Continue with a short text task'
+                    : starterLanguage
+                      ? 'See practice tasks'
+                      : 'Continue with a short voice task'}
+              </Button>
             </section>
             <section className={surface} aria-labelledby="activity-languages">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -851,46 +929,18 @@ export default function ChangaWorkshop() {
                     Contribute in {language} <ArrowRight aria-hidden />
                   </Button>
                 )}
-                {chosenRole && chosenRole !== 'contributor' && (
-                  <Button
-                    type="button"
-                    variant={chosenRole === 'both' ? 'outline' : 'default'}
-                    onClick={startReview}
-                  >
+                {chosenRole === 'both' && (
+                  <Button type="button" variant="outline" onClick={startReview}>
                     Try a sample review
                   </Button>
                 )}
               </div>
             </section>
-            <div className="flex justify-end">
-              <label className="grid gap-1 text-xs font-medium">
-                Show activity for
-                <select
-                  className={field}
-                  value={activityScope}
-                  onChange={(e) =>
-                    setActivityScope(e.target.value === 'current' ? 'current' : 'all')
-                  }
-                >
-                  <option value="all">All my languages</option>
-                  <option value="current">{language} only</option>
-                </select>
-              </label>
-            </div>
             <WorkshopActivityBoard
               events={events}
               language={language}
               weeklyGoal={5}
-              nextTaskLabel={
-                chosenRole === 'reviewer'
-                  ? 'Try a sample review'
-                  : available.length
-                    ? 'Continue with a short text task'
-                    : starterLanguage
-                      ? 'See practice tasks'
-                      : 'Continue with a short voice task'
-              }
-              onNextTask={chosenRole === 'reviewer' ? startReview : startContribution}
+              showHeatmap={false}
             />
             {!starterLanguage && (
               <section className={surface} aria-labelledby="activity-challenge">
@@ -913,7 +963,6 @@ export default function ChangaWorkshop() {
                 </Button>
               </section>
             )}
-            {!starterLanguage && isJoined && <WorkshopChallengePeers language={language} />}
             <section className={surface} aria-labelledby="activity-submissions">
               <h3 id="activity-submissions" className="font-display text-xl font-semibold">
                 Practice submissions
@@ -1278,6 +1327,7 @@ export default function ChangaWorkshop() {
                 variant="outline"
                 onClick={() => {
                   setChallengeOpen(false);
+                  setProgressRequest((last) => ({ language, sequence: (last?.sequence ?? 0) + 1 }));
                   goto('activity');
                 }}
               >

@@ -16,6 +16,7 @@ import {
 } from '@/lib/changaLanguagePreference';
 import { changaLanguageName, ChangaQueryBoundary } from './ChangaPilotView';
 import ChangaLanguageEnrollment from './ChangaLanguageEnrollment';
+import ChangaProgressHeatmap from './ChangaProgressHeatmap';
 import WorkshopActivityBoard, { type WorkshopActivityEvent } from './WorkshopActivityBoard';
 import WorkshopReminder from './WorkshopReminder';
 import { ConnectedCampaignPeers } from './ConnectedCampaignPeers';
@@ -125,6 +126,28 @@ export default function ConnectedActivityWorkspace({
 
   return (
     <>
+      {!loading && (
+        <ChangaProgressHeatmap
+          key={language}
+          personal={boardEvents(rows, language).flatMap((event) =>
+            event.status === 'Accepted' && typeof event.at === 'number' ? [{ at: event.at }] : []
+          )}
+          friends={[]}
+          personalOnly
+        />
+      )}
+      {canWrite && (
+        <Card className="gap-3 p-4">
+          <h2 className="text-lg font-semibold">Next up</h2>
+          <Button
+            type="button"
+            className="min-h-11 self-start"
+            onClick={() => router.push(next.href)}
+          >
+            {next.label}
+          </Button>
+        </Card>
+      )}
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid min-w-36 flex-1 gap-2 font-semibold">
@@ -173,13 +196,11 @@ export default function ConnectedActivityWorkspace({
       </Card>
       {!loading && (
         <WorkshopActivityBoard
-          key={language}
           language={label}
           events={boardEvents(rows, language)}
           practice={false}
           weeklyGoal={5}
-          nextTaskLabel={next.label}
-          onNextTask={canWrite ? () => router.push(next.href) : undefined}
+          showHeatmap={false}
         />
       )}
       {hasMore && (

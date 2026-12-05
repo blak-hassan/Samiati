@@ -260,16 +260,16 @@ it('offers both paths and saves catalog-only language drafts without enabling li
   ).toBe('A draft');
 });
 
-it('only opens a local challenge and scopes sample peers to the joined language', () => {
+it('opens a local challenge directly in its example Together view', () => {
   render(<ChangaWorkshop />);
   fireEvent.click(screen.getByRole('button', { name: 'Open example challenge' }));
   const modal = () => within(document.body.querySelector('[role="dialog"]')!);
   expect(document.body.querySelector('[role="dialog"]')).toBeTruthy();
   fireEvent.click(modal().getByRole('button', { name: 'Join practice challenge' }));
   fireEvent.click(modal().getByRole('button', { name: 'See challenge activity' }));
-  expect(screen.getByText(/No real contributor activity is shared/)).toBeTruthy();
+  expect(screen.getByText(/everyone.*counts in this example challenge/i)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Kiswahili', exact: true }));
-  expect(screen.queryByText(/No real contributor activity is shared/)).toBeNull();
+  expect(screen.queryByText(/everyone.*counts in this example challenge/i)).toBeNull();
 });
 
 it('keeps an unlisted variety note local through the same wizard', () => {
@@ -288,4 +288,35 @@ it('keeps an unlisted variety note local through the same wizard', () => {
   expect(screen.getByText(/Nothing was sent/)).toBeTruthy();
   expect(screen.getByText('Example name')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Contribute in Example name' })).toBeNull();
+});
+
+it('puts Progress and Next up before language setup and opens the shared sample in one tap', () => {
+  render(<ChangaWorkshop />);
+  fireEvent.click(screen.getByRole('button', { name: 'My activity' }));
+  const progress = host.querySelector<HTMLElement>('section[aria-label="Changa progress"]')!;
+  const firstTask = screen.getByText('Next up');
+  const addLanguage = screen.getByRole('button', { name: 'Add language' });
+  expect(progress).toBeTruthy();
+  expect(
+    progress.compareDocumentPosition(firstTask) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(
+    firstTask.compareDocumentPosition(addLanguage) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(within(progress).getByRole('button', { name: 'Me' }).getAttribute('aria-pressed')).toBe(
+    'true'
+  );
+  fireEvent.click(within(progress).getByRole('button', { name: 'Together' }));
+  expect(progress.querySelector<HTMLSelectElement>('select')?.value).toBe('challenge');
+  const day = within(progress)
+    .getAllByRole('button')
+    .find((button) => {
+      const label = button.getAttribute('aria-label');
+      return label?.includes('you: 3') && label.includes('friends: 3');
+    });
+  expect(day).toBeTruthy();
+  fireEvent.click(day!);
+  const people = progress.querySelector<HTMLElement>('[aria-live="polite"]')!;
+  expect(people.textContent).toContain('Amina');
+  expect(people.textContent).toContain('Brian');
 });
