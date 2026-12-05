@@ -17,14 +17,34 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import WorkshopVoiceTask from './WorkshopVoiceTask';
+import WorkshopActivityBoard from './WorkshopActivityBoard';
+import WorkshopReminder from './WorkshopReminder';
+import WorkshopChallengePeers from './WorkshopChallengePeers';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
-type Language = 'Kikuyu' | 'Kiswahili';
-type Tab = 'task' | 'activity' | 'languages';
+const allLanguages = ['Kikuyu', 'Kiswahili', 'Dholuo', 'Sheng'] as const;
+type Language = (typeof allLanguages)[number];
+const isLanguage = (value: unknown): value is Language =>
+  allLanguages.some((item) => item === value);
+type Tab = 'task' | 'activity';
 type Status = 'In review' | 'Accepted' | 'Needs a fix';
-type Entry = { key: string; answer: string; status: Status };
+type Entry = { key: string; answer: string; status: Status; at?: number };
+type VoiceEvent = { id: string; language: Language; at: number };
+const validTime = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 8.64e15;
 type Request = { name: string; variety: string; role: string };
 type Saved = {
   language: Language;
+  languages?: Language[];
+  joined?: Language[];
+  draftTimes?: Record<string, number>;
+  voiceEvents?: VoiceEvent[];
   format?: 'text' | 'voice';
   voiceIndex?: Partial<Record<Language, number>>;
   remember: boolean;
@@ -44,9 +64,26 @@ const prompts = {
     'Please show me the way to the market.',
     'I’ll call you when I get home.',
   ],
+  Dholuo: ['Good morning.', 'Where are you going?', 'I am going to the market.'],
+  Sheng: ['See you later.', 'Are you on your way?', 'Do you have any money?'],
+};
+const voiceLines: Record<Language, string[]> = {
+  Kikuyu: ['Wi mwega?', 'Nĩ wega.'],
+  Kiswahili: ['Tutakutana kesho.', 'Asante kwa msaada wako.'],
+  Dholuo: ['Oyawore.', 'Oyawore uru.'],
+  Sheng: ['Uko na doo?', 'Niko rada.'],
+};
+const textExamples: Record<Language, string> = {
+  Kikuyu: 'For example, “How are you?” can be “Wi mwega?” Use the words you would naturally say.',
+  Kiswahili:
+    'For example, “We will meet tomorrow” can be “Tutakutana kesho.” Use the words you would naturally say.',
+  Dholuo: 'For example, “Good morning” can be “Oyawore.” Use the words you would naturally say.',
+  Sheng:
+    'For example, “Do you have any money?” can be “Uko na doo?” Use the words you would naturally say.',
 };
 const start: Saved = {
   language: 'Kikuyu',
+  languages: ['Kikuyu', 'Kiswahili'],
   remember: true,
   grant: false,
   entries: [],
@@ -60,14 +97,37 @@ const goal = 20;
 function restore(): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null;
-    if (!v || (v.language !== 'Kikuyu' && v.language !== 'Kiswahili')) return start;
+    if (!v || !isLanguage(v.language)) return start;
     return {
       language: v.language,
+      languages: [
+        ...new Set([
+          ...(Array.isArray(v.languages)
+            ? v.languages.filter(isLanguage)
+            : (start.languages ?? [])),
+          v.language,
+        ]),
+      ],
+      joined: Array.isArray(v.joined) ? v.joined.filter(isLanguage) : [],
+      draftTimes:
+        v.draftTimes && typeof v.draftTimes === 'object'
+          ? Object.fromEntries(Object.entries(v.draftTimes).filter(([, at]) => validTime(at)))
+          : {},
+      voiceEvents: Array.isArray(v.voiceEvents)
+        ? v.voiceEvents
+            .filter(
+              (event) =>
+                event &&
+                typeof event.id === 'string' &&
+                isLanguage(event.language) &&
+                validTime(event.at)
+            )
+            .slice(-100)
+        : [],
       format: v.format === 'voice' ? 'voice' : 'text',
-      voiceIndex: {
-        Kikuyu: v.voiceIndex?.Kikuyu === 1 ? 1 : 0,
-        Kiswahili: v.voiceIndex?.Kiswahili === 1 ? 1 : 0,
-      },
+      voiceIndex: Object.fromEntries(
+        allLanguages.map((name) => [name, v.voiceIndex?.[name] === 1 ? 1 : 0])
+      ),
       remember: v.remember !== false,
       grant: v.remember !== false && v.grant === true,
       entries: Array.isArray(v.entries)
@@ -79,7 +139,7 @@ function restore(): Saved {
                 typeof e.answer === 'string' &&
                 ['In review', 'Accepted', 'Needs a fix'].includes(e.status)
             )
-            .slice(0, 6)
+            .slice(0, 12)
         : [],
       drafts:
         v.drafts && typeof v.drafts === 'object' && !Array.isArray(v.drafts)
@@ -111,7 +171,6 @@ const quiet = 'text-sm leading-relaxed text-muted-foreground';
 const tabs = [
   { id: 'task', label: 'Contribute', icon: PencilLine },
   { id: 'activity', label: 'My activity', icon: Heart },
-  { id: 'languages', label: 'Languages', icon: Globe },
 ] as const;
 
 export default function ChangaWorkshop() {
@@ -124,6 +183,9 @@ export default function ChangaWorkshop() {
   const [submitted, setSubmitted] = useState('');
   const [feedback, setFeedback] = useState('');
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [activityScope, setActivityScope] = useState<'all' | 'current'>('all');
   const [recording, setRecording] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
@@ -145,6 +207,9 @@ export default function ChangaWorkshop() {
   }, [submitted]);
 
   const { language, entries, drafts, grant, remember } = saved;
+  const myLanguages = saved.languages ?? start.languages ?? ['Kikuyu'];
+  const canAdd = allLanguages.filter((name) => !myLanguages.includes(name));
+  const isJoined = saved.joined?.includes(language) ?? false;
   const mode = saved.format ?? 'text';
   const voiceIndex = saved.voiceIndex?.[language] ?? 0;
   const setMode = (format: 'text' | 'voice') => setSaved((s) => ({ ...s, format }));
@@ -158,10 +223,7 @@ export default function ChangaWorkshop() {
     (entry) => entry.key.startsWith(language + ':') && entry.status === 'Accepted'
   ).length;
   const reviewed = initialAccepted + accepted;
-  const voicePrompts =
-    language === 'Kikuyu'
-      ? ['Wi mwega?', 'Nĩ wega.']
-      : ['Tutakutana kesho.', 'Asante kwa msaada wako.'];
+  const voicePrompts = voiceLines[language];
   const voicePrompt = voicePrompts[voiceIndex % voicePrompts.length];
 
   function goto(next: Tab) {
@@ -179,9 +241,39 @@ export default function ChangaWorkshop() {
     setOffset(0);
   }
   function changeLanguage(value: Language) {
-    setSaved((s) => ({ ...s, language: value }));
+    setSaved((s) => ({
+      ...s,
+      language: value,
+      languages: [...new Set([...(s.languages ?? start.languages ?? []), value])],
+    }));
     setLanguageOpen(false);
     resetTask();
+  }
+  function addLanguage(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const next = new FormData(e.currentTarget).get('addLanguage');
+    if (!isLanguage(next) || !canAdd.includes(next)) return;
+    changeLanguage(next);
+    setAddOpen(false);
+    setFeedback(next + ' added to your contribution languages.');
+  }
+  function recordVoicePractice() {
+    const at = Date.now();
+    setSaved((s) => ({
+      ...s,
+      voiceEvents: [
+        ...(s.voiceEvents ?? []),
+        { id: 'voice:' + crypto.randomUUID(), language, at },
+      ].slice(-100),
+    }));
+  }
+  function toggleChallenge() {
+    setSaved((s) => ({
+      ...s,
+      joined: isJoined
+        ? (s.joined ?? []).filter((name) => name !== language)
+        : [...(s.joined ?? []), language],
+    }));
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -190,13 +282,16 @@ export default function ChangaWorkshop() {
     setSaved((s) => {
       const remainingDrafts = { ...s.drafts };
       delete remainingDrafts[id];
+      const remainingTimes = { ...s.draftTimes };
+      delete remainingTimes[id];
       return {
         ...s,
         grant: s.remember && (s.grant || agreed),
         drafts: remainingDrafts,
+        draftTimes: remainingTimes,
         entries: [
           ...s.entries.filter((entry) => entry.key !== id),
-          { key: id, answer: text.trim(), status: 'In review' },
+          { key: id, answer: text.trim(), status: 'In review', at: Date.now() },
         ],
       };
     });
@@ -248,10 +343,32 @@ export default function ChangaWorkshop() {
     form.reset();
   }
 
+  const showEntry = (code: string) => activityScope === 'all' || code === language;
+  const activityEntries = entries.filter((entry) => showEntry(entry.key.split(':')[0]));
+  const events = [
+    ...activityEntries.map((entry) => ({
+      id: entry.key,
+      language: entry.key.split(':')[0],
+      status: entry.status,
+      at: validTime(entry.at) ? entry.at : undefined,
+    })),
+    ...Object.entries(drafts)
+      .filter(([id, answer]) => !!answer.trim() && showEntry(id.split(':')[0]))
+      .map(([id]) => ({
+        id: 'draft:' + id,
+        language: id.split(':')[0],
+        status: 'Draft' as const,
+        at: saved.draftTimes?.[id],
+      })),
+    ...(saved.voiceEvents ?? [])
+      .filter((event) => showEntry(event.language))
+      .map((event) => ({ ...event, status: 'Practice complete' as const })),
+  ];
+
   const navigation = (
     <nav
       aria-label="Changa workspace"
-      className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border bg-card p-1 sm:max-w-xl"
+      className="mb-4 grid grid-cols-2 gap-1 rounded-2xl border bg-card p-1 sm:max-w-xl"
     >
       {tabs.map(({ id, label, icon: Icon }) => (
         <Button
@@ -287,7 +404,7 @@ export default function ChangaWorkshop() {
           <h1 className="font-editorial text-3xl tracking-tight">Changa</h1>
           <span className="text-sm text-muted-foreground">Documenting Culture</span>
         </header>
-        {tab !== 'task' && navigation}
+        {navigation}
         {!persistent && (
           <p className="mb-3 text-sm" role="status">
             This browser can’t save practice work after you close the page.
@@ -299,7 +416,7 @@ export default function ChangaWorkshop() {
           </p>
         )}
         {tab === 'task' ? (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ">
             <section className={surface} aria-labelledby="workshop-task">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -336,8 +453,9 @@ export default function ChangaWorkshop() {
                     disabled={!ready || recording}
                     onChange={(e) => changeLanguage(e.target.value as Language)}
                   >
-                    <option>Kikuyu</option>
-                    <option>Kiswahili</option>
+                    {myLanguages.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -385,6 +503,7 @@ export default function ChangaWorkshop() {
                   prompt={voicePrompt}
                   draftKey={language + ':' + voicePrompt}
                   onRecordingChange={setRecording}
+                  onPracticeComplete={recordVoicePractice}
                   onNext={() =>
                     setSaved((s) => ({
                       ...s,
@@ -427,9 +546,7 @@ export default function ChangaWorkshop() {
                       Show one example
                     </summary>
                     <p className="pb-3 text-sm leading-relaxed text-muted-foreground">
-                      {language === 'Kikuyu'
-                        ? 'For example, “How are you?” can be “Wi mwega?” Use the words you would naturally say.'
-                        : 'For example, “We will meet tomorrow” can be “Tutakutana kesho.” Use the words you would naturally say.'}
+                      {textExamples[language]}
                     </p>
                   </details>
                   <label className="grid gap-1.5 text-sm font-medium">
@@ -444,7 +561,11 @@ export default function ChangaWorkshop() {
                       placeholder="Write it the way you’d say it."
                       onChange={(e) => {
                         const value = e.target.value;
-                        setSaved((s) => ({ ...s, drafts: { ...s.drafts, [task.id]: value } }));
+                        setSaved((s) => ({
+                          ...s,
+                          drafts: { ...s.drafts, [task.id]: value },
+                          draftTimes: { ...s.draftTimes, [task.id]: Date.now() },
+                        }));
                       }}
                     />
                   </label>
@@ -509,11 +630,7 @@ export default function ChangaWorkshop() {
                 </div>
               )}
             </section>
-            <div className="lg:col-start-1 lg:row-start-2">{navigation}</div>
-            <aside
-              aria-label="Your impact"
-              className="space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2"
-            >
+            <aside aria-label="Your impact" className="space-y-4 lg:col-start-2 lg:row-start-1 ">
               <section className={surface} aria-labelledby="workshop-goal">
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-ink">
                   <Flag size={15} aria-hidden /> Example challenge
@@ -539,6 +656,15 @@ export default function ChangaWorkshop() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   Only accepted entries move this goal. Starting count is sample data.
                 </p>
+                <Button
+                  type="button"
+                  className="mt-4 w-full justify-between"
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  onClick={() => setChallengeOpen(true)}
+                >
+                  Open example challenge <ArrowRight aria-hidden />
+                </Button>
               </section>
               <section className={surface}>
                 <h2 className="flex items-center gap-2 font-semibold">
@@ -552,194 +678,353 @@ export default function ChangaWorkshop() {
               </section>
             </aside>
           </div>
-        ) : tab === 'activity' ? (
-          <section className={surface} aria-labelledby="workshop-activity">
-            <h2
-              id="workshop-activity"
-              ref={heading}
-              tabIndex={-1}
-              className="font-display text-2xl font-semibold"
-            >
-              My activity
-            </h2>
-            <p className={'mt-2 ' + quiet}>
-              Try the review outcomes here without affecting real contributors.
-            </p>
-            {entries.length === 0 ? (
-              <p className={'my-5 ' + quiet}>
-                No practice submissions yet. Your first task is waiting.
-              </p>
-            ) : (
-              <ul className="my-5 space-y-3">
-                {entries.map((entry) => (
-                  <li key={entry.key} className="rounded-2xl border bg-background/50 p-4">
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <p className="font-medium">{entry.key.split(':')[0]}</p>
-                      <span className="rounded-full border border-primary/30 px-2 py-0.5 text-xs">
-                        {entry.status}
-                      </span>
-                    </div>
-                    <p className="mt-2 break-words text-sm">{entry.answer}</p>
-                    {entry.status === 'In review' && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => review(entry.key, 'Accepted')}
-                        >
-                          Simulate accept
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => review(entry.key, 'Needs a fix')}
-                        >
-                          Simulate request a fix
-                        </Button>
-                      </div>
-                    )}
-                    {entry.status === 'Needs a fix' && (
-                      <Button
-                        className="mt-3"
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          const next = entry.key.split(':')[0] as Language;
-                          setSaved((s) => ({
-                            ...s,
-                            language: next,
-                            drafts: {
-                              ...s.drafts,
-                              [entry.key]: s.drafts[entry.key] ?? entry.answer,
-                            },
-                          }));
-                          setEdit(entry.key);
-                          setMode('text');
-                          setSubmitted('');
-                          goto('task');
-                        }}
-                      >
-                        Edit and resubmit
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-5 shrink-0 accent-primary"
-                checked={remember}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setAgreed(false);
-                  setSaved((s) => ({ ...s, remember: checked, grant: checked && s.grant }));
-                }}
-              />
-              <span>
-                Remember private-review permission
-                <small className="mt-1 block text-muted-foreground">
-                  Off means Changa asks again next time. It doesn’t change submitted work.
-                </small>
-              </span>
-            </label>
-          </section>
         ) : (
-          <section className={surface} aria-labelledby="workshop-languages">
-            <h2
-              id="workshop-languages"
-              ref={heading}
-              tabIndex={-1}
-              className="font-display text-2xl font-semibold"
-            >
-              Bring a language to Samiati
-            </h2>
-            <p className={'mt-2 ' + quiet}>
-              A request starts the conversation. It doesn’t add a language to Chat automatically.
-            </p>
-            <dl className="my-5 grid gap-3 sm:grid-cols-3">
-              {[
-                [PencilLine, 'Text replies', 'Reviewed translations in both directions'],
-                [Mic, 'Voice input', 'Speech recognition tested with fluent speakers'],
-                [AudioLines, 'Spoken replies', 'A tested voice with explicit speaker permission'],
-              ].map(([Glyph, title, copy]) => {
-                const Icon = Glyph as typeof Mic;
-                return (
-                  <div key={String(title)} className="rounded-xl border bg-background/50 p-3">
-                    <dt className="flex items-center gap-2 text-sm font-semibold">
-                      <Icon size={16} aria-hidden />
-                      {String(title)}
-                    </dt>
-                    <dd className="mt-1 text-xs text-muted-foreground">{String(copy)}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <form onSubmit={requestLanguage} className="grid gap-4 border-t pt-5">
-              <h3 className="font-semibold">Request a language</h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-sm font-medium">
-                  Language name
-                  <input
-                    name="language"
-                    minLength={2}
-                    maxLength={60}
-                    required
-                    className={field}
-                    autoComplete="off"
-                  />
-                </label>
-                <label className="grid gap-1 text-sm font-medium">
-                  Variety or dialect (optional)
-                  <input name="variety" maxLength={60} className={field} autoComplete="off" />
-                </label>
+          <div className="space-y-4">
+            <section className={surface} aria-labelledby="workshop-activity">
+              <h2
+                id="workshop-activity"
+                ref={heading}
+                tabIndex={-1}
+                className="font-display text-2xl font-semibold"
+              >
+                My activity
+              </h2>
+              <p className={'mt-2 ' + quiet}>
+                Pick what you want to contribute to. Your progress and practice drafts stay here.
+              </p>
+            </section>
+            <section className={surface} aria-labelledby="activity-languages">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3
+                  id="activity-languages"
+                  className="flex items-center gap-2 font-display text-xl font-semibold"
+                >
+                  <Globe size={17} aria-hidden /> Contribution languages
+                </h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-expanded={addOpen}
+                  onClick={() => setAddOpen((open) => !open)}
+                >
+                  Add language
+                </Button>
               </div>
-              <label className="grid gap-1 text-sm font-medium">
-                I’d like to help as
-                <select name="role" className={field}>
-                  <option>Not now</option>
-                  <option>Contributor</option>
-                  <option>Reviewer</option>
-                  <option>Contributor and reviewer</option>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {myLanguages.map((name) => (
+                  <Button
+                    key={name}
+                    type="button"
+                    variant={language === name ? 'secondary' : 'outline'}
+                    aria-pressed={language === name}
+                    onClick={() => changeLanguage(name)}
+                  >
+                    {language === name && <Check aria-hidden />}
+                    {name}
+                  </Button>
+                ))}
+              </div>
+              {addOpen && (
+                <div className="mt-4 space-y-3 rounded-xl border p-3">
+                  {canAdd.length > 0 ? (
+                    <form className="flex flex-wrap items-end gap-2" onSubmit={addLanguage}>
+                      <label className="grid min-w-40 flex-1 gap-1 text-sm font-medium">
+                        Available practice languages
+                        <select name="addLanguage" className={field}>
+                          {canAdd.map((name) => (
+                            <option key={name}>{name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button type="submit">Add to My Activity</Button>
+                    </form>
+                  ) : (
+                    <p className={quiet}>All available practice languages are already added.</p>
+                  )}
+                  <a
+                    className="inline-flex min-h-11 items-center text-sm font-medium underline"
+                    href="#workshop-languages"
+                  >
+                    Request one that isn’t listed
+                  </a>
+                </div>
+              )}
+              <Button type="button" className="mt-4" onClick={() => goto('task')}>
+                Contribute in {language} <ArrowRight aria-hidden />
+              </Button>
+            </section>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-semibold">Your activity board</h3>
+              <label className="grid gap-1 text-xs font-medium">
+                Show activity for
+                <select
+                  className={field}
+                  value={activityScope}
+                  onChange={(e) =>
+                    setActivityScope(e.target.value === 'current' ? 'current' : 'all')
+                  }
+                >
+                  <option value="all">All my languages</option>
+                  <option value="current">{language} only</option>
                 </select>
               </label>
-              <Button type="submit" disabled={!ready} className="min-h-11 justify-self-start">
-                Save practice request
+            </div>
+            <WorkshopActivityBoard events={events} />
+            <WorkshopReminder language={language} />
+            <section className={surface} aria-labelledby="activity-challenge">
+              <h3 id="activity-challenge" className="font-display text-xl font-semibold">
+                Everyday {language}
+              </h3>
+              <p className={'mt-1 ' + quiet}>
+                {isJoined
+                  ? 'You joined this practice challenge on this device.'
+                  : 'Join the practice challenge to see a sample view of people working on the same goal.'}
+              </p>
+              <Button
+                type="button"
+                className="mt-3"
+                aria-haspopup="dialog"
+                variant="outline"
+                onClick={() => setChallengeOpen(true)}
+              >
+                View example challenge
               </Button>
-            </form>
-            {saved.requests.length > 0 && (
-              <ul className="mt-5 grid gap-2">
-                {saved.requests.map((request, i) => (
-                  <li
-                    key={request.name + ':' + request.variety + ':' + i}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm"
-                  >
-                    <span className="break-all">
-                      <strong>{request.name}</strong>
-                      {request.variety ? ' · ' + request.variety : ''} · Saved here only
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      aria-label={'Remove ' + request.name}
-                      onClick={() => {
-                        setSaved((s) => ({
-                          ...s,
-                          requests: s.requests.filter((_, index) => index !== i),
-                        }));
-                        setFeedback('Practice request removed.');
-                      }}
+            </section>
+            {isJoined && <WorkshopChallengePeers language={language} />}
+            <section className={surface} aria-labelledby="activity-submissions">
+              <h3 id="activity-submissions" className="font-display text-xl font-semibold">
+                Practice submissions
+              </h3>
+              <p className={quiet}>Try a review outcome without affecting real contributors.</p>
+              {activityEntries.length === 0 ? (
+                <p className={'my-5 ' + quiet}>
+                  No practice submissions yet. Your first task is waiting.
+                </p>
+              ) : (
+                <ul className="my-5 space-y-3">
+                  {activityEntries.map((entry) => (
+                    <li key={entry.key} className="rounded-2xl border bg-background/50 p-4">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <p className="font-medium">{entry.key.split(':')[0]}</p>
+                        <span className="rounded-full border border-primary/30 px-2 py-0.5 text-xs">
+                          {entry.status}
+                        </span>
+                      </div>
+                      <p className="mt-2 break-words text-sm">{entry.answer}</p>
+                      {entry.status === 'In review' && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => review(entry.key, 'Accepted')}
+                          >
+                            Simulate accept
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => review(entry.key, 'Needs a fix')}
+                          >
+                            Simulate request a fix
+                          </Button>
+                        </div>
+                      )}
+                      {entry.status === 'Needs a fix' && (
+                        <Button
+                          className="mt-3"
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            const next = entry.key.split(':')[0] as Language;
+                            setSaved((s) => ({
+                              ...s,
+                              language: next,
+                              drafts: {
+                                ...s.drafts,
+                                [entry.key]: s.drafts[entry.key] ?? entry.answer,
+                              },
+                            }));
+                            setEdit(entry.key);
+                            setMode('text');
+                            setSubmitted('');
+                            goto('task');
+                          }}
+                        >
+                          Edit and resubmit
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-5 shrink-0 accent-primary"
+                  checked={remember}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAgreed(false);
+                    setSaved((s) => ({ ...s, remember: checked, grant: checked && s.grant }));
+                  }}
+                />
+                <span>
+                  Remember private-review permission
+                  <small className="mt-1 block text-muted-foreground">
+                    Off means Changa asks again next time. It doesn’t change submitted work.
+                  </small>
+                </span>
+              </label>
+            </section>
+            <section
+              id="workshop-languages"
+              className={surface}
+              aria-labelledby="workshop-request-heading"
+            >
+              <h2 id="workshop-request-heading" className="font-display text-2xl font-semibold">
+                Bring a language to Samiati
+              </h2>
+              <p className={'mt-2 ' + quiet}>
+                A request starts the conversation. It doesn’t add a language to Chat automatically.
+              </p>
+              <dl className="my-5 grid gap-3 sm:grid-cols-3">
+                {[
+                  [PencilLine, 'Text replies', 'Reviewed translations in both directions'],
+                  [Mic, 'Voice input', 'Speech recognition tested with fluent speakers'],
+                  [AudioLines, 'Spoken replies', 'A tested voice with explicit speaker permission'],
+                ].map(([Glyph, title, copy]) => {
+                  const Icon = Glyph as typeof Mic;
+                  return (
+                    <div key={String(title)} className="rounded-xl border bg-background/50 p-3">
+                      <dt className="flex items-center gap-2 text-sm font-semibold">
+                        <Icon size={16} aria-hidden />
+                        {String(title)}
+                      </dt>
+                      <dd className="mt-1 text-xs text-muted-foreground">{String(copy)}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              <form onSubmit={requestLanguage} className="grid gap-4 border-t pt-5">
+                <h3 className="font-semibold">Request a language</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-sm font-medium">
+                    Language name
+                    <input
+                      name="language"
+                      minLength={2}
+                      maxLength={60}
+                      required
+                      className={field}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-sm font-medium">
+                    Variety or dialect (optional)
+                    <input name="variety" maxLength={60} className={field} autoComplete="off" />
+                  </label>
+                </div>
+                <label className="grid gap-1 text-sm font-medium">
+                  I’d like to help as
+                  <select name="role" className={field}>
+                    <option>Not now</option>
+                    <option>Contributor</option>
+                    <option>Reviewer</option>
+                    <option>Contributor and reviewer</option>
+                  </select>
+                </label>
+                <Button type="submit" disabled={!ready} className="min-h-11 justify-self-start">
+                  Save practice request
+                </Button>
+              </form>
+              {saved.requests.length > 0 && (
+                <ul className="mt-5 grid gap-2">
+                  {saved.requests.map((request, i) => (
+                    <li
+                      key={request.name + ':' + request.variety + ':' + i}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm"
                     >
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                      <span className="break-all">
+                        <strong>{request.name}</strong>
+                        {request.variety ? ' · ' + request.variety : ''} · Saved here only
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-label={'Remove ' + request.name}
+                        onClick={() => {
+                          setSaved((s) => ({
+                            ...s,
+                            requests: s.requests.filter((_, index) => index !== i),
+                          }));
+                          setFeedback('Practice request removed.');
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
         )}
       </div>
+      <Dialog open={challengeOpen} onOpenChange={setChallengeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Everyday {language}</DialogTitle>
+            <DialogDescription>
+              Practice challenge · greetings, getting around, and everyday conversation.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label className="text-sm font-semibold" htmlFor="challenge-dialog-progress">
+              {reviewed} of {goal} phrases accepted
+            </label>
+            <progress
+              id="challenge-dialog-progress"
+              value={reviewed}
+              max={goal}
+              className="block h-3 w-full accent-primary"
+            />
+            <p className={quiet}>
+              {accepted} from you. Only accepted phrases move this example goal; the starting count
+              is sample data.
+            </p>
+            <p className={quiet}>
+              Joining here is local to this browser. No profile, recording, or activity is shared.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={toggleChallenge}>
+              {isJoined ? 'Leave practice challenge' : 'Join practice challenge'}
+            </Button>
+            {isJoined && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setChallengeOpen(false);
+                  goto('activity');
+                }}
+              >
+                See challenge activity
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setChallengeOpen(false);
+                goto('task');
+              }}
+            >
+              Contribute
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

@@ -16,6 +16,7 @@ type Props = {
   draftKey: string;
   onRecordingChange: (active: boolean) => void;
   onNext: () => void;
+  onPracticeComplete?: () => void;
 };
 
 const OWNER = 'changa-workshop-practice';
@@ -27,7 +28,14 @@ export default function WorkshopVoiceTask(props: Props) {
   return <VoiceTask key={props.draftKey} {...props} />;
 }
 
-function VoiceTask({ language, prompt, draftKey, onRecordingChange, onNext }: Props) {
+function VoiceTask({
+  language,
+  prompt,
+  draftKey,
+  onRecordingChange,
+  onNext,
+  onPracticeComplete,
+}: Props) {
   const [draft, setDraft] = useState<ChangaRecordingDraft | null>(null);
   const [status, setStatus] = useState<DraftStatus>('loading');
   const [operation, setOperation] = useState<Operation>('idle');
@@ -142,8 +150,10 @@ function VoiceTask({ language, prompt, draftKey, onRecordingChange, onNext }: Pr
       setStatus('empty');
       setQuality(undefined);
       setFailed(false);
-      if (mode === 'sending') setReceipt(true);
-      else setNotice('Recording discarded from this device.');
+      if (mode === 'sending') {
+        setReceipt(true);
+        onPracticeComplete?.();
+      } else setNotice('Recording discarded from this device.');
     } catch {
       if (!active.current) return;
       setFailed(mode === 'sending');
