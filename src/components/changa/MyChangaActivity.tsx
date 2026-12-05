@@ -57,7 +57,11 @@ function ConnectedActivity({ navigate, goBack }: MyChangaActivityProps) {
 
   if (!isLoaded || isLoading)
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="min-h-screen bg-background px-4 py-6 sm:py-10"
+      >
         <div className="mx-auto max-w-xl space-y-5">
           <ChangaSectionNav pathname="/dashboard/changa-activity" />
           <p className="p-4" role="status">
@@ -68,7 +72,11 @@ function ConnectedActivity({ navigate, goBack }: MyChangaActivityProps) {
     );
   if (!user?.id || !isAuthenticated)
     return (
-      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="min-h-screen bg-background px-4 py-6 sm:py-10"
+      >
         <div className="mx-auto max-w-xl space-y-5">
           <ChangaSectionNav pathname="/dashboard/changa-activity" />
           <Card className="space-y-4 p-8">
@@ -205,7 +213,12 @@ function ActivityQuery({
           >
             ← Back
           </button>
-          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => navigate(Screen.CHANGA)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-h-11"
+            onClick={() => navigate(Screen.CHANGA)}
+          >
             Start a task <ArrowRight className="ml-2 size-4" aria-hidden="true" />
           </Button>
         </div>
@@ -308,7 +321,9 @@ function ActivityQuery({
                     >
                       {item.status === 'needs_fix'
                         ? 'Correct this contribution'
-                        : item.status === 'draft' ? 'Resume draft' : 'View contribution details'}
+                        : item.status === 'draft'
+                          ? 'Resume draft'
+                          : 'View contribution details'}
                     </button>
                     {item.correctionSuccessorId && (
                       <button

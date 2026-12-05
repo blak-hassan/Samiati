@@ -12,7 +12,13 @@ export type CorrectionRead = {
   sourceSubmissionId: Id<'changaSubmissions'>;
   currentSubmissionId: Id<'changaSubmissions'>;
   rootSubmissionId: Id<'changaSubmissions'>;
-  task: { taskId: Id<'changaTasks'>; taskType: string; languageCode: string; sourceText?: string; recordingMode?: ChangaRecordingMode };
+  task: {
+    taskId: Id<'changaTasks'>;
+    taskType: string;
+    languageCode: string;
+    sourceText?: string;
+    recordingMode?: ChangaRecordingMode;
+  };
   source: {
     revision: number;
     reviewRound: number;

@@ -13,7 +13,10 @@ import { CHANGA_SHENG_DIALECTS } from '@/lib/changa';
 import { readChangaLanguage, rememberChangaLanguage } from '@/lib/changaLanguagePreference';
 import { useChangaPilotTelemetry } from '@/hooks/useChangaPilotTelemetry';
 import { Screen } from '@/types';
-import { CHANGA_FORMAT_LABELS, type ChangaContributionFormat } from '../../../convex/changa/recordingFormats';
+import {
+  CHANGA_FORMAT_LABELS,
+  type ChangaContributionFormat,
+} from '../../../convex/changa/recordingFormats';
 import { ChangaCampaignCard } from './ChangaCampaignCard';
 import ChangaQuickTaskSession from './ChangaQuickTaskSession';
 import { ChangaRecognition } from './ChangaRecognition';
@@ -61,7 +64,10 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   );
   const [languageChanged, setLanguageChanged] = useState(false);
   const [dialect, setDialect] = useState('');
-  const [formatChoice, setFormatChoice] = useState<{ language: string; format: ChangaContributionFormat }>();
+  const [formatChoice, setFormatChoice] = useState<{
+    language: string;
+    format: ChangaContributionFormat;
+  }>();
   const [dismissedFix, setDismissedFix] = useState<string>();
   const requested = access.languages.find((value) => value === requestedLanguage);
   const defaultLanguage = requested ?? access.languages[0];
@@ -93,12 +99,23 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
   );
   const scopedLanguage = access.languages.find((value) => value === scopedCampaign?.languageCode);
   const language = campaignId ? scopedLanguage : browseLanguage;
-  const requestedFix = useQuery(api.changa.activity.getMyRequestedFix,
-    language && !campaignId && access.canWrite ? { languageCode: language, expectedClerkId: accountId } : 'skip');
-  const recordingModes = useQuery(api.changa.tasks.listRecordingModes,
-    access.audioEnabled && language && !campaignId ? { languageCode: language, expectedClerkId: accountId } : 'skip');
+  const requestedFix = useQuery(
+    api.changa.activity.getMyRequestedFix,
+    language && !campaignId && access.canWrite
+      ? { languageCode: language, expectedClerkId: accountId }
+      : 'skip'
+  );
+  const recordingModes = useQuery(
+    api.changa.tasks.listRecordingModes,
+    access.audioEnabled && language && !campaignId
+      ? { languageCode: language, expectedClerkId: accountId }
+      : 'skip'
+  );
   const selectedFormat = formatChoice?.language === language ? formatChoice?.format : undefined;
-  const format = selectedFormat === 'text' || (selectedFormat && recordingModes?.includes(selectedFormat)) ? selectedFormat : undefined;
+  const format =
+    selectedFormat === 'text' || (selectedFormat && recordingModes?.includes(selectedFormat))
+      ? selectedFormat
+      : undefined;
   const campaignClosed = !!campaignProgress && !campaignProgress.allocationOpen;
   const canBrowse = Boolean(language && (!campaignId || campaignProgress));
   const role = useQuery(
@@ -120,7 +137,11 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
     <ChangaPilotShell>
       <ChangaPilotHeader
         title="Changa"
-        description={access.audioEnabled ? 'Share the words, phrases, and pronunciations you use in your language.' : 'Share the words, phrases, and everyday expressions you use in your language.'}
+        description={
+          access.audioEnabled
+            ? 'Share the words, phrases, and pronunciations you use in your language.'
+            : 'Share the words, phrases, and everyday expressions you use in your language.'
+        }
         backHref="/dashboard"
         actions={
           <div className="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">
@@ -215,14 +236,21 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
                 value={format ?? ''}
                 onChange={(event) => {
                   const selected = event.target.value;
-                  const next = selected === 'text' ? selected : recordingModes.find((mode) => mode === selected);
+                  const next =
+                    selected === 'text'
+                      ? selected
+                      : recordingModes.find((mode) => mode === selected);
                   setFormatChoice(next ? { language, format: next } : undefined);
                 }}
                 className="min-h-11 min-w-40 rounded-xl border border-input bg-background px-3"
               >
                 <option value="">Any available format</option>
                 <option value="text">Text</option>
-                {recordingModes.map((mode) => <option key={mode} value={mode}>{CHANGA_FORMAT_LABELS[mode]}</option>)}
+                {recordingModes.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {CHANGA_FORMAT_LABELS[mode]}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -247,8 +275,21 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
           <Card className="gap-3 p-5">
             <p className="text-sm">A reviewer asked for an update to one of your contributions.</p>
             <div className="flex flex-wrap gap-2">
-              <Button asChild className="min-h-11"><Link href={`/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(requestedFix.submissionId)}`}>Make requested fix</Link></Button>
-              <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDismissedFix(requestedFix.submissionId)}>Work on another task</Button>
+              <Button asChild className="min-h-11">
+                <Link
+                  href={`/dashboard/add-contribution?correctionSubmissionId=${encodeURIComponent(requestedFix.submissionId)}`}
+                >
+                  Make requested fix
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => setDismissedFix(requestedFix.submissionId)}
+              >
+                Work on another task
+              </Button>
             </div>
           </Card>
         ) : (

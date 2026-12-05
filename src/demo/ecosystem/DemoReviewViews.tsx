@@ -35,7 +35,9 @@ const STATUS_BADGE_CLASS: Record<string, string> = {
 };
 
 function statusBadgeClass(status: string) {
-  return STATUS_BADGE_CLASS[status] ?? 'bg-secondary text-secondary-foreground border border-border';
+  return (
+    STATUS_BADGE_CLASS[status] ?? 'bg-secondary text-secondary-foreground border border-border'
+  );
 }
 
 function pendingReview(item: DemoContribution) {
@@ -110,9 +112,12 @@ function applyDemoDecision(options: {
   });
 }
 
-export function DemoReviewSessionHeader({ stats }: { stats: { reviewed: number; agreed: number } }) {
-  const agreement =
-    stats.reviewed > 0 ? Math.round((stats.agreed / stats.reviewed) * 100) : null;
+export function DemoReviewSessionHeader({
+  stats,
+}: {
+  stats: { reviewed: number; agreed: number };
+}) {
+  const agreement = stats.reviewed > 0 ? Math.round((stats.agreed / stats.reviewed) * 100) : null;
   const shown = Math.min(stats.reviewed, REVIEW_SESSION_GOAL);
   return (
     <Card className="gap-2 p-5">
@@ -136,7 +141,9 @@ export function DemoReviewSessionHeader({ stats }: { stats: { reviewed: number; 
       >
         <div
           className="h-2 rounded-full bg-primary transition-all"
-          style={{ width: `${Math.min(100, Math.round((stats.reviewed / REVIEW_SESSION_GOAL) * 100))}%` }}
+          style={{
+            width: `${Math.min(100, Math.round((stats.reviewed / REVIEW_SESSION_GOAL) * 100))}%`,
+          }}
         />
       </div>
     </Card>
@@ -191,7 +198,10 @@ export function DemoReviewCard({
 
   const openForReview = contribution.status !== 'Approved' && contribution.status !== 'Rejected';
   const feedbackReady = hasRequiredReviewFeedback(verdict, issueCodes, note);
-  const rubric = getReviewRubric(contribution.recordingMode ? 'audio_reading' : contribution.type, contribution.language);
+  const rubric = getReviewRubric(
+    contribution.recordingMode ? 'audio_reading' : contribution.type,
+    contribution.language
+  );
   const selectedVerdict = PEER_REVIEW_VERDICTS.find((item) => item.value === verdict);
 
   const toggleIssueCode = (code: string) =>
@@ -206,28 +216,37 @@ export function DemoReviewCard({
     const reviewText = note.trim() || suggestedFix.trim() || formatReviewVoteLabel(verdict);
     const reason =
       note.trim() ||
-      (issueCodes.length ? issueCodes.map(formatReviewIssueCode).join(', ') : formatReviewVoteLabel(verdict));
+      (issueCodes.length
+        ? issueCodes.map(formatReviewIssueCode).join(', ')
+        : formatReviewVoteLabel(verdict));
     const decision: DemoAuditEntry['decision'] =
-      nextStatus === 'Approved' ? 'accepted' : nextStatus === 'Needs Revision' ? 'needs_fix' : 'rejected';
-    onChange((data) => {
-      applyDemoDecision({
-        data,
-        entryId: contribution.id,
-        nextStatus,
-        reviewer: profileName,
-        reviewText,
-        decision,
-        reason,
-      });
-      const row = data.contributions.find((item) => item.id === contribution.id);
-      if (row) {
-        row.lastVerdict = verdict;
-        row.issueCodes = issueCodes.length ? [...issueCodes] : undefined;
-        row.suggestedFix = suggestedFix.trim() || undefined;
-      }
-      data.reviewStats.reviewed += 1;
-      if (verdict === 'accept') data.reviewStats.agreed += 1;
-    }, `Review recorded: ${formatReviewVoteLabel(verdict)}.`);
+      nextStatus === 'Approved'
+        ? 'accepted'
+        : nextStatus === 'Needs Revision'
+          ? 'needs_fix'
+          : 'rejected';
+    onChange(
+      (data) => {
+        applyDemoDecision({
+          data,
+          entryId: contribution.id,
+          nextStatus,
+          reviewer: profileName,
+          reviewText,
+          decision,
+          reason,
+        });
+        const row = data.contributions.find((item) => item.id === contribution.id);
+        if (row) {
+          row.lastVerdict = verdict;
+          row.issueCodes = issueCodes.length ? [...issueCodes] : undefined;
+          row.suggestedFix = suggestedFix.trim() || undefined;
+        }
+        data.reviewStats.reviewed += 1;
+        if (verdict === 'accept') data.reviewStats.agreed += 1;
+      },
+      `Review recorded: ${formatReviewVoteLabel(verdict)}.`
+    );
     setVerdict(null);
     setNote('');
     setIssueCodes([]);
@@ -304,10 +323,7 @@ export function DemoReviewCard({
         <section aria-label="Previous review notes" className="space-y-1.5">
           <h3 className="text-sm font-semibold">Previous notes</h3>
           {contribution.reviews.map((review, index) => (
-            <p
-              key={index}
-              className="rounded-xl bg-muted/40 px-3 py-2 text-xs text-foreground/90"
-            >
+            <p key={index} className="rounded-xl bg-muted/40 px-3 py-2 text-xs text-foreground/90">
               {review}
             </p>
           ))}
@@ -360,19 +376,21 @@ export function DemoReviewCard({
         <fieldset className="space-y-2">
           <legend className="text-sm font-semibold">What needs attention?</legend>
           <div role="group" aria-label="Issue chips" className="flex flex-wrap gap-2">
-            {(contribution.recordingMode ? AUDIO_REVIEW_ISSUE_CHIPS : REVIEW_ISSUE_CHIPS).map((chip) => (
-              <Button
-                key={chip.code}
-                type="button"
-                size="sm"
-                variant={issueCodes.includes(chip.code) ? 'default' : 'outline'}
-                aria-pressed={issueCodes.includes(chip.code)}
-                className="min-h-11"
-                onClick={() => toggleIssueCode(chip.code)}
-              >
-                {chip.label}
-              </Button>
-            ))}
+            {(contribution.recordingMode ? AUDIO_REVIEW_ISSUE_CHIPS : REVIEW_ISSUE_CHIPS).map(
+              (chip) => (
+                <Button
+                  key={chip.code}
+                  type="button"
+                  size="sm"
+                  variant={issueCodes.includes(chip.code) ? 'default' : 'outline'}
+                  aria-pressed={issueCodes.includes(chip.code)}
+                  className="min-h-11"
+                  onClick={() => toggleIssueCode(chip.code)}
+                >
+                  {chip.label}
+                </Button>
+              )
+            )}
           </div>
         </fieldset>
       )}
@@ -464,18 +482,22 @@ export function DemoModerationTriage({
           : template.suggestedResolution === 'needs_fix'
             ? 'Needs Revision'
             : 'Under Review';
-    const decision: DemoAuditEntry['decision'] = template.suggestedResolution ?? 'resume_peer_review';
-    onChange((data) => {
-      applyDemoDecision({
-        data,
-        entryId: entry.id,
-        nextStatus,
-        reviewer: `${profileName} (moderator)`,
-        reviewText: template.text,
-        decision,
-        reason: template.text,
-      });
-    }, `Moderation decision: ${formatModerationDecisionLabel(decision)}.`);
+    const decision: DemoAuditEntry['decision'] =
+      template.suggestedResolution ?? 'resume_peer_review';
+    onChange(
+      (data) => {
+        applyDemoDecision({
+          data,
+          entryId: entry.id,
+          nextStatus,
+          reviewer: `${profileName} (moderator)`,
+          reviewText: template.text,
+          decision,
+          reason: template.text,
+        });
+      },
+      `Moderation decision: ${formatModerationDecisionLabel(decision)}.`
+    );
   };
 
   if (!queue.length)

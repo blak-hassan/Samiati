@@ -1,6 +1,9 @@
 'use client';
 
-import { CHANGA_FORMAT_LABELS, isChangaRecordingMode } from '../../../convex/changa/recordingFormats';
+import {
+  CHANGA_FORMAT_LABELS,
+  isChangaRecordingMode,
+} from '../../../convex/changa/recordingFormats';
 
 import { Component, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -149,7 +152,8 @@ function AdminAccess({ accountId }: { accountId: string }) {
   const access = useQuery(api.changa.admin.getAccess, { expectedClerkId: accountId });
   const [selected, setSelected] = useState<Language>();
   if (!access) return <p role="status">Checking management access…</p>;
-  if (access.status !== 'ready') return <p>This account does not have challenge management access.</p>;
+  if (access.status !== 'ready')
+    return <p>This account does not have challenge management access.</p>;
   const language = selected && access.languages.includes(selected) ? selected : access.languages[0];
   if (!language) return <p>No languages are configured for this workspace.</p>;
   return (
@@ -173,7 +177,9 @@ function AdminAccess({ accountId }: { accountId: string }) {
       </Field>
       {!access.canWrite && <p role="status">Intake is closed. You can inspect existing work.</p>}
       <ChangaPilotReport accountId={accountId} />
-      {access.audioEnabled && access.canWrite && <RecordingPromptForm key={language} accountId={accountId} language={language} />}
+      {access.audioEnabled && access.canWrite && (
+        <RecordingPromptForm key={language} accountId={accountId} language={language} />
+      )}
       <AdminWorkspace
         key={language}
         accountId={accountId}
@@ -213,7 +219,10 @@ function RecordingPromptForm({ accountId, language }: { accountId: string; langu
       form.reset();
       setMessage({ text: 'Recording prompt opened for contributions.' });
     } catch {
-      setMessage({ text: 'The recording prompt could not be opened. Check the fields and try again.', error: true });
+      setMessage({
+        text: 'The recording prompt could not be opened. Check the fields and try again.',
+        error: true,
+      });
     } finally {
       lock.current = false;
       setPending(false);
@@ -231,14 +240,33 @@ function RecordingPromptForm({ accountId, language }: { accountId: string; langu
           </select>
         </Field>
         <Field label="Phrase to read or cue for the word">
-          <textarea name="prompt" required maxLength={500} className="w-full rounded-xl border bg-background p-3" />
+          <textarea
+            name="prompt"
+            required
+            maxLength={500}
+            className="w-full rounded-xl border bg-background p-3"
+          />
         </Field>
         <Field label="Contribution slots">
-          <input name="slots" type="number" min={1} max={100} defaultValue={10} required className="min-h-11 rounded-xl border bg-background px-3" />
+          <input
+            name="slots"
+            type="number"
+            min={1}
+            max={100}
+            defaultValue={10}
+            required
+            className="min-h-11 rounded-xl border bg-background px-3"
+          />
         </Field>
-        <Button type="submit" disabled={pending}>{pending ? 'Opening prompt…' : 'Open recording prompt'}</Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Opening prompt…' : 'Open recording prompt'}
+        </Button>
       </form>
-      {message && <p role={message.error ? 'alert' : 'status'} className="text-sm">{message.text}</p>}
+      {message && (
+        <p role={message.error ? 'alert' : 'status'} className="text-sm">
+          {message.text}
+        </p>
+      )}
     </Card>
   );
 }
@@ -359,7 +387,10 @@ function AdminWorkspace({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
 
-  async function run(action: () => Promise<unknown>, success: string | ((result: unknown) => string)) {
+  async function run(
+    action: () => Promise<unknown>,
+    success: string | ((result: unknown) => string)
+  ) {
     if (!canWrite || locked.current) return;
     locked.current = true;
     setBusy(true);
@@ -476,7 +507,10 @@ function AdminWorkspace({
                       ? customTitle.trim()
                       : (tpl?.title ?? '');
                   if (!finalTitle) {
-                    setMessage({ text: 'Choose a challenge title or type a custom title.', error: true });
+                    setMessage({
+                      text: 'Choose a challenge title or type a custom title.',
+                      error: true,
+                    });
                     return;
                   }
                   if (!createTaskTypes.length) {
@@ -640,7 +674,12 @@ function AdminWorkspace({
                   </div>
                   {durationPreset === 'custom' && (
                     <Field label="Custom end date & time">
-                      <Input name="customEndAt" type="datetime-local" required className="min-h-11" />
+                      <Input
+                        name="customEndAt"
+                        type="datetime-local"
+                        required
+                        className="min-h-11"
+                      />
                     </Field>
                   )}
                   <fieldset className="space-y-2 text-sm">
@@ -674,7 +713,9 @@ function AdminWorkspace({
             <Card className="gap-3 border-primary/30 bg-primary/5 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold">Next step: Add contributors to “{createdDraft.title}”</h3>
+                  <h3 className="font-semibold">
+                    Next step: Add contributors to “{createdDraft.title}”
+                  </h3>
                   <p className="text-xs text-muted-foreground">
                     Stock starter prompts, assign reviewers below, or share a direct invite link.
                   </p>
@@ -1038,7 +1079,11 @@ function AdminWorkspace({
                         </Field>
                         {campaign.endAt !== undefined && (
                           <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs">
-                            <input type="checkbox" name="clearEnd" className="size-4 accent-primary" />
+                            <input
+                              type="checkbox"
+                              name="clearEnd"
+                              className="size-4 accent-primary"
+                            />
                             Remove deadline (run until goal reached)
                           </label>
                         )}
@@ -1052,7 +1097,9 @@ function AdminWorkspace({
                     <Button
                       variant="outline"
                       className="min-h-11"
-                      disabled={readOnly || (campaign.status === 'draft' && campaign.taskCount === 0)}
+                      disabled={
+                        readOnly || (campaign.status === 'draft' && campaign.taskCount === 0)
+                      }
                       title={
                         campaign.status === 'draft' && campaign.taskCount === 0
                           ? 'Add at least one prompt before activating'
@@ -1143,92 +1190,90 @@ function AdminWorkspace({
                 </>
               )}
 
-              {canWrite &&
-                campaign.status === 'completed' &&
-                !campaign.publishedReleaseId && (
-                  <div className="border-t border-border/60 pt-3">
-                    {publishingId === campaign._id ? (
-                      <form
-                        className="space-y-2"
-                        onSubmit={(event) => {
-                          const data = formData(event);
-                          void run(
-                            async () => {
-                              const res = await publishChallengeToMaktaba({
-                                expectedClerkId: accountId,
-                                campaignId: campaign._id,
-                                releaseName: String(data.get('releaseName')),
-                                version: String(data.get('version')),
-                                releaseNotes: String(data.get('releaseNotes') ?? '') || undefined,
-                              });
-                              setPublishingId(null);
-                              return res;
-                            },
-                            (res) => {
-                              const r = res as {
-                                exportedCount: number;
-                                candidateCount: number;
-                                skippedCount: number;
-                              };
-                              return `Published to Maktaba: ${r.exportedCount} public records, ${r.candidateCount} training candidates, ${r.skippedCount} skipped.`;
-                            }
-                          );
-                        }}
-                      >
-                        <p className="text-xs font-medium">Publish accepted items to Maktaba</p>
-                        <Field label="Dataset release name">
-                          <Input
-                            name="releaseName"
-                            required
-                            maxLength={200}
-                            defaultValue={campaign.title}
-                          />
-                        </Field>
-                        <Field label="Version">
-                          <Input
-                            name="version"
-                            required
-                            maxLength={100}
-                            defaultValue={`challenge-${new Date().toISOString().slice(0, 10)}`}
-                          />
-                        </Field>
-                        <Field label="Release notes (optional)">
-                          <Textarea
-                            name="releaseNotes"
-                            rows={2}
-                            maxLength={2000}
-                            defaultValue={campaign.description}
-                          />
-                        </Field>
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="submit" size="sm" className="min-h-11" disabled={readOnly}>
-                            Publish release
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="min-h-11"
-                            onClick={() => setPublishingId(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </form>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={readOnly}
-                        onClick={() => setPublishingId(campaign._id)}
-                      >
-                        Publish accepted to Maktaba
-                      </Button>
-                    )}
-                  </div>
-                )}
+              {canWrite && campaign.status === 'completed' && !campaign.publishedReleaseId && (
+                <div className="border-t border-border/60 pt-3">
+                  {publishingId === campaign._id ? (
+                    <form
+                      className="space-y-2"
+                      onSubmit={(event) => {
+                        const data = formData(event);
+                        void run(
+                          async () => {
+                            const res = await publishChallengeToMaktaba({
+                              expectedClerkId: accountId,
+                              campaignId: campaign._id,
+                              releaseName: String(data.get('releaseName')),
+                              version: String(data.get('version')),
+                              releaseNotes: String(data.get('releaseNotes') ?? '') || undefined,
+                            });
+                            setPublishingId(null);
+                            return res;
+                          },
+                          (res) => {
+                            const r = res as {
+                              exportedCount: number;
+                              candidateCount: number;
+                              skippedCount: number;
+                            };
+                            return `Published to Maktaba: ${r.exportedCount} public records, ${r.candidateCount} training candidates, ${r.skippedCount} skipped.`;
+                          }
+                        );
+                      }}
+                    >
+                      <p className="text-xs font-medium">Publish accepted items to Maktaba</p>
+                      <Field label="Dataset release name">
+                        <Input
+                          name="releaseName"
+                          required
+                          maxLength={200}
+                          defaultValue={campaign.title}
+                        />
+                      </Field>
+                      <Field label="Version">
+                        <Input
+                          name="version"
+                          required
+                          maxLength={100}
+                          defaultValue={`challenge-${new Date().toISOString().slice(0, 10)}`}
+                        />
+                      </Field>
+                      <Field label="Release notes (optional)">
+                        <Textarea
+                          name="releaseNotes"
+                          rows={2}
+                          maxLength={2000}
+                          defaultValue={campaign.description}
+                        />
+                      </Field>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" size="sm" className="min-h-11" disabled={readOnly}>
+                          Publish release
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="min-h-11"
+                          onClick={() => setPublishingId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={readOnly}
+                      onClick={() => setPublishingId(campaign._id)}
+                    >
+                      Publish accepted to Maktaba
+                    </Button>
+                  )}
+                </div>
+              )}
             </Card>
           ))}
           {campaigns.status === 'CanLoadMore' && (
@@ -1514,8 +1559,10 @@ function AdminWorkspace({
                 {task.promptSourceText || task.promptTargetText || changaTaskLabel(task.taskType)}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {task.recordingMode ? CHANGA_FORMAT_LABELS[task.recordingMode] : changaTaskLabel(task.taskType)} · {task.targetSubmissionCount} slots ·{' '}
-                {task.targetValidationCount} reviews
+                {task.recordingMode
+                  ? CHANGA_FORMAT_LABELS[task.recordingMode]
+                  : changaTaskLabel(task.taskType)}{' '}
+                · {task.targetSubmissionCount} slots · {task.targetValidationCount} reviews
               </p>
               {canWrite && (task.status === 'open' || task.status === 'paused') && (
                 <div className="space-y-3">
@@ -1544,7 +1591,12 @@ function AdminWorkspace({
                         ))}
                       </select>
                     </Field>
-                    <Button type="submit" variant="outline" className="min-h-11" disabled={readOnly}>
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={readOnly}
+                    >
                       Save priority
                     </Button>
                   </form>
@@ -1750,8 +1802,7 @@ function AdminWorkspace({
             ) : (
               <ul className="space-y-3">
                 {escalatedData.items.map((item) => {
-                  const chosenMod =
-                    selectedModerators[item.submissionId] ?? item.assignedTo ?? '';
+                  const chosenMod = selectedModerators[item.submissionId] ?? item.assignedTo ?? '';
                   return (
                     <li key={item.assignmentId} className="space-y-2 rounded-lg border p-3 text-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1801,9 +1852,7 @@ function AdminWorkspace({
                                   assignModeratorReview({
                                     expectedClerkId: accountId,
                                     submissionId: item.submissionId,
-                                    assignedTo: chosenMod
-                                      ? (chosenMod as Id<'users'>)
-                                      : undefined,
+                                    assignedTo: chosenMod ? (chosenMod as Id<'users'>) : undefined,
                                     expectedRevision: item.revision,
                                     expectedReviewRound: item.reviewRound,
                                   }),

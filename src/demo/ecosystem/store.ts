@@ -333,8 +333,20 @@ export function seedDemoEcosystem(): DemoEcosystem {
         joined: false,
         prompts: ['How much is this?', 'Please reduce the price a little', 'Give me two kilos'],
         contributors: [
-          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 14, submitted: 15 },
-          { name: 'Otieno Odhiambo', handle: 'otieno', role: 'Reviewer', accepted: 11, submitted: 13 },
+          {
+            name: 'Wanjiku Kamau',
+            handle: 'wanjiku',
+            role: 'Moderator',
+            accepted: 14,
+            submitted: 15,
+          },
+          {
+            name: 'Otieno Odhiambo',
+            handle: 'otieno',
+            role: 'Reviewer',
+            accepted: 11,
+            submitted: 13,
+          },
           { name: 'Asha Hassan', handle: 'asha', role: 'Contributor', accepted: 9, submitted: 10 },
         ],
       },
@@ -356,8 +368,20 @@ export function seedDemoEcosystem(): DemoEcosystem {
         joined: true,
         prompts: ['Patience pays off in the end', 'Unity is strength'],
         contributors: [
-          { name: 'Amina Njeri', handle: 'amina', role: 'Contributor', accepted: 16, submitted: 17 },
-          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 15, submitted: 15 },
+          {
+            name: 'Amina Njeri',
+            handle: 'amina',
+            role: 'Contributor',
+            accepted: 16,
+            submitted: 17,
+          },
+          {
+            name: 'Wanjiku Kamau',
+            handle: 'wanjiku',
+            role: 'Moderator',
+            accepted: 15,
+            submitted: 15,
+          },
           { name: 'Faith Wambui', handle: 'faith', role: 'Reviewer', accepted: 10, submitted: 12 },
         ],
       },
@@ -380,8 +404,20 @@ export function seedDemoEcosystem(): DemoEcosystem {
         joined: false,
         prompts: ['Best friend', 'Hurry up', 'Money / cash'],
         contributors: [
-          { name: 'Musa Kariuki', handle: 'musa', role: 'Contributor', accepted: 11, submitted: 12 },
-          { name: 'Otieno Odhiambo', handle: 'otieno', role: 'Reviewer', accepted: 8, submitted: 9 },
+          {
+            name: 'Musa Kariuki',
+            handle: 'musa',
+            role: 'Contributor',
+            accepted: 11,
+            submitted: 12,
+          },
+          {
+            name: 'Otieno Odhiambo',
+            handle: 'otieno',
+            role: 'Reviewer',
+            accepted: 8,
+            submitted: 9,
+          },
         ],
       },
       {
@@ -403,9 +439,21 @@ export function seedDemoEcosystem(): DemoEcosystem {
         participants: 31,
         joined: true,
         contributors: [
-          { name: 'Amina Njeri', handle: 'amina', role: 'Contributor', accepted: 12, submitted: 12 },
+          {
+            name: 'Amina Njeri',
+            handle: 'amina',
+            role: 'Contributor',
+            accepted: 12,
+            submitted: 12,
+          },
           { name: 'Asha Hassan', handle: 'asha', role: 'Reviewer', accepted: 10, submitted: 11 },
-          { name: 'Wanjiku Kamau', handle: 'wanjiku', role: 'Moderator', accepted: 8, submitted: 8 },
+          {
+            name: 'Wanjiku Kamau',
+            handle: 'wanjiku',
+            role: 'Moderator',
+            accepted: 8,
+            submitted: 8,
+          },
         ],
       },
     ],
@@ -500,7 +548,8 @@ function hydrateDemoEcosystem(raw: DemoEcosystem): DemoEcosystem {
   const existingStarter = raw.challenges.find((item) => item.id === completedStarter?.id);
   const hydrateStarterRecords =
     hydratedChallenges.some((item) => item.id === completedStarter?.id) &&
-    (!existingStarter || (existingStarter.publishedToMaktaba && !existingStarter.publishedRecordIds));
+    (!existingStarter ||
+      (existingStarter.publishedToMaktaba && !existingStarter.publishedRecordIds));
   const contributions = hydrateStarterRecords
     ? [
         ...raw.contributions,
@@ -514,13 +563,15 @@ function hydrateDemoEcosystem(raw: DemoEcosystem): DemoEcosystem {
     contributions,
     challenges: hydratedChallenges.map((item) =>
       item.status === 'completed' && item.publishedToMaktaba && !item.publishedRecordIds
-        ? { ...item, publishedRecordIds: demoChallengeRecords(item, contributions).map(({ id }) => id) }
+        ? {
+            ...item,
+            publishedRecordIds: demoChallengeRecords(item, contributions).map(({ id }) => id),
+          }
         : item
     ),
     auditLog: Array.isArray(raw.auditLog) ? raw.auditLog : [],
     reviewStats:
-      typeof raw.reviewStats?.reviewed === 'number' &&
-      typeof raw.reviewStats?.agreed === 'number'
+      typeof raw.reviewStats?.reviewed === 'number' && typeof raw.reviewStats?.agreed === 'number'
         ? raw.reviewStats
         : { reviewed: 0, agreed: 0 },
   };
@@ -574,7 +625,8 @@ export function updateDemoEcosystem(change: (state: DemoEcosystem) => void) {
 }
 export function resetDemoEcosystem() {
   cache = seedDemoEcosystem();
-  if (typeof indexedDB !== 'undefined') void clearRecordingDrafts('demo-changa').catch(() => undefined);
+  if (typeof indexedDB !== 'undefined')
+    void clearRecordingDrafts('demo-changa').catch(() => undefined);
   try {
     localStorage.removeItem(DEMO_ECOSYSTEM_KEY);
   } catch {

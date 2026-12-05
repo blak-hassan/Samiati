@@ -1,10 +1,7 @@
 export type ChallengeTaskKind = 'lexicon_entry' | 'phrase_translation' | 'sentence_translation';
 
 export type ChallengeTypeId =
-  | 'lexicon_entry'
-  | 'phrase_translation'
-  | 'sentence_translation'
-  | 'mixed';
+  'lexicon_entry' | 'phrase_translation' | 'sentence_translation' | 'mixed';
 
 export interface ChallengeTypeOption {
   readonly id: ChallengeTypeId;
@@ -101,7 +98,11 @@ export const CHALLENGE_TEMPLATES: readonly ChallengeTemplate[] = [
       'A fast 3-day sprint collecting everyday travel, stage, fare, and street-direction expressions.',
     suggestedGoal: 40,
     suggestedDurationDays: 3,
-    samplePrompts: ['Drop me at the next stage', 'Turn left after the market', 'How much is the fare?'],
+    samplePrompts: [
+      'Drop me at the next stage',
+      'Turn left after the market',
+      'How much is the fare?',
+    ],
   },
   {
     id: 'kitchen-foods',
@@ -160,7 +161,11 @@ export const CHALLENGE_TEMPLATES: readonly ChallengeTemplate[] = [
       'Translate everyday mobile money, phone, internet, and customer-support phrases into natural speech.',
     suggestedGoal: 60,
     suggestedDurationDays: 7,
-    samplePrompts: ['Send me your phone number', 'The network is slow today', 'Confirm the transaction'],
+    samplePrompts: [
+      'Send me your phone number',
+      'The network is slow today',
+      'Confirm the transaction',
+    ],
   },
   {
     id: 'regional-dialects',
@@ -197,7 +202,11 @@ export function getChallengeTypeOption(id: ChallengeTypeId): ChallengeTypeOption
 export function inferChallengeTypeId(taskTypes: readonly string[]): ChallengeTypeId {
   if (taskTypes.length > 1) return 'mixed';
   const only = taskTypes[0];
-  if (only === 'lexicon_entry' || only === 'phrase_translation' || only === 'sentence_translation') {
+  if (
+    only === 'lexicon_entry' ||
+    only === 'phrase_translation' ||
+    only === 'sentence_translation'
+  ) {
     return only;
   }
   return 'phrase_translation';

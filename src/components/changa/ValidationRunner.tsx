@@ -27,11 +27,7 @@ import {
 } from '../../lib/changaReview';
 import { isDemoMode } from '../../lib/appMode';
 import { getProductLanguage } from '../../lib/productLanguages';
-import {
-  reviewItemKey,
-  useChangaReview,
-  type ChangaReviewMode,
-} from '../../hooks/useChangaReview';
+import { reviewItemKey, useChangaReview, type ChangaReviewMode } from '../../hooks/useChangaReview';
 import { api } from '../../../convex/_generated/api';
 import type { FunctionReturnType } from 'convex/server';
 import { ChangaSectionNav } from './ChangaSectionNav';
@@ -162,8 +158,8 @@ class ReviewQueryBoundary extends Component<{ children: ReactNode }, { failed: b
           <Card className="mx-auto max-w-lg space-y-3 p-8 text-center">
             <h1 className="text-xl font-semibold">Review information is unavailable</h1>
             <p className="text-sm text-muted-foreground">
-              We could not load this account’s review information. Retry the current screen or reload
-              to discard it.
+              We could not load this account’s review information. Retry the current screen or
+              reload to discard it.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <Button
@@ -173,11 +169,7 @@ class ReviewQueryBoundary extends Component<{ children: ReactNode }, { failed: b
               >
                 Retry loading
               </Button>
-              <Button
-                variant="ghost"
-                className="min-h-11"
-                onClick={() => window.location.reload()}
-              >
+              <Button variant="ghost" className="min-h-11" onClick={() => window.location.reload()}>
                 Reload this screen
               </Button>
             </div>
@@ -214,12 +206,12 @@ function AccountReviewWorkspace({
   const feedbackSatisfied = hasRequiredReviewFeedback(r.vote, issueCodes, r.comment);
   const canKeyboardPeerReview = Boolean(
     mode !== 'moderation' &&
-      r.selected &&
-      !r.selected.requiresModerator &&
-      r.bundle &&
-      r.canWrite &&
-      !r.pending &&
-      !r.uncertain
+    r.selected &&
+    !r.selected.requiresModerator &&
+    r.bundle &&
+    r.canWrite &&
+    !r.pending &&
+    !r.uncertain
   );
 
   useEffect(() => {
@@ -319,10 +311,9 @@ function AccountReviewWorkspace({
     } else r.loadMore();
   };
 
-  const summaryByLanguage = new Map<
-    string,
-    NonNullable<typeof r.queueSummary>[number]
-  >((r.queueSummary ?? []).map((entry) => [entry.languageCode, entry]));
+  const summaryByLanguage = new Map<string, NonNullable<typeof r.queueSummary>[number]>(
+    (r.queueSummary ?? []).map((entry) => [entry.languageCode, entry])
+  );
   const currentLangSummary = r.language ? summaryByLanguage.get(r.language) : undefined;
   const activeCampaignId = r.selectedCampaignId || campaignId || '';
   const languageQuery = r.language ? `?language=${encodeURIComponent(r.language)}` : '';
@@ -412,9 +403,14 @@ function AccountReviewWorkspace({
   const queueFilters =
     r.qualified && r.language && typeof r.setTaskTypeFilter === 'function' ? (
       <div className="space-y-2 rounded-xl border border-border/60 bg-muted/15 p-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by task type">
-          {TASK_TYPE_FILTER_OPTIONS.filter(([value]) =>
-            value !== 'audio_reading' || (r.access?.status === 'ready' && r.access.audioEnabled)
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter by task type"
+        >
+          {TASK_TYPE_FILTER_OPTIONS.filter(
+            ([value]) =>
+              value !== 'audio_reading' || (r.access?.status === 'ready' && r.access.audioEnabled)
           ).map(([value, label]) => (
             <button
               key={value || 'all'}
@@ -475,7 +471,11 @@ function AccountReviewWorkspace({
             </div>
           )}
         {mode === 'moderation' && typeof r.setTriageFilter === 'function' && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Filter moderation triage">
+          <div
+            className="flex flex-wrap items-center gap-1.5 pt-1"
+            role="group"
+            aria-label="Filter moderation triage"
+          >
             {TRIAGE_FILTER_OPTIONS.map(([value, label]) => (
               <button
                 key={value}
@@ -834,7 +834,8 @@ function AccountReviewWorkspace({
         >
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-foreground">
-              Triage queue ({availableQueue.length} {availableQueue.length === 1 ? 'item' : 'items'})
+              Triage queue ({availableQueue.length} {availableQueue.length === 1 ? 'item' : 'items'}
+              )
             </span>
             <span className="text-muted-foreground">Select any item to inspect and resolve</span>
           </div>
@@ -926,7 +927,9 @@ function AccountReviewWorkspace({
             {r.bundle.viewerRole === 'moderator' && item.requiresModerator && (
               <ModeratorContext
                 bundle={r.bundle}
-                canClaim={r.canWrite && !r.pending && !r.uncertain && typeof r.claimCurrent === 'function'}
+                canClaim={
+                  r.canWrite && !r.pending && !r.uncertain && typeof r.claimCurrent === 'function'
+                }
                 claimPending={Boolean(r.claimPending)}
                 onClaim={r.claimCurrent}
               />
@@ -1013,8 +1016,8 @@ function AccountReviewWorkspace({
             )}
             <p className="mt-4 rounded border bg-muted/30 p-3 text-xs text-muted-foreground">
               {r.bundle.recordingMode ? 'Private recording for human review.' : 'Text review only.'}{' '}
-              A recorded decision does not establish quality clearance, curation, training permission,
-              or export rights.
+              A recorded decision does not establish quality clearance, curation, training
+              permission, or export rights.
             </p>
           </>
         )}
@@ -1139,30 +1142,28 @@ function AccountReviewWorkspace({
                         ? '(Pick at least 1 tag or write a short note below)'
                         : '(Optional issue tags)'}
                     </p>
-                    <div
-                      role="group"
-                      aria-label="Issue tags"
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {(r.bundle.recordingMode ? AUDIO_REVIEW_ISSUE_CHIPS : REVIEW_ISSUE_CHIPS).map((chip) => {
-                        const active = issueCodes.includes(chip.code);
-                        return (
-                          <button
-                            key={chip.code}
-                            type="button"
-                            aria-pressed={active}
-                            disabled={r.pending || r.uncertain || !r.canWrite}
-                            onClick={() => r.toggleIssueCode(chip.code)}
-                            className={`inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
-                              active
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                            }`}
-                          >
-                            {chip.label}
-                          </button>
-                        );
-                      })}
+                    <div role="group" aria-label="Issue tags" className="flex flex-wrap gap-1.5">
+                      {(r.bundle.recordingMode ? AUDIO_REVIEW_ISSUE_CHIPS : REVIEW_ISSUE_CHIPS).map(
+                        (chip) => {
+                          const active = issueCodes.includes(chip.code);
+                          return (
+                            <button
+                              key={chip.code}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={r.pending || r.uncertain || !r.canWrite}
+                              onClick={() => r.toggleIssueCode(chip.code)}
+                              className={`inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                              }`}
+                            >
+                              {chip.label}
+                            </button>
+                          );
+                        }
+                      )}
                     </div>
                   </div>
                 )}
@@ -1221,7 +1222,11 @@ function AccountReviewWorkspace({
                     />
                     <span>
                       <strong className="text-foreground">
-                        Finalize immediately ({r.bundle.viewerRole === 'expert' ? 'Verified Expert' : 'Language Moderator'} authority)
+                        Finalize immediately (
+                        {r.bundle.viewerRole === 'expert'
+                          ? 'Verified Expert'
+                          : 'Language Moderator'}{' '}
+                        authority)
                       </strong>{' '}
                       — settle uncontested items in 1 review (splits still go to moderation).
                     </span>
@@ -1272,9 +1277,7 @@ function AccountReviewWorkspace({
                     <span>Unsure or needs special review? Escalate to a language moderator</span>
                   </summary>
                   <div className="mt-3 space-y-2">
-                    <Label htmlFor="escalation-reason">
-                      Escalation reason (1–1000 characters)
-                    </Label>
+                    <Label htmlFor="escalation-reason">Escalation reason (1–1000 characters)</Label>
                     <Textarea
                       id="escalation-reason"
                       disabled={r.pending || r.uncertain || !r.canWrite}
@@ -1434,11 +1437,7 @@ function ModeratorContext({
             disabled={claimPending}
             onClick={() => void onClaim(!assignedToMe)}
           >
-            {claimPending
-              ? 'Updating…'
-              : assignedToMe
-                ? 'Release to open queue'
-                : 'Claim for me'}
+            {claimPending ? 'Updating…' : assignedToMe ? 'Release to open queue' : 'Claim for me'}
           </Button>
         )}
       </div>
@@ -1477,11 +1476,12 @@ function ModeratorContext({
             Peer & Expert Votes ({bundle.votes.length})
           </p>
           {bundle.votes.map((entry, i) => (
-            <div className="rounded-lg border border-border/60 bg-background/80 p-2.5 text-sm" key={i}>
+            <div
+              className="rounded-lg border border-border/60 bg-background/80 p-2.5 text-sm"
+              key={i}
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">
-                  Vote: {formatReviewVoteLabel(entry.vote)}
-                </span>
+                <span className="font-medium">Vote: {formatReviewVoteLabel(entry.vote)}</span>
                 {'validatorRole' in entry && entry.validatorRole && (
                   <span className="rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">
                     {entry.validatorRole}

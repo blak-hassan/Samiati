@@ -5,15 +5,7 @@ import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { Screen } from '@/types';
-import {
-  ArrowLeft,
-  Filter,
-  Loader2,
-  Search,
-  SearchX,
-  ShieldAlert,
-  StickyNote,
-} from 'lucide-react';
+import { ArrowLeft, Filter, Loader2, Search, SearchX, ShieldAlert, StickyNote } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import { isDemoMode } from '@/lib/appMode';
 import { changaTaskShortLabel } from '@/lib/changa';
@@ -215,11 +207,7 @@ function ConnectedAuditLogContent({
             </div>
           )}
         </div>
-        <div
-          role="group"
-          aria-label="Filter by decision type"
-          className="flex flex-wrap gap-1.5"
-        >
+        <div role="group" aria-label="Filter by decision type" className="flex flex-wrap gap-1.5">
           {DECISION_FILTER_OPTIONS.map((opt) => (
             <button
               key={opt.key}

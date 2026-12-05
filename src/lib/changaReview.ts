@@ -1,10 +1,5 @@
 export type PeerReviewVerdict =
-  | 'accept'
-  | 'minor_fix'
-  | 'reject'
-  | 'wrong_language'
-  | 'duplicate'
-  | 'unsafe';
+  'accept' | 'minor_fix' | 'reject' | 'wrong_language' | 'duplicate' | 'unsafe';
 
 export type ReviewIssueChipCode =
   | 'spelling_orthography'
@@ -269,10 +264,7 @@ const DECISION_LABELS: Record<string, string> = {
   resume_peer_review: 'Resumed peer review',
 };
 
-export function formatModerationDecisionLabel(
-  decision: string,
-  resolution?: string
-): string {
+export function formatModerationDecisionLabel(decision: string, resolution?: string): string {
   if (resolution && DECISION_LABELS[resolution]) return DECISION_LABELS[resolution];
   return DECISION_LABELS[decision] ?? decision.replaceAll('_', ' ');
 }

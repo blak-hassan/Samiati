@@ -26,7 +26,9 @@ function RedirectContent({
   if (campaignId && !propose) nextParams.set('campaignId', campaignId);
   if (propose) nextParams.set('propose', '1');
   const query = nextParams.toString();
-  const destination = query ? `/dashboard/changa-campaigns?${query}` : '/dashboard/changa-campaigns';
+  const destination = query
+    ? `/dashboard/changa-campaigns?${query}`
+    : '/dashboard/changa-campaigns';
 
   useEffect(() => {
     router.replace(destination);

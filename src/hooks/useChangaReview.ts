@@ -62,7 +62,9 @@ type Session = {
 };
 
 const EMPTY_LANGUAGES: readonly string[] = [];
-export const reviewItemKey = (item: Pick<QueueItem, '_id' | 'revision' | 'reviewRound' | 'requiresModerator'>) =>
+export const reviewItemKey = (
+  item: Pick<QueueItem, '_id' | 'revision' | 'reviewRound' | 'requiresModerator'>
+) =>
   `${item._id}|${item.revision}|${item.reviewRound}|${item.requiresModerator ? 'moderation' : 'peer'}`;
 const keyFor = reviewItemKey;
 const opaqueKey = () =>
@@ -176,7 +178,9 @@ export function useChangaReview(
           expectedClerkId: actor,
           languageCode: language as (typeof languages)[number],
           moderationOnly: mode === 'moderation',
-          ...(effectiveCampaignId ? { campaignId: effectiveCampaignId as Id<'changaCampaigns'> } : {}),
+          ...(effectiveCampaignId
+            ? { campaignId: effectiveCampaignId as Id<'changaCampaigns'> }
+            : {}),
           ...(taskTypeFilter ? { taskType: taskTypeFilter } : {}),
           ...(mode === 'moderation' && triageFilter && triageFilter !== 'all'
             ? { triageFilter }
@@ -540,15 +544,15 @@ export function useChangaReview(
       const capturedLanguage = language;
       const capturedItem = selected;
       const capturedForm = form;
-      const capturedDirectFinalize = canDirectFinalize && (capturedForm.finalizeImmediately ?? true);
+      const capturedDirectFinalize =
+        canDirectFinalize && (capturedForm.finalizeImmediately ?? true);
       const mergedIssueCodes = Array.from(
         new Set([
           ...(['wrong_language', 'duplicate', 'unsafe'].includes(value) ? [value] : []),
           ...capturedForm.issueCodes,
         ])
       );
-      const trimmedSuggestion =
-        value === 'minor_fix' ? capturedForm.suggestedFix.trim() : '';
+      const trimmedSuggestion = value === 'minor_fix' ? capturedForm.suggestedFix.trim() : '';
       const signature = JSON.stringify([
         kind,
         capturedActor,
@@ -625,11 +629,11 @@ export function useChangaReview(
                   ...prior,
                   reviewed: new Set(prior.reviewed).add(capturedKey),
                   sessionReviewedCount:
-                    kind === 'escalate' ? prior.sessionReviewedCount : prior.sessionReviewedCount + 1,
+                    kind === 'escalate'
+                      ? prior.sessionReviewedCount
+                      : prior.sessionReviewedCount + 1,
                   fastSubmitStreak:
-                    kind === 'vote' && dwellMs < 1500
-                      ? prior.fastSubmitStreak + 1
-                      : 0,
+                    kind === 'vote' && dwellMs < 1500 ? prior.fastSubmitStreak + 1 : 0,
                   activeKey: '',
                   formKey: '',
                   form: emptyForm(),
@@ -810,8 +814,7 @@ export function useChangaReview(
     setFinalizeImmediately,
     sessionReviewedCount: current.sessionReviewedCount,
     fastClickWarning: current.fastSubmitStreak >= 3,
-    submitVote: (value: Verdict | null) =>
-      value ? execute('vote', value) : Promise.resolve(),
+    submitVote: (value: Verdict | null) => (value ? execute('vote', value) : Promise.resolve()),
     escalate: () => execute('escalate', 'escalate'),
     resolve: (value: string) => execute('resolve', value),
     skipCurrent,

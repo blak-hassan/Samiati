@@ -69,7 +69,9 @@ function DemoChallengeMaktabaAction({
   if (records.length === 0) {
     return (
       <span className="text-sm text-muted-foreground">
-        {challenge.publishedToMaktaba ? 'Dataset has no available records.' : 'No records available to publish.'}
+        {challenge.publishedToMaktaba
+          ? 'Dataset has no available records.'
+          : 'No records available to publish.'}
       </span>
     );
   }
@@ -77,7 +79,12 @@ function DemoChallengeMaktabaAction({
     return (
       <Button asChild variant="outline" size="sm" className="min-h-11">
         <Link
-          href={maktabaHref({ category: 'datasets', search: '', language: 'all', dataset: challenge.id })}
+          href={maktabaHref({
+            category: 'datasets',
+            search: '',
+            language: 'all',
+            dataset: challenge.id,
+          })}
         >
           View dataset in Maktaba
         </Link>
@@ -128,11 +135,12 @@ function ChallengeInvitePanel({
 }) {
   const [copied, setCopied] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
-  const [selectedRole, setSelectedRole] =
-    useState<DemoChallengeContributor['role']>('Contributor');
+  const [selectedRole, setSelectedRole] = useState<DemoChallengeContributor['role']>('Contributor');
   const [customHandle, setCustomHandle] = useState('');
 
-  const existingHandles = new Set((challenge.contributors ?? []).map((c) => c.handle.toLowerCase()));
+  const existingHandles = new Set(
+    (challenge.contributors ?? []).map((c) => c.handle.toLowerCase())
+  );
   const query = memberSearch.trim().toLowerCase();
   const matchingMembers = DEMO_COMMUNITY_MEMBERS.filter(
     (member) =>
