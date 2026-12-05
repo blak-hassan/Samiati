@@ -118,6 +118,7 @@ export const correctionRefs = {
         revision: number;
         reviewRound: number;
         updatedAt: number;
+        submittedAt?: number;
         previewText?: string;
         correctionSuccessorId?: Id<'changaSubmissions'>;
       }>;

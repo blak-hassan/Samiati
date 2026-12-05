@@ -38,9 +38,34 @@ function dayKey(date: Date) {
   return [date.getFullYear(), date.getMonth(), date.getDate()].join('-');
 }
 
-export default function WorkshopActivityBoard({ events }: { events: WorkshopActivityEvent[] }) {
+export default function WorkshopActivityBoard({
+  events,
+  language,
+  weeklyGoal = 3,
+  onNextTask,
+  nextTaskLabel,
+  practice = true,
+}: {
+  events: WorkshopActivityEvent[];
+  language?: string;
+  weeklyGoal?: number;
+  onNextTask?: () => void;
+  nextTaskLabel?: string;
+  practice?: boolean;
+}) {
   const [selectedDay, setSelectedDay] = useState<string>();
-  const today = new Date();
+  const now = new Date();
+  const today = new Date(now);
+  const weekStart = new Date(today);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  const weekGoal = Number.isFinite(weeklyGoal) ? Math.max(1, Math.floor(weeklyGoal)) : 3;
+  const byLanguage = new Map<string, number>();
+  const practiced = new Set<string>();
+  if (language) byLanguage.set(language, 0);
+  let voicePractices = 0;
   today.setHours(12, 0, 0, 0);
   const days = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(today);
@@ -51,6 +76,8 @@ export default function WorkshopActivityBoard({ events }: { events: WorkshopActi
   const totals = { Submitted: 0, Accepted: 0, 'Awaiting review': 0, 'Needs a fix': 0 };
   let undated = 0;
   for (const event of events) {
+    if (event.status !== 'Draft') practiced.add(event.language);
+    if (event.status === 'Practice complete') voicePractices++;
     if (event.status !== 'Draft' && event.status !== 'Practice complete') {
       totals.Submitted++;
       if (event.status === 'In review') totals['Awaiting review']++;
@@ -61,7 +88,34 @@ export default function WorkshopActivityBoard({ events }: { events: WorkshopActi
       continue;
     }
     daysByKey.get(dayKey(new Date(event.at)))?.entries.push(event);
+    if (event.status !== 'Draft' && event.at >= +weekStart && event.at <= +now) {
+      byLanguage.set(event.language, (byLanguage.get(event.language) ?? 0) + 1);
+    }
   }
+  const milestones = [
+    {
+      label: 'First submission',
+      met: totals.Submitted > 0,
+      next: practice ? 'Send a text contribution.' : 'Send your first contribution.',
+    },
+    {
+      label: 'First accepted contribution',
+      met: totals.Accepted > 0,
+      next: practice
+        ? 'Get a text contribution accepted in practice review.'
+        : 'Get your first contribution accepted by a reviewer.',
+    },
+    {
+      label: 'First voice practice',
+      met: voicePractices > 0,
+      next: 'Complete a voice practice task.',
+    },
+    {
+      label: 'Two languages',
+      met: practiced.size >= 2,
+      next: 'Complete a task in a second language.',
+    },
+  ].filter(({ label }) => practice || label !== 'First voice practice');
   const latest = days[days.length - 1];
   const selected =
     (selectedDay && daysByKey.get(selectedDay)) ||
@@ -69,13 +123,77 @@ export default function WorkshopActivityBoard({ events }: { events: WorkshopActi
     latest;
 
   return (
-    <section aria-label="Personal practice activity board" className="space-y-4">
+    <section
+      aria-label={
+        practice ? 'Personal practice activity board' : 'Personal contribution activity board'
+      }
+      className="space-y-4"
+    >
       <div>
         <h2 className="font-display text-xl font-semibold">Your activity board</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your practice contributions and review progress in this preview.
+          {practice
+            ? 'Your practice contributions and review progress in this preview.'
+            : 'Your contributions and review progress.'}
         </p>
       </div>
+      <section
+        aria-label="Weekly goals by language"
+        className="space-y-4 rounded-2xl border bg-card p-4 sm:p-5"
+      >
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h3 className="font-semibold">This week’s goals</h3>
+          <p className="text-xs text-muted-foreground">
+            {rangeLabel.format(weekStart)} to {rangeLabel.format(weekEnd)}
+          </p>
+        </header>
+        <p className="text-sm text-muted-foreground">
+          Aim for {weekGoal} completed {weekGoal === 1 ? 'task' : 'tasks'} per language.{' '}
+          {practice
+            ? 'Submitted text and finished voice practice count.'
+            : 'Submitted contributions count.'}{' '}
+          Drafts don’t.
+        </p>
+        {byLanguage.size ? (
+          <ul className="space-y-3">
+            {[...byLanguage].map(([item, count]) => (
+              <li key={item} className="space-y-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+                  <span className="min-w-0 font-medium">{item}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {count} of {weekGoal} completed{count >= weekGoal ? ' · Goal reached' : ''}
+                  </span>
+                </div>
+                <progress
+                  aria-label={`${item} weekly progress`}
+                  max={weekGoal}
+                  value={Math.min(count, weekGoal)}
+                  className="block h-2 w-full overflow-hidden rounded-full border-0 bg-muted accent-primary [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-xl bg-muted/40 p-3 text-sm text-muted-foreground">
+            No goals have progress yet. Finish a task to see your language here.
+          </p>
+        )}
+        {onNextTask && (
+          <button
+            type="button"
+            onClick={onNextTask}
+            className="min-h-11 w-full rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
+          >
+            {nextTaskLabel ??
+              (practiced.size
+                ? 'Do another task'
+                : practice
+                  ? 'Start a practice task'
+                  : 'Start a task')}
+          </button>
+        )}
+      </section>
+      <h3 className="font-semibold">Review status</h3>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         {Object.entries(totals).map(([label, count]) => (
           <div key={label} className="rounded-xl border bg-card px-3 py-3 sm:px-4">
@@ -145,7 +263,11 @@ export default function WorkshopActivityBoard({ events }: { events: WorkshopActi
                 ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-muted-foreground">No practice activity on this day.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {practice
+                ? 'No practice activity on this day.'
+                : 'No contribution activity on this day.'}
+            </p>
           )}
         </div>
         {undated > 0 && (
@@ -155,9 +277,33 @@ export default function WorkshopActivityBoard({ events }: { events: WorkshopActi
           </p>
         )}
       </section>
+      <section
+        aria-label={practice ? 'Practice milestones' : 'Contribution milestones'}
+        className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5"
+      >
+        <h3 className="font-semibold">Milestones</h3>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {milestones.map(({ label, met, next }) => (
+            <li key={label} className="space-y-1 rounded-xl border p-3">
+              <p className="text-sm font-medium">{label}</p>
+              <p
+                className={
+                  met
+                    ? 'text-xs font-semibold text-emerald-800 dark:text-emerald-300'
+                    : 'text-xs text-muted-foreground'
+                }
+              >
+                {met ? 'Reached' : next}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
       {!events.length && (
         <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          Complete a practice task to start building your activity history.
+          {practice
+            ? 'Complete a practice task to start building your activity history.'
+            : 'Your first saved draft or submission will appear here.'}
         </p>
       )}
     </section>

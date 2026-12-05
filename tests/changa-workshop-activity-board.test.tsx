@@ -79,4 +79,65 @@ describe('Changa workshop activity board', () => {
     expect(host.querySelector('[aria-live]')?.textContent).not.toContain('Somali');
     expect(host.querySelector('[aria-live]')?.textContent).not.toContain('Kiswahili');
   });
+
+  it('shows this week’s goals by language, an honest milestone state, and a next-task action', () => {
+    const next = vi.fn();
+    const events: WorkshopActivityEvent[] = [
+      { id: 'accepted', language: 'Kiswahili', status: 'Accepted', at: +now },
+      { id: 'voice', language: 'Kiswahili', status: 'Practice complete', at: +now },
+      { id: 'review', language: 'Dholuo', status: 'In review', at: +new Date(2026, 10, 30, 0, 0) },
+      {
+        id: 'last-week',
+        language: 'Sheng',
+        status: 'Accepted',
+        at: +new Date(2026, 10, 29, 23, 59),
+      },
+      { id: 'undated', language: 'Kikuyu', status: 'Accepted' },
+      { id: 'draft', language: 'Somali', status: 'Draft', at: +now },
+    ];
+    act(() =>
+      root.render(
+        <WorkshopActivityBoard events={events} language="Kamba" weeklyGoal={2} onNextTask={next} />
+      )
+    );
+    const goals = host.querySelector('[aria-label="Weekly goals by language"]')!;
+    expect(
+      goals.querySelector('progress[aria-label="Kiswahili weekly progress"]')?.getAttribute('value')
+    ).toBe('2');
+    expect(
+      goals.querySelector('progress[aria-label="Dholuo weekly progress"]')?.getAttribute('value')
+    ).toBe('1');
+    expect(
+      goals.querySelector('progress[aria-label="Kamba weekly progress"]')?.getAttribute('value')
+    ).toBe('0');
+    expect(goals.textContent).toContain('Goal reached');
+    expect(goals.textContent).not.toMatch(/Sheng|Kikuyu|Somali/);
+    expect(host.querySelector('[aria-label="Practice milestones"]')?.textContent).toContain(
+      'First voice practiceReached'
+    );
+    act(() => goals.querySelector('button')?.click());
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses live contribution copy and a caller-provided action without practice milestones', () => {
+    const next = vi.fn();
+    act(() =>
+      root.render(
+        <WorkshopActivityBoard
+          events={[]}
+          language="Kiswahili"
+          practice={false}
+          nextTaskLabel="Resume your draft"
+          onNextTask={next}
+        />
+      )
+    );
+    const board = host.querySelector('[aria-label="Personal contribution activity board"]')!;
+    expect(board.textContent).not.toMatch(/practice|preview/i);
+    const action = Array.from(board.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Resume your draft'
+    );
+    act(() => action?.click());
+    expect(next).toHaveBeenCalledTimes(1);
+  });
 });

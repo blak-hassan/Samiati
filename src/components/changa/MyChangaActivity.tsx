@@ -19,6 +19,10 @@ import { ChangaReviewUpdates } from './ChangaRecognition';
 import { ChangaSectionNav } from './ChangaSectionNav';
 import { changaLanguageName } from './ChangaPilotView';
 import { cn } from '@/lib/utils';
+import { ChangaContributionTabs } from './ChangaContributionTabs';
+import ConnectedActivityWorkspace from './ConnectedActivityWorkspace';
+
+const EDITOR_ACTIVITY_ENABLED = process.env.NEXT_PUBLIC_SAMIATI_CHANGA_ACTIVITY_BOARD === '1';
 
 type ActivityFilter = 'all' | 'needs_fix' | 'in_validation' | 'accepted';
 
@@ -180,19 +184,23 @@ function ActivityQuery({
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<ActivityFilter>('all');
+  const [language, setLanguage] = useState<string>();
   const { results, status, loadMore } = usePaginatedQuery(
     correctionRefs.history,
     { expectedClerkId: accountId },
     { initialNumItems: 100 }
   );
-  const needsFixCount = results.filter((item) => item.status === 'needs_fix').length;
-  const awaitingCount = results.filter(
+  const scopedResults = language
+    ? results.filter((item) => item.languageCode === language)
+    : results;
+  const needsFixCount = scopedResults.filter((item) => item.status === 'needs_fix').length;
+  const awaitingCount = scopedResults.filter(
     (item) => item.status === 'in_validation' || item.status === 'submitted'
   ).length;
-  const acceptedCount = results.filter(
+  const acceptedCount = scopedResults.filter(
     (item) => item.status === 'validated' || item.status === 'curated'
   ).length;
-  const visibleResults = results.filter((item) => {
+  const visibleResults = scopedResults.filter((item) => {
     if (filter === 'all') return true;
     if (filter === 'needs_fix') return item.status === 'needs_fix';
     if (filter === 'in_validation')
@@ -204,6 +212,9 @@ function ActivityQuery({
     <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-6 sm:py-10">
       <div className="mx-auto max-w-xl space-y-5">
         <ChangaSectionNav pathname="/dashboard/changa-activity" />
+        {EDITOR_ACTIVITY_ENABLED && (
+          <ChangaContributionTabs active="activity" language={language} />
+        )}
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -217,7 +228,7 @@ function ActivityQuery({
             variant="ghost"
             size="sm"
             className="min-h-11"
-            onClick={() => navigate(Screen.CHANGA)}
+            onClick={() => navigate(Screen.CHANGA, language ? { language } : undefined)}
           >
             Start a task <ArrowRight className="ml-2 size-4" aria-hidden="true" />
           </Button>
@@ -225,16 +236,25 @@ function ActivityQuery({
         <div>
           <h1 className="text-2xl font-bold">My Changa activity</h1>
           <p className="text-sm text-muted-foreground">
-            {results.length} loaded contribution{results.length === 1 ? '' : 's'}. Counts describe
-            rows loaded so far.
+            {scopedResults.length} loaded contribution{scopedResults.length === 1 ? '' : 's'}.
+            Counts describe rows loaded so far.
           </p>
         </div>
+        {EDITOR_ACTIVITY_ENABLED && (
+          <ConnectedActivityWorkspace
+            accountId={accountId}
+            rows={results}
+            loading={status === 'LoadingFirstPage'}
+            hasMore={status === 'CanLoadMore' || status === 'LoadingMore'}
+            onLanguage={setLanguage}
+          />
+        )}
         <ChangaReviewUpdates accountId={accountId} />
-        {results.length > 0 && (
+        {scopedResults.length > 0 && (
           <div role="group" aria-label="Filter your contributions" className="flex flex-wrap gap-2">
             {(
               [
-                ['all', `All (${results.length})`],
+                ['all', `All (${scopedResults.length})`],
                 ['needs_fix', `Needs a fix (${needsFixCount})`],
                 ['in_validation', `Awaiting review (${awaitingCount})`],
                 ['accepted', `Accepted (${acceptedCount})`],
@@ -264,10 +284,12 @@ function ActivityQuery({
             <Loader2 className="mx-auto size-6 animate-spin" />
             <p role="status">Loading your activity…</p>
           </Card>
-        ) : results.length === 0 ? (
+        ) : scopedResults.length === 0 ? (
           <Card className="space-y-3 p-8 text-center">
             <h2 className="text-lg font-semibold">No contributions yet</h2>
-            <Button onClick={() => navigate(Screen.CHANGA)}>Start your first task</Button>
+            <Button onClick={() => navigate(Screen.CHANGA, language ? { language } : undefined)}>
+              Start your first task
+            </Button>
           </Card>
         ) : visibleResults.length === 0 ? (
           <Card className="space-y-3 p-6 text-center">

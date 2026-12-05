@@ -418,6 +418,7 @@ export default function ChangaWorkshop() {
         {tab === 'task' ? (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ">
             <section className={surface} aria-labelledby="workshop-task">
+              <WorkshopReminder language={language} cueOnly />
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-ink">
@@ -753,8 +754,7 @@ export default function ChangaWorkshop() {
                 Contribute in {language} <ArrowRight aria-hidden />
               </Button>
             </section>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-xl font-semibold">Your activity board</h3>
+            <div className="flex justify-end">
               <label className="grid gap-1 text-xs font-medium">
                 Show activity for
                 <select
@@ -769,7 +769,21 @@ export default function ChangaWorkshop() {
                 </select>
               </label>
             </div>
-            <WorkshopActivityBoard events={events} />
+            <WorkshopActivityBoard
+              events={events}
+              language={language}
+              weeklyGoal={5}
+              nextTaskLabel={
+                available.length
+                  ? 'Continue with a short text task'
+                  : 'Continue with a short voice task'
+              }
+              onNextTask={() => {
+                resetTask();
+                setMode(available.length ? 'text' : 'voice');
+                goto('task');
+              }}
+            />
             <WorkshopReminder language={language} />
             <section className={surface} aria-labelledby="activity-challenge">
               <h3 id="activity-challenge" className="font-display text-xl font-semibold">

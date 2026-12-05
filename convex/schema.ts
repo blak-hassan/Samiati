@@ -440,6 +440,18 @@ export default defineSchema({
     .index('by_language_status_endAt', ['languageCode', 'status', 'endAt'])
     .index('by_language_status', ['languageCode', 'status']),
 
+  changaCampaignMemberships: defineTable({
+    campaignId: v.id('changaCampaigns'),
+    userId: v.id('users'),
+    joinedAt: v.number(),
+    sharedAt: v.optional(v.number()),
+    alias: v.optional(v.string()),
+  })
+    .index('by_campaign_user', ['campaignId', 'userId'])
+    .index('by_campaign_sharedAt', ['campaignId', 'sharedAt'])
+    .index('by_campaign_alias', ['campaignId', 'alias'])
+    .index('by_user', ['userId']),
+
   changaCampaignProposals: defineTable({
     title: v.string(),
     description: v.string(),

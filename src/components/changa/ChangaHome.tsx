@@ -21,6 +21,10 @@ import { ChangaCampaignCard } from './ChangaCampaignCard';
 import ChangaQuickTaskSession from './ChangaQuickTaskSession';
 import { ChangaRecognition } from './ChangaRecognition';
 import { ChangaLanguageRequests } from './ChangaLanguageRequests';
+import { ChangaContributionTabs } from './ChangaContributionTabs';
+import WorkshopReminder from './WorkshopReminder';
+
+const EDITOR_ACTIVITY_ENABLED = process.env.NEXT_PUBLIC_SAMIATI_CHANGA_ACTIVITY_BOARD === '1';
 import {
   ChangaPilotHeader,
   ChangaPilotShell,
@@ -137,6 +141,14 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
 
   return (
     <ChangaPilotShell>
+      {EDITOR_ACTIVITY_ENABLED && (
+        <>
+          <ChangaContributionTabs active="contribute" language={language} />
+          {language && (
+            <WorkshopReminder cueOnly language={changaLanguageName(language)} scope={accountId} />
+          )}
+        </>
+      )}
       <ChangaPilotHeader
         title="Changa"
         description={
@@ -365,7 +377,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
         {language && <ChangaRecognition accountId={accountId} language={language} />}
       </ChangaQueryBoundary>
 
-      {!campaignId && (
+      {!campaignId && !EDITOR_ACTIVITY_ENABLED && (
         <ChangaQueryBoundary fallback={() => null}>
           <ChangaLanguageRequests accountId={accountId} />
         </ChangaQueryBoundary>
