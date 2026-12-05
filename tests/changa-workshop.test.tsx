@@ -1,0 +1,121 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement;
+let root: Root;
+const render = (element: React.ReactNode) => {
+  act(() => root.render(element));
+  return { unmount() { act(() => root.unmount()); root = createRoot(host); } };
+};
+const selectors: Record<string, string> = { button: 'button', checkbox: 'input[type=checkbox]', textbox: 'textarea, input:not([type=checkbox])', progressbar: 'progress', list: 'ul', listitem: 'li' };
+function within(parent: ParentNode) {
+  const find = (role: string, opts?: { name?: RegExp | string; exact?: boolean }) =>
+    Array.from(parent.querySelectorAll<HTMLElement>(selectors[role])).filter((e) => {
+      const label = e.getAttribute('aria-label') || (e as HTMLInputElement).labels?.[0]?.textContent || e.textContent || '';
+      const text = label.trim().replace(/\\s+/g, ' ');
+      return !opts?.name || (typeof opts.name === 'string' ? (opts.exact === false ? text.includes(opts.name) : text === opts.name) : opts.name.test(text));
+    });
+  return {
+    getByRole(role: string, opts?: { name?: RegExp | string; exact?: boolean }) { const el = find(role, opts)[0]; if (!el) throw new Error('missing ' + role + ' ' + String(opts?.name)); return el; },
+    getAllByRole: find,
+    queryByRole(role: string, opts?: { name?: RegExp | string; exact?: boolean }) { return find(role, opts)[0] ?? null; },
+  };
+}
+const screen = {
+  getByRole: (...args: Parameters<ReturnType<typeof within>['getByRole']>) => within(host).getByRole(...args),
+  queryByRole: (...args: Parameters<ReturnType<typeof within>['queryByRole']>) => within(host).queryByRole(...args),
+  queryByText: (needle: string | RegExp) => Array.from(host.querySelectorAll('*')).reverse().find((e) => typeof needle === 'string' ? e.textContent?.trim() === needle : needle.test(e.textContent ?? '')) ?? null,
+  getByText(needle: string | RegExp) { const e = this.queryByText(needle); if (!e) throw new Error('missing ' + String(needle)); return e; },
+};
+const fireEvent = {
+  click: (el: HTMLElement) => act(() => el.click()),
+  change: (el: HTMLElement, init: { target: { value: string } }) => act(() => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, init.target.value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }),
+};
+import ChangaWorkshop from '../src/components/changa/ChangaWorkshop';
+
+beforeEach(() => { localStorage.clear(); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+function answer(text = 'A natural sample answer') {
+  fireEvent.change(screen.getByRole('textbox', { name: /Your natural translation/ }), { target: { value: text } });
+}
+function submit() {
+  fireEvent.click(screen.getByRole('checkbox', { name: /I agree/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }));
+}
+
+describe('Changa workshop', () => {
+  it('requires explicit first consent and counts accepted work only', () => {
+    render(<ChangaWorkshop />);
+    const button = screen.getByRole('button', { name: 'Submit for review' }) as HTMLButtonElement;
+    answer();
+    expect(button.disabled).toBe(true);
+    submit();
+    expect(screen.getByText('Practice contribution received')).toBeTruthy();
+    expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(12);
+    fireEvent.click(screen.getByRole('button', { name: 'See review status' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate accept' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Contribute' }));
+    expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(13);
+    fireEvent.click(screen.getByRole('button', { name: 'Try another' }));
+    expect(screen.queryByRole('checkbox', { name: /I agree/ })).toBeNull();
+  });
+
+  it('recovers a draft without treating that draft as permission', () => {
+    const view = render(<ChangaWorkshop />);
+    answer('Draft to recover');
+    view.unmount();
+    render(<ChangaWorkshop />);
+    expect((screen.getByRole('textbox', { name: /Your natural translation/ }) as HTMLTextAreaElement).value).toBe('Draft to recover');
+    expect((screen.getByRole('checkbox', { name: /I agree/ }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('supports a requested fix without granting public or training permission', () => {
+    render(<ChangaWorkshop />);
+    answer('First answer');
+    submit();
+    fireEvent.click(screen.getByRole('button', { name: 'See review status' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate request a fix' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Remember private-review/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit and resubmit' }));
+    expect((screen.getByRole('textbox', { name: /Your natural translation/ }) as HTMLTextAreaElement).value).toBe('First answer');
+    expect((screen.getByRole('button', { name: 'Resubmit for review' }) as HTMLButtonElement).disabled).toBe(true);
+    answer('Revised answer');
+    fireEvent.click(screen.getByRole('checkbox', { name: /I agree/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'See review status' }));
+    expect(screen.getByText('Revised answer')).toBeTruthy();
+    expect(screen.queryByText('First answer')).toBeNull();
+  });
+
+  it('separates requests from product readiness, and rejects duplicate requests', () => {
+    render(<ChangaWorkshop />);
+    fireEvent.click(screen.getByRole('button', { name: 'Languages' }));
+    expect(screen.getByText('Text replies')).toBeTruthy();
+    expect(screen.getByText('Voice input')).toBeTruthy();
+    expect(screen.getByText('Spoken replies')).toBeTruthy();
+    const input = screen.getByRole('textbox', { name: 'Language name' });
+    fireEvent.change(input, { target: { value: 'Dholuo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save practice request' }));
+    expect(screen.getByText(/No request was sent/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: '  dholuo ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save practice request' }));
+    expect(screen.getByText(/already on your practice list/)).toBeTruthy();
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Dholuo' }));
+    expect(screen.queryByText('Dholuo')).toBeNull();
+  });
+
+  it('opens a separate local-only mic check without making a cloud submission', () => {
+    render(<ChangaWorkshop />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try voice' }));
+    expect(screen.getByText(/Nothing is uploaded, no voice is generated/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record', exact: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Submit for review' })).toBeNull();
+  });
+});

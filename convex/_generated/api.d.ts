@@ -23,6 +23,7 @@ import type * as changa_corrections from "../changa/corrections.js";
 import type * as changa_curation from "../changa/curation.js";
 import type * as changa_evaluation from "../changa/evaluation.js";
 import type * as changa_invites from "../changa/invites.js";
+import type * as changa_languageRequests from "../changa/languageRequests.js";
 import type * as changa_library from "../changa/library.js";
 import type * as changa_metrics from "../changa/metrics.js";
 import type * as changa_notifications from "../changa/notifications.js";
@@ -127,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   "changa/curation": typeof changa_curation;
   "changa/evaluation": typeof changa_evaluation;
   "changa/invites": typeof changa_invites;
+  "changa/languageRequests": typeof changa_languageRequests;
   "changa/library": typeof changa_library;
   "changa/metrics": typeof changa_metrics;
   "changa/notifications": typeof changa_notifications;

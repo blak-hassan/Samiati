@@ -21,6 +21,7 @@ import {
   Plus,
   History,
   Flame,
+  Compass,
   MessagesSquare,
   ShieldCheck,
   ChevronDown,
@@ -261,18 +262,18 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
           />
         )}
         <SidebarItem
+          icon={<Compass className="size-5" aria-hidden="true" />}
+          label="Rada"
+          description="Discover African stories"
+          href="/dashboard/rada"
+          onClick={onLinkSelect}
+        />
+        <SidebarItem
           icon={<MessagesSquare className="w-5 h-5" />}
           label="Mushenee"
           description="Community & conversations"
           comingSoon={!isDemoMode && isBetaSurfaceDeferred('social')}
           href="/dashboard/feed"
-          onClick={onLinkSelect}
-        />
-
-        <SidebarItem
-          icon={<Settings2 className="size-5" />}
-          label="Settings"
-          href={PROFILE_MENU_ALL_SETTINGS.href}
           onClick={onLinkSelect}
         />
 

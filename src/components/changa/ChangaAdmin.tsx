@@ -30,6 +30,7 @@ import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { ChangaPilotReport } from './ChangaPilotReport';
+import { ChangaLanguageRequestSummary } from './ChangaLanguageRequests';
 import { ChangaSectionNav } from './ChangaSectionNav';
 
 const taskKinds = ['lexicon_entry', 'phrase_translation', 'sentence_translation'] as const;
@@ -177,6 +178,7 @@ function AdminAccess({ accountId }: { accountId: string }) {
       </Field>
       {!access.canWrite && <p role="status">Intake is closed. You can inspect existing work.</p>}
       <ChangaPilotReport accountId={accountId} />
+      <ChangaLanguageRequestSummary accountId={accountId} />
       {access.audioEnabled && access.canWrite && (
         <RecordingPromptForm key={language} accountId={accountId} language={language} />
       )}

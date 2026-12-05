@@ -56,6 +56,7 @@ const ManageLanguagesScreen = dynamic(() => import('@/components/screens/ManageL
   ssr: false,
 });
 const ChangaHome = dynamic(() => import('@/components/changa/ChangaHome'), { ssr: false });
+const ChangaWorkshop = dynamic(() => import('@/components/changa/ChangaWorkshop'), { ssr: false });
 const ChangaCampaigns = dynamic(() => import('@/components/changa/ChangaCampaigns'), {
   ssr: false,
 });
@@ -91,6 +92,8 @@ type DashboardScreenProps = {
 };
 
 export default function DashboardCatchAllPage(props: DashboardScreenProps) {
+  const { slug } = use(props.params);
+  if (isDemoMode && slug === 'changa') return <ChangaWorkshop />;
   if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
     return (
       <WorkspaceShell>

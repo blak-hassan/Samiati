@@ -20,6 +20,7 @@ import {
 import { ChangaCampaignCard } from './ChangaCampaignCard';
 import ChangaQuickTaskSession from './ChangaQuickTaskSession';
 import { ChangaRecognition } from './ChangaRecognition';
+import { ChangaLanguageRequests } from './ChangaLanguageRequests';
 import {
   ChangaPilotHeader,
   ChangaPilotShell,
@@ -140,7 +141,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
         description={
           access.audioEnabled
             ? 'Share the words, phrases, and pronunciations you use in your language.'
-            : 'Share the words, phrases, and everyday expressions you use in your language.'
+            : 'Share one sentence the way you would say it. A fluent speaker reviews it, and you can track what happens next.'
         }
         backHref="/dashboard"
         actions={
@@ -259,7 +260,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
 
       <section aria-labelledby="changa-text-tasks" className="space-y-3">
         <h2 id="changa-text-tasks" className="font-display text-xl font-semibold">
-          Help your language in a moment
+          Your next contribution
         </h2>
         {!access.canWrite ? (
           <Card className="p-5 text-sm">
@@ -339,6 +340,12 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
       >
         {language && <ChangaRecognition accountId={accountId} language={language} />}
       </ChangaQueryBoundary>
+
+      {!campaignId && (
+        <ChangaQueryBoundary fallback={() => null}>
+          <ChangaLanguageRequests accountId={accountId} />
+        </ChangaQueryBoundary>
+      )}
 
       {canReview && (
         <Card className="flex-row flex-wrap items-center justify-between gap-3 p-4">

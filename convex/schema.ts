@@ -686,6 +686,16 @@ export default defineSchema({
     .index('by_submission_status', ['submissionId', 'status'])
     .index('by_status', ['status']),
 
+  changaLanguageRequests: defineTable({
+    userId: v.id('users'),
+    name: v.string(),
+    variety: v.string(),
+    normalized: v.string(),
+    role: v.union(v.literal('none'), v.literal('contributor'), v.literal('reviewer'), v.literal('both')),
+    createdAt: v.number(),
+  }).index('by_user', ['userId']),
+
+
   changaPermissionPreferences: defineTable({
     userId: v.id('users'),
     remember: v.boolean(),

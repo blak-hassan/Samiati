@@ -22,6 +22,14 @@ function AcceptedProgress({ accountId, language }: { accountId: string; language
         {count} {name} {count === 1 ? 'contribution' : 'contributions'} accepted after review
       </p>
       {nextGoal && (
+        <progress
+          aria-label={'Accepted contributions toward your next milestone'}
+          value={count}
+          max={nextGoal}
+          className="h-2.5 w-full overflow-hidden rounded-full accent-primary"
+        />
+      )}
+      {nextGoal && (
         <p className="text-sm text-muted-foreground">
           {nextGoal === 1
             ? 'Your first accepted contribution will appear here.'
