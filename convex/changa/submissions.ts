@@ -1,3 +1,8 @@
+import {
+  assertPrivateReviewConsent,
+  isPilotConsentScope,
+  isPrivateReviewOnly,
+} from './privateReviewMode';
 import { action, internalMutation, mutation, query, type MutationCtx } from '../_generated/server';
 import { v, type Infer } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -222,10 +227,12 @@ export const getSubmission = query({
 
     // The authenticated playback action supplies the bytes for these records.
     // Storage identifiers are usable outside this authorization boundary.
-    const assets = submission.recordingMode ? [] : await ctx.db
-      .query('changaSubmissionAssets')
-      .withIndex('by_submission', (q) => q.eq('submissionId', args.submissionId))
-      .take(101);
+    const assets = submission.recordingMode
+      ? []
+      : await ctx.db
+          .query('changaSubmissionAssets')
+          .withIndex('by_submission', (q) => q.eq('submissionId', args.submissionId))
+          .take(101);
     if (assets.length > 100)
       throw new Error('Submission asset history exceeds the supported limit');
 
@@ -294,8 +301,7 @@ export const getTaskConsent = query({
       ...(policy?.requiredScopes ?? ['collection_storage']),
       ...(template?.requiredConsentScopes ?? []),
     ]);
-    const supported = new Set(['collection_storage', 'training', 'research']);
-    if ([...required].some((scope) => !supported.has(scope))) {
+    if ([...required].some((scope) => !isPilotConsentScope(scope))) {
       throw new Error('Task requires unsupported consent scopes');
     }
     return {
@@ -303,6 +309,7 @@ export const getTaskConsent = query({
       ...(policy?.summaryText ? { summaryText: policy.summaryText } : {}),
       ...(policy?.fullText ? { fullText: policy.fullText } : {}),
       requiredScopes: [...required] as Array<'collection_storage' | 'training' | 'research'>,
+      ...(isPrivateReviewOnly() ? { privateReviewOnly: true as const } : {}),
     };
   },
 });
@@ -601,6 +608,7 @@ export const startClaimedSubmission = mutation({
     requireCapability('changaIntake');
     const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
     const user = access.account;
+    if (isPrivateReviewOnly()) throw new Error('Start with the current private review task form.');
     if (!args.consent.isGranted || !args.consent.allowTraining) {
       throw new Error('Training consent is required for this task');
     }
@@ -957,8 +965,7 @@ async function submitContribution(
     ...(activePolicy?.requiredScopes ?? ['collection_storage']),
     ...(template?.requiredConsentScopes ?? []),
   ]);
-  const supportedScopes = new Set(['collection_storage', 'training', 'research']);
-  if ([...requiredScopes].some((scope) => !supportedScopes.has(scope))) {
+  if ([...requiredScopes].some((scope) => !isPilotConsentScope(scope))) {
     throw new Error('This task requires consent scopes that the text pilot cannot record');
   }
 
@@ -1037,6 +1044,8 @@ async function submitContribution(
       throw new Error('This task needs the latest consent policy. Please refresh and try again.');
     }
   }
+
+  assertPrivateReviewConsent(consent);
 
   const hourRows = await ctx.db
     .query('changaSubmissions')

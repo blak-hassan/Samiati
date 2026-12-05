@@ -534,6 +534,7 @@ describe('root acceptance: immutable Changa correction', () => {
 
   it('creates one fresh-consent successor on a closed full task and leaves old evidence on the predecessor', async () => {
     const f = await fixture();
+    vi.stubEnv('SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY', 'true');
     await f.owner.mutation(save, {
       ...f.scope,
       expectedDraftVersion: 0,
@@ -547,6 +548,12 @@ describe('root acceptance: immutable Changa correction', () => {
       consent,
       consentPolicyVersion: 'changa-pilot-v1',
     };
+    for (const scope of ['allowTraining', 'allowResearch', 'allowPublicAttribution'] as const) {
+      await expect(f.owner.mutation(submit, {
+        ...args,
+        consent: { ...args.consent, [scope]: true },
+      })).rejects.toThrow('This pilot accepts private review consent only.');
+    }
     const first = await f.owner.mutation(submit, args);
     expect(first.submissionId).not.toBe(f.parentSubmissionId);
     expect(await f.owner.mutation(submit, args)).toEqual(first);

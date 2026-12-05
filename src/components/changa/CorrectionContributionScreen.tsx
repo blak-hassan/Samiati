@@ -585,6 +585,7 @@ function CorrectionForm({
                     </span>
                   </label>
                   {!read.task.recordingMode &&
+                    !policy.privateReviewOnly &&
                     (['training', 'research'] as const).map((scope) => (
                       <label
                         key={scope}

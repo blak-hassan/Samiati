@@ -1,3 +1,4 @@
+import { assertPrivateReviewRecord } from './privateReviewMode';
 import { internalMutation, mutation, query, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { v } from "convex/values";
@@ -59,6 +60,7 @@ export async function insertConsentRecord(
         attributionPreference: "public" | "private" | "pseudonymous";
     }
 ): Promise<Id<"changaConsentRecords">> {
+    assertPrivateReviewRecord(record.scopes, record.attributionPreference);
     const existing = await db
         .query("changaConsentRecords")
         .withIndex("by_user_submission", (q) =>
@@ -166,6 +168,7 @@ export const recordConsent = mutation({
         if (submission.status === "withdrawn" || submission.withdrawnAt !== undefined)
             throw new Error("Withdrawn submissions cannot receive new consent");
 
+        assertPrivateReviewRecord(args.scopes, args.attributionPreference);
         const activePolicyVersion = await getActiveConsentPolicyVersion(ctx.db);
         if (args.policyVersion !== activePolicyVersion) {
             throw new Error(

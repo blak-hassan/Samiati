@@ -1,3 +1,8 @@
+import {
+  assertPrivateReviewConsent,
+  isPilotConsentScope,
+  isPrivateReviewOnly,
+} from './privateReviewMode';
 import { action, internalMutation, mutation, query } from '../_generated/server';
 import { internal } from '../_generated/api';
 import { makeFunctionReference } from 'convex/server';
@@ -33,7 +38,13 @@ import { FALLBACK_CONSENT_POLICY_VERSION } from './constants';
 import { getCurrentConsentPolicy } from './submissions';
 import { currentRevision, currentRound } from './reviewPolicy';
 import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
-import { attachPrivateRecording, privateRecordingValidator, requirePrivateRecordingConsent, withPrivateRecording, type PrivateRecording } from './privateRecordings';
+import {
+  attachPrivateRecording,
+  privateRecordingValidator,
+  requirePrivateRecordingConsent,
+  withPrivateRecording,
+  type PrivateRecording,
+} from './privateRecordings';
 
 const correctionTextArgs = {
   targetText: v.string(),
@@ -177,11 +188,12 @@ function correctionPolicyProjection(
     ...templateScopes,
     'collection_storage',
   ]);
-  if ([...required].some((scope) => !isSupportedScope(scope))) return null;
+  if ([...required].some((scope) => !isPilotConsentScope(scope))) return null;
   const requiredScopes = projectedScopes.filter((scope) => required.has(scope));
   return {
     policyVersion: policy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION,
     requiredScopes,
+    ...(isPrivateReviewOnly() ? { privateReviewOnly: true as const } : {}),
     ...(policy ? { summaryText: policy.summaryText, fullText: policy.fullText } : {}),
   };
 }
@@ -291,6 +303,7 @@ async function taskConsent(
   if (policyVersion !== activeVersion)
     throw new Error('This task needs the latest consent policy. Please refresh and try again.');
   if (!consent?.isGranted) throw new Error('Fresh explicit collection consent is required');
+  assertPrivateReviewConsent(consent);
   const template = task.templateId ? await ctx.db.get(task.templateId) : null;
   if (
     task.templateId &&
@@ -305,7 +318,7 @@ async function taskConsent(
     ...(activePolicy?.requiredScopes ?? ['collection_storage']),
     ...(template?.requiredConsentScopes ?? []),
   ]);
-  if ([...required].some((scope) => !supportedScopes.has(scope)))
+  if ([...required].some((scope) => !isPilotConsentScope(scope)))
     throw new Error('This task requires unsupported consent scopes');
   const scopes = [
     'collection_storage',
@@ -484,8 +497,10 @@ export const getCorrectionWriteContext = query({
       task.domain === AI_CORRECTION_DOMAIN ||
       task.promptAudioAssetId ||
       task.promptFields?.some((field) => field.inputType === 'audio') ||
-      !(isChangaPilotTextTaskType(current.submissionType) ||
-        (current.recordingMode && isCapabilityEnabled('changaAudio')))
+      !(
+        isChangaPilotTextTaskType(current.submissionType) ||
+        (current.recordingMode && isCapabilityEnabled('changaAudio'))
+      )
     )
       return blocked(current._id, 'scope_unavailable');
     try {
@@ -512,7 +527,11 @@ export const getCorrectionWriteContext = query({
     if (policyState && 'unavailable' in policyState)
       return blocked(current._id, 'policy_unavailable');
     const policy = correctionPolicyProjection(policyState, templateScopes);
-    if (!policy || (current.recordingMode && policy.requiredScopes.some((scope) => scope !== 'collection_storage')))
+    if (
+      !policy ||
+      (current.recordingMode &&
+        policy.requiredScopes.some((scope) => scope !== 'collection_storage'))
+    )
       return blocked(current._id, 'policy_unavailable');
 
     // Revision/round validation mirrors the accepted source validators, including

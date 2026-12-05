@@ -12,6 +12,7 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
   vi.stubEnv('SAMIATI_ENABLE_CHANGA_PILOT', 'true');
   vi.stubEnv('SAMIATI_ENABLE_CHANGA_INTAKE', 'true');
   vi.stubEnv('SAMIATI_ENABLE_CHANGA_PILOT_FIXTURES', 'true');
+  vi.stubEnv('SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY', 'true');
   vi.stubEnv('SAMIATI_CHANGA_PILOT_SUBJECTS', 'pilot-manager,pilot-writer,pilot-reviewer');
   vi.stubEnv('SAMIATI_CHANGA_PILOT_LANGUAGES', 'sw');
   const t = convexTest(schema, modules);
@@ -95,7 +96,25 @@ it('takes a repeatable text campaign from manager fixture to accepted contributo
       grantedAt: Date.now(),
     },
   };
+  await expect(
+    writer.query(api.changa.submissions.getTaskConsent, {
+      taskId,
+      expectedClerkId: 'pilot-writer',
+    })
+  ).resolves.toMatchObject({ privateReviewOnly: true, requiredScopes: ['collection_storage'] });
+  for (const scope of ['allowTraining', 'allowResearch', 'allowPublicAttribution'] as const) {
+    await expect(
+      writer.mutation(api.changa.submissions.submitSubmission, {
+        ...submitArgs,
+        consent: { ...submitArgs.consent, [scope]: true },
+      })
+    ).rejects.toThrow('This pilot accepts private review consent only.');
+  }
+  expect((await history()).page).toMatchObject([{ status: 'draft' }]);
   await writer.mutation(api.changa.submissions.submitSubmission, submitArgs);
+  await expect(
+    t.run(async (ctx) => ctx.db.query('changaConsentRecords').collect())
+  ).resolves.toMatchObject([{ scopes: ['collection_storage'], attributionPreference: 'private' }]);
   await writer.mutation(api.changa.submissions.submitSubmission, submitArgs);
   expect((await history()).page).toMatchObject([{ status: 'in_validation' }]);
   const queue = await reviewer.query(api.changa.validation.listValidationQueue, {

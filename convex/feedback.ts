@@ -1,3 +1,4 @@
+import { isPrivateReviewOnly } from './changa/privateReviewMode';
 import { v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { getCurrentUser } from "./users/utils";
@@ -276,6 +277,9 @@ export const promoteToChanga = mutation({
     },
     handler: async (ctx, args) => {
         requireCapability("changaIntake");
+        if (isPrivateReviewOnly()) {
+            throw new Error("This pilot only accepts translations from Changa tasks.");
+        }
         const access = await requireChangaPilotAccount(ctx, args.expectedClerkId);
         const user = access.account;
 

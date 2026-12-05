@@ -479,8 +479,8 @@ export function useChangaCorrection(
         requestKey: key(),
         consent: {
           isGranted: true,
-          allowTraining: audio ? false : consent.training,
-          allowResearch: audio ? false : consent.research,
+          allowTraining: audio || context.policy.privateReviewOnly ? false : consent.training,
+          allowResearch: audio || context.policy.privateReviewOnly ? false : consent.research,
           allowPublicAttribution: false,
           grantedAt: Date.now(),
         },

@@ -17,3 +17,22 @@ Enabling either capability does not bypass the existing authenticated-user, owne
 - **R16 remains open:** rights-aware builders, split integrity, trainer/evaluator behavior, language evaluation, and a documented release decision are still required. Keep dataset release disabled until those release requirements are verified.
 
 This change does not repair all release-count or consent-revocation defects and does not claim recall of external datasets or models. Keep `SAMIATI_ENABLE_DATASET_RELEASE` unset/false until R11 and R16 have evidence and the release decision is approved.
+
+## Closed private-review text pilot
+
+Set `SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY=true` on the Convex deployment before
+opening intake for this pilot. This is a deployment-wide restriction: open
+access and wildcard cohorts are rejected; only a named cohort should be
+admitted. Use one Kiswahili campaign with five text tasks, one slot and one
+accept vote each. Avoid templates with larger review targets. The contributor
+and reviewer must be different accounts; grant the reviewer a Kiswahili-only
+review role.
+
+Before opening intake, publish the pilot policy with only `collection_storage`
+required and private attribution. Leave audio, the worker and dataset release
+off. This mode disables the older start-with-training and feedback-promotion
+paths; the current task and correction flows project private review and reject
+consent for training, research or public attribution. Verify a saved record has
+only `collection_storage` and private attribution. Keep intake closed unless the
+signed-in cohort, policy and settings are verified. To pause, turn off intake
+first; keep the mode enabled and retain withdrawal access.

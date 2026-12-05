@@ -57,6 +57,7 @@ export type WriteContext =
         summaryText?: string;
         fullText?: string;
         requiredScopes: Array<'collection_storage' | 'training' | 'research'>;
+        privateReviewOnly?: true;
       };
     }
   | { status: 'blocked'; currentSubmissionId: Id<'changaSubmissions'>; reason: string };

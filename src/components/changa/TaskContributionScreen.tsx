@@ -56,6 +56,7 @@ type ConsentPolicy = {
   summaryText?: string;
   fullText?: string;
   requiredScopes: Array<'collection_storage' | 'training' | 'research'>;
+  privateReviewOnly?: true;
 };
 const COPY: Record<
   ContributionTask['taskType'],
@@ -160,6 +161,7 @@ function TaskEditor({
         value && [
           value.policyVersion,
           [...value.requiredScopes].sort(),
+          value.privateReviewOnly,
           value.summaryText,
           value.fullText,
         ]
@@ -167,7 +169,9 @@ function TaskEditor({
       if (definition !== policyDefinition.current) {
         policyDefinition.current = definition;
         const remembered =
-          value && !task.recordingMode ? readRememberedPermissions(accountId, value) : null;
+          value && !task.recordingMode && !value.privateReviewOnly
+            ? readRememberedPermissions(accountId, value)
+            : null;
         setPermissionChoice(
           remembered ?? {
             version: value?.policyVersion ?? '',
@@ -186,8 +190,14 @@ function TaskEditor({
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const collect = permissionChoice.version === policy?.policyVersion && permissionChoice.collect;
-  const training = permissionChoice.version === policy?.policyVersion && permissionChoice.training;
-  const research = permissionChoice.version === policy?.policyVersion && permissionChoice.research;
+  const training =
+    !policy?.privateReviewOnly &&
+    permissionChoice.version === policy?.policyVersion &&
+    permissionChoice.training;
+  const research =
+    !policy?.privateReviewOnly &&
+    permissionChoice.version === policy?.policyVersion &&
+    permissionChoice.research;
   const choosePermission = (field: 'collect' | 'training' | 'research', value: boolean) => {
     if (policy)
       setPermissionChoice((current) => ({
@@ -593,7 +603,9 @@ function TaskEditor({
                 <span>
                   {audio
                     ? 'I agree that Samiati may store this recording and let authorized community reviewers listen to it.'
-                    : 'I agree that Samiati may collect and store this contribution.'}
+                    : policy.privateReviewOnly
+                      ? 'I agree that Samiati may store this translation and let authorized reviewers read it.'
+                      : 'I agree that Samiati may collect and store this contribution.'}
                 </span>
               </label>
               {audio && (
@@ -607,7 +619,7 @@ function TaskEditor({
                   can stay on this device.
                 </p>
               )}
-              {!audio && (
+              {!audio && !policy.privateReviewOnly && (
                 <>
                   <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
                     <input

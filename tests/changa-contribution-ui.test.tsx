@@ -176,6 +176,15 @@ describe('Changa contribution editor DOM', () => {
     expect(container.textContent).not.toContain('accepted');
   });
 
+  it('shows only private-review permission for the closed text pilot', () => {
+    state.ready = true;
+    state.query.mockReturnValue({ ...state.policy, privateReviewOnly: true });
+    render();
+    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(container.textContent).toContain('let authorized reviewers read it');
+    expect(container.textContent).not.toMatch(/internal language-model training|Allow research use/);
+  });
+
   it('keeps demo mode offline even when a Convex URL exists and does not mount protected hooks', async () => {
     process.env.NEXT_PUBLIC_CONVEX_URL = 'https://configured.invalid';
     state.demo = true;

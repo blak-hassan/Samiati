@@ -85,6 +85,7 @@ export function parseChangaPilotPolicy(
   const rawLanguages = env.SAMIATI_CHANGA_PILOT_LANGUAGES;
   const openAccess =
     env.SAMIATI_CHANGA_OPEN_ACCESS === 'true' || rawSubjects?.trim() === '*';
+  if (env.SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY === 'true' && openAccess) return null;
   if (!rawLanguages || rawLanguages.length > 512) {
     return null;
   }
