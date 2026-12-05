@@ -213,11 +213,14 @@ export const privacyPolicy: LegalDocumentData = {
       content: (
         <>
           <p>
-            Changa asks for permission before collecting and storing a contribution for the uses
+            Changa requires permission before collecting and storing a contribution for the uses
             shown on the task. In the first public Kiswahili round, contributions are text only and
             used for private human review, not training, research, public attribution, or public
-            dataset release. We record the policy version, time, permitted purposes, and
-            attribution preference associated with each submission.
+            dataset release. If you agree, Changa can remember your permission for later
+            contributions under the same policy. You can turn this off in{' '}
+            <Link href="/dashboard/settings/privacy">Privacy &amp; Safety settings</Link>; this does
+            not withdraw permission for earlier submissions. We record the policy version, time,
+            permitted purposes, and attribution preference associated with each submission.
           </p>
           <p>
             Permission for private review covers collecting, storing, and showing your submission

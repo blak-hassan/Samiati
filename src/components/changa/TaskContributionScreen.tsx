@@ -1,6 +1,14 @@
 'use client';
 
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
@@ -57,6 +65,8 @@ type ConsentPolicy = {
   fullText?: string;
   requiredScopes: Array<'collection_storage' | 'training' | 'research'>;
   privateReviewOnly?: true;
+  rememberPrivateReview?: boolean;
+  rememberedPrivateReview?: boolean;
 };
 const COPY: Record<
   ContributionTask['taskType'],
@@ -107,7 +117,11 @@ const LANGUAGE_NAMES: Record<string, string> = {
 type AudioEditor = ReturnType<typeof useChangaRecordingDraft> & { send: ChangaAudioSubmit['send'] };
 
 export default function TaskContributionScreen(props: Props) {
-  return props.task.recordingMode ? <RecordingTaskEditor {...props} /> : <TaskEditor {...props} />;
+  return props.task.recordingMode ? (
+    <RecordingTaskEditor {...props} />
+  ) : (
+    <TaskEditor key={JSON.stringify([props.accountId, props.task._id])} {...props} />
+  );
 }
 
 function RecordingTaskEditor(props: Props) {
@@ -147,6 +161,7 @@ function TaskEditor({
     collect: boolean;
     training: boolean;
     research: boolean;
+    declinedCollection?: boolean;
   }>({ version: '', collect: false, training: false, research: false });
   const [rememberChoice, setRememberChoice] = useState(false);
   const [submittedPermissions, setSubmittedPermissions] = useState<{
@@ -189,7 +204,19 @@ function TaskEditor({
   const actionLock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const collect = permissionChoice.version === policy?.policyVersion && permissionChoice.collect;
+  const privateReviewPreference =
+    !audio &&
+    policy?.privateReviewOnly === true &&
+    policy.requiredScopes.length === 1 &&
+    policy.requiredScopes[0] === 'collection_storage' &&
+    typeof policy.rememberPrivateReview === 'boolean';
+  const samePolicy = permissionChoice.version === policy?.policyVersion;
+  const rememberedPrivateReview =
+    privateReviewPreference &&
+    policy.rememberPrivateReview === true &&
+    policy.rememberedPrivateReview === true &&
+    !(samePolicy && permissionChoice.declinedCollection);
+  const collect = rememberedPrivateReview || (samePolicy && permissionChoice.collect);
   const training =
     !policy?.privateReviewOnly &&
     permissionChoice.version === policy?.policyVersion &&
@@ -205,6 +232,10 @@ function TaskEditor({
         collect: current.version === policy.policyVersion ? current.collect : false,
         training: current.version === policy.policyVersion ? current.training : false,
         research: current.version === policy.policyVersion ? current.research : false,
+        declinedCollection:
+          field === 'collect'
+            ? !value
+            : current.version === policy.policyVersion && current.declinedCollection,
         [field]: value,
       }));
   };
@@ -281,7 +312,13 @@ function TaskEditor({
     setLocalError(null);
     try {
       await workspace.submit(
-        { allowTraining: audio ? false : training, allowResearch: audio ? false : research },
+        {
+          allowTraining: audio ? false : training,
+          allowResearch: audio ? false : research,
+          ...(privateReviewPreference && {
+            privateReviewPermission: rememberedPrivateReview ? 'remembered' : 'explicit',
+          }),
+        },
         audio?.recording ? { recording: audio.recording, send: audio.send } : undefined
       );
       onSubmitted?.();
@@ -587,7 +624,15 @@ function TaskEditor({
           <ConsentPolicyBoundary onUnavailable={() => onPolicy(null)}>
             <ConsentPolicyLoader accountId={accountId} taskId={task._id} onPolicy={onPolicy} />
           </ConsentPolicyBoundary>
-          {policy && (
+          {rememberedPrivateReview && (
+            <p className="text-sm text-muted-foreground">
+              Your permission to store this translation for authorized human review is saved.{' '}
+              <Link className="underline" href="/dashboard/settings/privacy">
+                Manage Changa permissions in Settings
+              </Link>
+            </p>
+          )}
+          {policy && !rememberedPrivateReview && (
             <section className="space-y-3 rounded-xl border p-4" aria-labelledby="consent-heading">
               <h2 id="consent-heading" className="font-semibold">
                 Permission for this contribution
@@ -608,6 +653,16 @@ function TaskEditor({
                       : 'I agree that Samiati may collect and store this contribution.'}
                 </span>
               </label>
+              {privateReviewPreference && policy.rememberPrivateReview && (
+                <p className="text-sm text-muted-foreground">
+                  We’ll remember this permission for future text contributions unless you turn this
+                  off in{' '}
+                  <Link className="underline" href="/dashboard/settings/privacy">
+                    Settings
+                  </Link>
+                  .
+                </p>
+              )}
               {audio && (
                 <p className="text-sm text-muted-foreground">
                   Recordings in this pilot are for private collection and human review.
@@ -781,7 +836,7 @@ function ConsentPolicyLoader({
     expectedClerkId: accountId,
     taskId,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     onPolicy(policy ?? null);
   }, [onPolicy, policy]);
   return policy === undefined ? <p role="status">Loading the current consent policy…</p> : null;

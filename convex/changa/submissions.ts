@@ -9,11 +9,13 @@ import { internal } from '../_generated/api';
 import type { GenericDatabaseReader } from 'convex/server';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import { getCurrentUser } from '../users/utils';
+import { getPrivateReviewPreference, isRememberablePolicy, recordExplicitPrivateReviewChoice } from './permissionPreferences';
 import { requireCapability } from '../lib/capabilities';
 import { checkRateLimit } from '../lib/rateLimit';
 import { AI_CORRECTION_DOMAIN } from '../feedbackConstants';
 import {
   requireChangaPilotAccount,
+  isChangaPilotTextTaskType,
   requireChangaPilotTask,
   requireChangaPilotManager,
 } from '../lib/changaPilot';
@@ -276,6 +278,17 @@ export const getSubmissionProcessingRuns = query({
   },
 });
 
+function canRememberForTask(
+  policy: Doc<'changaConsentPolicies'> | null,
+  task: Doc<'changaTasks'>,
+  required: ReadonlySet<string>
+) {
+  return isRememberablePolicy(policy) && !task.recordingMode && !task.promptAudioAssetId &&
+    !task.promptFields?.some((field) => field.inputType === 'audio') &&
+    isChangaPilotTextTaskType(task.taskType) &&
+    required.size === 1 && required.has('collection_storage');
+}
+
 export const getTaskConsent = query({
   args: { taskId: v.id('changaTasks'), expectedClerkId: v.string() },
   handler: async (ctx, args) => {
@@ -304,7 +317,14 @@ export const getTaskConsent = query({
     if ([...required].some((scope) => !isPilotConsentScope(scope))) {
       throw new Error('Task requires unsupported consent scopes');
     }
+    const eligible = canRememberForTask(policy, task, required);
+    const preference = eligible ? await getPrivateReviewPreference(ctx.db, access.account._id) : null;
+    const remember = preference?.remember !== false;
     return {
+      ...(eligible ? {
+        rememberPrivateReview: remember,
+        rememberedPrivateReview: Boolean(remember && policy && preference?.acceptedPolicyVersion === policy.policyVersion),
+      } : {}),
       policyVersion: policy?.policyVersion ?? FALLBACK_CONSENT_POLICY_VERSION,
       ...(policy?.summaryText ? { summaryText: policy.summaryText } : {}),
       ...(policy?.fullText ? { fullText: policy.fullText } : {}),
@@ -820,6 +840,7 @@ const submitArgs = {
   clientIdempotencyKey: v.optional(v.string()),
   submitRequestKey: v.optional(v.string()),
   pilotSessionId: v.optional(v.string()),
+  privateReviewPermission: v.optional(v.union(v.literal('explicit'), v.literal('remembered'))),
   consent: v.optional(changaConsentValidator),
   consentPolicyVersion: v.optional(v.string()),
   expectedDraftVersion: v.optional(v.number()),
@@ -969,6 +990,17 @@ async function submitContribution(
     throw new Error('This task requires consent scopes that the text pilot cannot record');
   }
 
+  const rememberable = !recording && canRememberForTask(activePolicy, task, requiredScopes);
+  if (args.privateReviewPermission) {
+    if (!rememberable || !args.consent?.isGranted || args.consentPolicyVersion !== activePolicyVersion)
+      throw new Error('Agree to the current private review permission before submitting.');
+    if (args.privateReviewPermission === 'remembered') {
+      const preference = await getPrivateReviewPreference(ctx.db, user._id);
+      if (preference?.remember !== true || preference.acceptedPolicyVersion !== activePolicyVersion)
+        throw new Error('Your remembered Changa permission changed. Confirm it again before submitting.');
+    }
+  }
+
   const records = await ctx.db
     .query('changaConsentRecords')
     .withIndex('by_user_submission', (q) =>
@@ -1092,6 +1124,9 @@ async function submitContribution(
       scopes,
       attributionPreference: consent.allowPublicAttribution ? 'public' : 'private',
     });
+  }
+  if (rememberable && args.privateReviewPermission === 'explicit') {
+    await recordExplicitPrivateReviewChoice(ctx.db, user._id, activePolicyVersion);
   }
   await recordPilotSubmission(ctx, user._id, now, args.pilotSessionId);
   await ctx.db.patch(args.submissionId, {

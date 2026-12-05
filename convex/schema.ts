@@ -686,6 +686,13 @@ export default defineSchema({
     .index('by_submission_status', ['submissionId', 'status'])
     .index('by_status', ['status']),
 
+  changaPermissionPreferences: defineTable({
+    userId: v.id('users'),
+    remember: v.boolean(),
+    acceptedPolicyVersion: v.optional(v.string()),
+    acceptedAt: v.optional(v.number()),
+  }).index('by_user', ['userId']),
+
   changaConsentPolicies: defineTable({
     policyVersion: v.string(),
     effectiveAt: v.number(),

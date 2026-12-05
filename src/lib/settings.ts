@@ -613,6 +613,16 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: '/dashboard/settings/privacy',
   },
   {
+    id: 'privacy.changaRememberPermission',
+    section: 'privacy',
+    title: 'Remember private-review permission',
+    description: 'Choose whether Changa keeps your permission for future contributions',
+    keywords: ['changa', 'contribution', 'permission', 'private review'],
+    scope: 'account',
+    key: 'changaRememberPermission',
+    path: '/dashboard/settings/privacy',
+  },
+  {
     id: 'privacy.voiceDataAllowed',
     section: 'privacy',
     title: 'Voice data consent',

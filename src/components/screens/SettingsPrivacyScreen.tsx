@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Ban, Eye, EyeOff, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import ChangaPermissionPreference from '@/components/settings/ChangaPermissionPreference';
 import SettingsRow from '@/components/settings/SettingsRow';
 import SettingsSection from '@/components/settings/SettingsSection';
 import SettingsShell from '@/components/settings/SettingsShell';
@@ -96,12 +97,17 @@ const SettingsPrivacyScreen: React.FC<Props> = ({ privacy, onChange }) => {
           />
         </SettingsSection>
 
-        <SettingsSection title="Data consent">
-          <div className="px-4 py-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Each Changa task shows how your contribution may be used. The current Kiswahili
-              round is for private human review only, not AI training or public data sharing.
+        <SettingsSection title="Changa contribution consent">
+          <ChangaPermissionPreference />
+          <div className="px-4 py-4 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              This is for private human review of your Kiswahili translations only, not AI training
+              or public data sharing. Turning this off applies to future contributions. It does not
+              withdraw past submissions.
             </p>
+            <Link className="mt-2 inline-block underline" href="/privacy-policy#changa-consent">
+              How to withdraw permission for a past contribution
+            </Link>
           </div>
         </SettingsSection>
       </div>

@@ -371,7 +371,11 @@ export function useChangaDraft(
 
   const submit = useCallback(
     async (
-      permissions: { allowTraining: boolean; allowResearch: boolean },
+      permissions: {
+        allowTraining: boolean;
+        allowResearch: boolean;
+        privateReviewPermission?: 'remembered' | 'explicit';
+      },
       audio?: ChangaAudioSubmit
     ) => {
       if (
@@ -408,7 +412,9 @@ export function useChangaDraft(
           draft.submissionId,
           versionRef.current,
           answerRef.current,
-          permissions,
+          // The first submission may have committed before its response arrived, making its
+          // explicit permission appear as remembered on retry. The grant itself is unchanged.
+          { allowTraining: permissions.allowTraining, allowResearch: permissions.allowResearch },
           consent.policyVersion,
           ...(audio ? [audio.recording.captureId] : []),
         ]);
@@ -440,7 +446,12 @@ export function useChangaDraft(
               bytes: await audio.recording.clip.arrayBuffer(),
               mimeType: audio.recording.clip.type,
             })
-          : await submitSubmission(args);
+          : await submitSubmission({
+              ...args,
+              ...(permissions.privateReviewPermission && {
+                privateReviewPermission: permissions.privateReviewPermission,
+              }),
+            });
         if (!operationCurrent())
           throw new Error('Account or task changed; submission result is not shown.');
         setReceipt(id);

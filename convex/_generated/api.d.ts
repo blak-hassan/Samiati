@@ -26,6 +26,7 @@ import type * as changa_invites from "../changa/invites.js";
 import type * as changa_library from "../changa/library.js";
 import type * as changa_metrics from "../changa/metrics.js";
 import type * as changa_notifications from "../changa/notifications.js";
+import type * as changa_permissionPreferences from "../changa/permissionPreferences.js";
 import type * as changa_pilotFixtures from "../changa/pilotFixtures.js";
 import type * as changa_pilotTelemetry from "../changa/pilotTelemetry.js";
 import type * as changa_processing from "../changa/processing.js";
@@ -129,6 +130,7 @@ declare const fullApi: ApiFromModules<{
   "changa/library": typeof changa_library;
   "changa/metrics": typeof changa_metrics;
   "changa/notifications": typeof changa_notifications;
+  "changa/permissionPreferences": typeof changa_permissionPreferences;
   "changa/pilotFixtures": typeof changa_pilotFixtures;
   "changa/pilotTelemetry": typeof changa_pilotTelemetry;
   "changa/processing": typeof changa_processing;

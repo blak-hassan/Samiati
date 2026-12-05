@@ -182,7 +182,36 @@ describe('Changa contribution editor DOM', () => {
     render();
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
     expect(container.textContent).toContain('let authorized reviewers read it');
-    expect(container.textContent).not.toMatch(/internal language-model training|Allow research use/);
+    expect(container.textContent).not.toMatch(
+      /internal language-model training|Allow research use/
+    );
+  });
+
+  it('asks first, hides the box only with saved permission, and asks again when remembering is off', () => {
+    state.ready = true;
+    const privatePolicy = { ...state.policy, privateReviewOnly: true, rememberPrivateReview: true };
+    state.query.mockReturnValue({ ...privatePolicy, rememberedPrivateReview: false });
+    render();
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(
+      false
+    );
+    state.query.mockReturnValue({ ...privatePolicy, rememberedPrivateReview: true });
+    render();
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(
+      container.querySelector(
+        'a[href="/dashboard/settings/privacy#privacy.changaRemember"], a[href="/dashboard/settings/privacy"]'
+      )
+    ).not.toBeNull();
+    state.query.mockReturnValue({
+      ...privatePolicy,
+      rememberPrivateReview: false,
+      rememberedPrivateReview: false,
+    });
+    render();
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(
+      false
+    );
   });
 
   it('keeps demo mode offline even when a Convex URL exists and does not mount protected hooks', async () => {
