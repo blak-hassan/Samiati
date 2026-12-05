@@ -137,7 +137,7 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
         )}
       >
         {!hideRail ? (
-          <div className="relative hidden shrink-0 items-center border-b border-border/70 lg:block lg:border-r lg:border-b-0">
+          <div className="relative flex shrink-0 items-center border-b border-border/70 lg:block lg:border-r lg:border-b-0">
             <nav
               ref={navRef}
               aria-label="Settings sections"

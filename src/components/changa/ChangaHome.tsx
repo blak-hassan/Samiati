@@ -263,7 +263,7 @@ function ChangaTasks({ access, accountId, onViewActivity }: ChangaPilotSession &
         </h2>
         {!access.canWrite ? (
           <Card className="p-5 text-sm">
-            New contributions are paused. You can still view My activity.
+            This pilot is read-only right now. You can still view your contributions in My activity.
           </Card>
         ) : !canBrowse || !language ? (
           <p role="status" className="text-sm text-muted-foreground">

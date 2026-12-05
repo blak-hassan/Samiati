@@ -273,7 +273,7 @@ export default function ChangaQuickTaskSession({
   if (!canWrite)
     return wrap(
       <Card className="p-5 text-sm">
-        New contributions are paused. You can still view My activity.
+        This pilot is read-only right now. You can still view your contributions in My activity.
       </Card>
     );
 

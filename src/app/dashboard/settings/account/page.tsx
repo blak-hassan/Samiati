@@ -36,6 +36,10 @@ export default function SettingsAccountPage() {
   // The identity provider owns password, 2FA, sessions and account
   // deletion, so those actions hand off to its own account panel.
   const openAccountPanel = () => {
+    if (!isDemoMode && !clerkUser) {
+      setNotice('Sign in to manage your account security settings.');
+      return;
+    }
     const openUserProfile = (clerk as { openUserProfile?: () => void }).openUserProfile;
     if (typeof openUserProfile === 'function') {
       openUserProfile.call(clerk);
@@ -54,7 +58,7 @@ export default function SettingsAccountPage() {
       email={email}
       twoFactorEnabled={twoFactorEnabled}
       onManageAccount={openAccountPanel}
-      onChangePassword={() => navigate(Screen.CHANGE_PASSWORD)}
+      onChangePassword={isDemoMode ? () => navigate(Screen.CHANGE_PASSWORD) : openAccountPanel}
       planLabel={isDemoMode ? `${demoBilling.plan} (demo)` : 'Free beta'}
       plansHref="/pricing?from=account"
       billingHref={isDemoMode ? '/settings/billing?from=account' : undefined}

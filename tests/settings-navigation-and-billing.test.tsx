@@ -74,6 +74,10 @@ describe('unified settings navigation, search, and back links', () => {
     const backLink = host.querySelector<HTMLAnchorElement>('a[aria-label="Back to chat"]');
     expect(backLink?.getAttribute('href')).toBe('/dashboard');
     expect(host.querySelector('input[aria-label="Search settings"]')).not.toBeNull();
+    const mobileRail = host.querySelector('nav[aria-label="Settings sections"]')?.parentElement;
+    expect(mobileRail?.classList.contains('flex')).toBe(true);
+    expect(mobileRail?.classList.contains('hidden')).toBe(false);
+    expect(mobileRail?.querySelector('a[href="/dashboard/settings/appearance"]')).not.toBeNull();
   });
 
   it('points all Feedback entries in settings sections and search to the /feedback portal', () => {
