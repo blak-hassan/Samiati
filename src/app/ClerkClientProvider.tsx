@@ -12,6 +12,11 @@ const localization = {
       titleCombined: 'Sign in or create a Samiati account',
     },
   },
+  signUp: {
+    start: {
+      title: 'Create your Samiati account',
+    },
+  },
 } satisfies NonNullable<ComponentProps<typeof ClerkProvider>['localization']>;
 
 const DemoMockProviders = dynamic(

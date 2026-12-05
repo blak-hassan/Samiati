@@ -43,6 +43,7 @@ function SignUpContent() {
         path="/sign-up"
         signInUrl={`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`}
         forceRedirectUrl={returnUrl}
+        signInForceRedirectUrl={returnUrl}
       />
       <p className="mt-6 text-center text-xs leading-6 text-muted-foreground">
         Samiati is for adults aged 18 and over. By creating an account, you confirm you are at least

@@ -42,6 +42,7 @@ function SignInContent() {
         path="/sign-in"
         signUpUrl={`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`}
         forceRedirectUrl={returnUrl}
+        signUpForceRedirectUrl={returnUrl}
       />
       <div className="mt-6">
         <LegalLinks />
