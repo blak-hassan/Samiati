@@ -24,8 +24,8 @@ This is a protected review, not a production rollout. The preview deliberately d
 
 ## Connected-provider checks
 
-- **Clerk:** The isolated Clerk test backend served its SDK and loaded. The frontend redirect and recovery regression tests pass. A completed Google callback still requires an authorized Google test account.
-- **Inference:** The Hugging Face fallback now uses the documented router contract and an explicit model ID. The configured development OpenRouter request and Hugging Face model lookup both returned HTTP 401. No provider completion or translation output passed. Correct the provider credentials and verify access to the chosen model before enabling the connected pilot. A correct request format does not prove that a model is hosted.
+- **Clerk:** The isolated Clerk test backend loaded its browser SDK and a real OAuth attempt returned Google's account sign-in endpoint. The frontend redirect and recovery regression tests pass. A completed Google callback still requires an authorized Google test account.
+- **Inference:** The Hugging Face fallback now uses the documented router contract and an explicit model ID. The configured development OpenRouter request and Hugging Face model lookup both returned HTTP 401. Independent account/key checks rejected both development credentials too. No provider completion or translation output passed. Correct the provider credentials and verify access to the chosen model before enabling the connected pilot. A correct request format does not prove that a model is hosted.
 - **Browser scope:** A local mobile-sized Edge attempt hit a client chunk timeout during cold dev compilation. Do not count that run as a browser pass. The four flows are tested at the precisely named provider, handler, and component layers above.
 
 [Hugging Face routing reference](https://huggingface.co/docs/inference-providers/routing)

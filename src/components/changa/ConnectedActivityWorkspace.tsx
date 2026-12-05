@@ -132,7 +132,7 @@ export default function ConnectedActivityWorkspace({
         fallback={(retry) => (
           <Card className="gap-3 p-4">
             <h2 className="text-lg font-semibold">Progress calendar</h2>
-            <p role="status">Your recent accepted progress couldn't load.</p>
+            <p role="status">We could not load your recent accepted progress.</p>
             <Button type="button" variant="outline" onClick={retry}>
               Retry calendar
             </Button>
