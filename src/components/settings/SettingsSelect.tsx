@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface SettingsSelectOption<T extends string> {
@@ -34,12 +33,12 @@ function SettingsSelect<T extends string>({
   className,
 }: SettingsSelectProps<T>) {
   return (
-    <div className={cn('relative', className)}>
+    <div className={cn('min-w-0', className)}>
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onValueChange(event.target.value as T)}
-        className="min-h-11 w-full min-w-[9rem] cursor-pointer appearance-none rounded-xl border border-input bg-background pr-8 pl-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="w-full"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -47,7 +46,6 @@ function SettingsSelect<T extends string>({
           </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
     </div>
   );
 }

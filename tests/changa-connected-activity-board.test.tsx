@@ -80,17 +80,32 @@ function render(accountId = 'account-a') {
   );
 }
 function press(label: string) {
-  const button = [...host.querySelectorAll('button')].find(
+  const button = [...document.body.querySelectorAll('button')].find(
     (item) => item.textContent?.trim() === label
   );
   expect(button, label).toBeDefined();
   act(() => button?.click());
 }
-function choose(select: HTMLSelectElement, value: string) {
+function typeInto(input: HTMLInputElement, value: string) {
   act(() => {
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+}
+
+function chooseLanguage(query: string, name: string) {
+  press('Add language');
+  press('Choose an African language');
+  const search = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Search African languages"]'
+  );
+  expect(search).not.toBeNull();
+  typeInto(search!, query);
+  const result = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((it) =>
+    it.textContent?.includes(name)
+  );
+  expect(result, name).toBeDefined();
+  act(() => result!.click());
 }
 
 beforeEach(() => {
@@ -124,10 +139,11 @@ it('connects a requested fix, saved language, draft, reminder card and same-lang
     campaignId: 'sw-challenge',
     accountId: 'account-a',
   });
-  const [, add] = [...host.querySelectorAll('select')];
-  choose(add, 'ki');
-  press('Add language');
+  chooseLanguage('Gikuyu', 'Kikuyu');
+  press('Add and continue');
   expect(updateLanguage).toHaveBeenLastCalledWith('ki');
+  press('Make my first contribution');
+  expect(state.push).toHaveBeenLastCalledWith('/dashboard/changa?language=ki');
   expect(host.textContent).not.toContain('Connected peers panel');
   expect(host.textContent).toMatch(/reminder/i);
   press('Resume your draft');
@@ -143,6 +159,39 @@ it('connects a requested fix, saved language, draft, reminder card and same-lang
   expect((host.querySelector('select') as HTMLSelectElement).value).toBe('ki');
   render('account-b');
   expect((host.querySelector('select') as HTMLSelectElement).value).toBe('sw');
+});
+
+it('offers practice instead of activating an unsupported catalog language or granting review rights', () => {
+  render();
+  chooseLanguage('Yoruba', 'Yoruba');
+  const role = document.querySelector<HTMLInputElement>(
+    'input[name="connected-changa-role"][value="reviewer"]'
+  )!;
+  act(() => role.click());
+  press('Save and continue');
+  expect(document.body.textContent).toContain('Live tasks and requests are not open yet');
+  press('Try my first practice review');
+  expect(document.body.textContent).toContain('Does the sample keep the same meaning?');
+  press('Needs a fix');
+  expect(document.body.textContent).toContain('so this needs a fix.');
+  expect(updateLanguage).toHaveBeenLastCalledWith('sw');
+  expect(state.push).not.toHaveBeenCalled();
+});
+
+it('selects a catalog match with the keyboard without submitting the enrollment', () => {
+  render();
+  press('Add language');
+  press('Choose an African language');
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Search African languages"]'
+  )!;
+  typeInto(input, 'Kikuyu');
+  act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  expect(input.getAttribute('aria-activedescendant')).toBeTruthy();
+  act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  expect(document.querySelector('button[aria-label="African language: Kikuyu"]')).not.toBeNull();
+  expect(updateLanguage).toHaveBeenLastCalledWith('sw');
+  expect(state.push).not.toHaveBeenCalled();
 });
 
 it('does not show private-only or superseded records as heatmap activity', () => {

@@ -18,7 +18,9 @@ const render = (element: React.ReactNode) => {
 const selectors: Record<string, string> = {
   button: 'button',
   checkbox: 'input[type=checkbox]',
-  textbox: 'textarea, input:not([type=checkbox])',
+  radio: 'input[type=radio]',
+  option: '[role=option]',
+  textbox: 'textarea, input:not([type=checkbox]):not([type=radio])',
   progressbar: 'progress',
   list: 'ul',
   listitem: 'li',
@@ -160,24 +162,23 @@ describe('Changa workshop', () => {
     expect(screen.queryByText('First answer')).toBeNull();
   });
 
-  it('separates requests from product readiness, and rejects duplicate requests', () => {
+  it('opens a sample review first for reviewers without changing submission history', () => {
     render(<ChangaWorkshop />);
-    fireEvent.click(screen.getByRole('button', { name: 'My activity' }));
-    expect(screen.getByText('Text replies')).toBeTruthy();
-    expect(screen.getByText('Voice input')).toBeTruthy();
-    expect(screen.getByText('Spoken replies')).toBeTruthy();
-    const input = screen.getByRole('textbox', { name: 'Language name' });
-    fireEvent.change(input, { target: { value: 'Dholuo' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save practice request' }));
-    expect(screen.getByText(/No request was sent/)).toBeTruthy();
-    fireEvent.change(input, { target: { value: '  dholuo ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save practice request' }));
-    expect(screen.getByText(/already on your practice list/)).toBeTruthy();
-    expect(
-      within(host.querySelector('#workshop-languages ul')!).getAllByRole('listitem')
-    ).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Dholuo' }));
-    expect(screen.queryByText('Dholuo')).toBeNull();
+    addLanguageViaWizard('Yoruba', 'Reviewer');
+    const dialog = within(document.body);
+    expect(document.querySelector('[role=dialog]')?.textContent).toMatch(
+      /doesn.t grant a live role/
+    );
+    expect(dialog.queryByRole('button', { name: 'Start first contribution' })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Start sample review' }));
+    expect(document.querySelector('[role=dialog]')?.textContent).toMatch(/Fictional sample/);
+    fireEvent.click(dialog.getByRole('button', { name: 'Ask for a fix' }));
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(
+      'Practice review complete'
+    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Back to My activity' }));
+    expect(screen.getByText(/No practice submissions yet/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try a sample review' })).toBeTruthy();
   });
 
   it('opens a separate local-only mic check without making a cloud submission', () => {
@@ -213,24 +214,50 @@ it('puts workspace navigation at the top and remembers the language behind Chang
   expect(screen.getByText('Show one example')).toBeTruthy();
 });
 
-it('merges language selection and adding a practice language into My activity', () => {
+function addLanguageViaWizard(name: string, role: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'My activity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add language' }));
+  const dialog = within(document.body);
+  fireEvent.click(dialog.getByRole('button', { name: 'Choose an African language' }));
+  const search = dialog.getByRole('textbox', { name: 'Search African languages' });
+  fireEvent.change(search, { target: { value: name } });
+  const match = dialog.getByRole('option');
+  fireEvent.click(match);
+  fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(dialog.getByRole('radio', { name: new RegExp('^' + role, 'i') }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Save language and role' }));
+}
+
+it('uses one Add Language wizard and preserves seeded tasks on reload', () => {
   const view = render(<ChangaWorkshop />);
   expect(screen.queryByRole('button', { name: 'Languages', exact: true })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'My activity' }));
+  addLanguageViaWizard('Dholuo', 'Contributor');
   expect(screen.getByText('Contribution languages')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Add language' }));
-  const choice = host.querySelector<HTMLSelectElement>('[name="addLanguage"]')!;
-  act(() => {
-    choice.value = 'Dholuo';
-    choice.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Add to My Activity' }));
-  expect(screen.getByRole('button', { name: 'Dholuo' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Contribute in Dholuo' }));
+  const dialog = within(document.body);
+  expect(dialog.queryByRole('button', { name: 'Start sample review' })).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'Start first contribution' }));
   expect(screen.getByText('Translate into Dholuo')).toBeTruthy();
   view.unmount();
   render(<ChangaWorkshop />);
   expect(screen.getByText('Translate into Dholuo')).toBeTruthy();
+});
+
+it('offers both paths and saves catalog-only language drafts without enabling live intake', () => {
+  const view = render(<ChangaWorkshop />);
+  addLanguageViaWizard('Yoruba', 'Both');
+  const dialog = within(document.body);
+  expect(dialog.getByRole('button', { name: 'Start sample review' })).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: 'Start first contribution' }));
+  expect(screen.getByText('Translate into Yoruba')).toBeTruthy();
+  expect(screen.getByText('Starter prompt · practice only')).toBeTruthy();
+  expect(screen.getByText(/doesn.t open submissions for Yoruba/)).toBeTruthy();
+  answer('A draft');
+  view.unmount();
+  render(<ChangaWorkshop />);
+  expect(screen.getByText('Translate into Yoruba')).toBeTruthy();
+  expect(
+    (screen.getByRole('textbox', { name: /Your natural translation/ }) as HTMLTextAreaElement).value
+  ).toBe('A draft');
 });
 
 it('only opens a local challenge and scopes sample peers to the joined language', () => {
@@ -243,4 +270,22 @@ it('only opens a local challenge and scopes sample peers to the joined language'
   expect(screen.getByText(/No real contributor activity is shared/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Kiswahili', exact: true }));
   expect(screen.queryByText(/No real contributor activity is shared/)).toBeNull();
+});
+
+it('keeps an unlisted variety note local through the same wizard', () => {
+  render(<ChangaWorkshop />);
+  fireEvent.click(screen.getByRole('button', { name: 'My activity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add language' }));
+  const dialog = within(document.body);
+  fireEvent.click(dialog.getByRole('button', { name: /find the language or variety/ }));
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Language name' }), {
+    target: { value: 'Example name' },
+  });
+  fireEvent.change(dialog.getByRole('textbox', { name: /Variety or dialect/ }), {
+    target: { value: 'Local variety' },
+  });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save on this device' }));
+  expect(screen.getByText(/Nothing was sent/)).toBeTruthy();
+  expect(screen.getByText('Example name')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Contribute in Example name' })).toBeNull();
 });

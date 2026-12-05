@@ -15,7 +15,7 @@ import {
   rememberChangaLanguages,
 } from '@/lib/changaLanguagePreference';
 import { changaLanguageName, ChangaQueryBoundary } from './ChangaPilotView';
-import { ChangaLanguageRequests } from './ChangaLanguageRequests';
+import ChangaLanguageEnrollment from './ChangaLanguageEnrollment';
 import WorkshopActivityBoard, { type WorkshopActivityEvent } from './WorkshopActivityBoard';
 import WorkshopReminder from './WorkshopReminder';
 import { ConnectedCampaignPeers } from './ConnectedCampaignPeers';
@@ -73,16 +73,23 @@ export default function ConnectedActivityWorkspace({
   const access = useQuery(api.changa.tasks.getPilotAccess, { expectedClerkId: accountId });
   const [choice, setChoice] = useState(() => requested ?? readChangaLanguage(accountId));
   const [storedLanguages, setStoredLanguages] = useState(() => readChangaLanguages(accountId));
-  const [add, setAdd] = useState('');
   const [challenge, setChallenge] = useState<Id<'changaCampaigns'>>();
   const languages = access?.status === 'ready' ? access.languages : [];
   const language = languages.find((value) => value === choice) ?? languages[0];
   const savedLanguages = languages.filter(
     (item) => item === language || storedLanguages.includes(item)
   );
-  const availableToAdd = languages.filter((item) => !savedLanguages.includes(item));
   const label = changaLanguageName(language ?? '');
   const canWrite = access?.status === 'ready' && access.canWrite;
+  function addLanguage(code: string) {
+    if (!languages.some((item) => item === code)) return;
+    const next = Array.from(new Set([...savedLanguages, code]));
+    setStoredLanguages(next);
+    rememberChangaLanguages(accountId, next);
+    rememberChangaLanguage(accountId, code);
+    setChoice(code);
+    setChallenge(undefined);
+  }
   const campaigns = useQuery(
     api.changa.campaigns.listActiveCampaigns,
     language ? { expectedClerkId: accountId, languageCode: language, limit: 10 } : 'skip'
@@ -146,47 +153,22 @@ export default function ConnectedActivityWorkspace({
             onStart={canWrite ? () => router.push(next.href) : undefined}
           />
         </div>
-        {availableToAdd.length > 0 && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const value = availableToAdd.find((item) => item === add);
-              if (!value) return;
-              const next = [...savedLanguages, value];
-              setStoredLanguages(next);
-              rememberChangaLanguages(accountId, next);
-              rememberChangaLanguage(accountId, value);
-              setChoice(value);
-              setChallenge(undefined);
-              setAdd('');
-            }}
-          >
-            <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
-              Add another language
-              <select
-                value={add}
-                onChange={(event) => setAdd(event.target.value)}
-                className="min-h-11 rounded-xl border bg-background px-3 text-sm"
-              >
-                <option value="">Choose a language</option>
-                {availableToAdd.map((item) => (
-                  <option key={item} value={item}>
-                    {changaLanguageName(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={!availableToAdd.some((item) => item === add)}>
-              Add language
-            </Button>
-          </form>
-        )}
         <p className="text-sm text-muted-foreground">
-          Languages are limited to those open to your account.
+          Switch between your active contribution languages, or add another from the catalog.
         </p>
-        <ChangaQueryBoundary fallback={() => null}>
-          <ChangaLanguageRequests accountId={accountId} />
+        <ChangaQueryBoundary
+          fallback={(retry) => (
+            <Button type="button" variant="outline" onClick={retry}>
+              Retry language setup
+            </Button>
+          )}
+        >
+          <ChangaLanguageEnrollment
+            accountId={accountId}
+            available={languages}
+            canWrite={canWrite}
+            addLanguage={addLanguage}
+          />
         </ChangaQueryBoundary>
       </Card>
       {!loading && (

@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown } from 'lucide-react';
 import { useUser } from '@/app/MockProviders';
 import { useSettings } from '@/hooks/useSettings';
 import { WorkspaceShell, WorkspaceHeading } from '@/components/shared/WorkspaceShell';
@@ -48,7 +47,7 @@ export default function DemoOnboarding() {
           Chat language
           <div className="relative">
             <select
-              className="min-h-11 w-full appearance-none rounded-xl border border-border bg-background pr-10 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="w-full"
               value={language}
               onChange={(event) => setLanguage(event.target.value)}
             >
@@ -57,10 +56,6 @@ export default function DemoOnboarding() {
               <option value="ki">Kikuyu</option>
               <option value="luo">Dholuo</option>
             </select>
-            <ChevronDown
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
           </div>
         </label>
         <fieldset>

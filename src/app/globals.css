@@ -722,6 +722,138 @@ html.high-contrast.dark {
   }
 }
 
+/* A single visual treatment for value pickers and menus. Native single selects
+   still open the browser/OS picker; only their closed control is restyled. */
+:root {
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236c5749' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --dropdown-scheme: light;
+}
+
+.dark {
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ded2c8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --dropdown-scheme: dark;
+}
+
+:where(
+  .samiati-select-trigger,
+  select:not([multiple], [size], [data-native-appearance]),
+  select[size='1']:not([multiple], [data-native-appearance])
+) {
+  min-block-size: max(2.75rem, 44px);
+  max-inline-size: 100%;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) + 0.125rem);
+  background-color: var(--background);
+  color: var(--foreground);
+  color-scheme: var(--dropdown-scheme);
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+:where(
+  select:not([multiple], [size], [data-native-appearance]),
+  select[size='1']:not([multiple], [data-native-appearance])
+) {
+  appearance: none;
+  background-image: var(--dropdown-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-inline-end: 2.25rem;
+}
+
+:where(
+  select:not([multiple], [size], [data-native-appearance]),
+  select[size='1']:not([multiple], [data-native-appearance])
+):dir(rtl) {
+  background-position: left 0.75rem center;
+}
+
+:where(
+  .samiati-select-trigger,
+  select:not([multiple], [size], [data-native-appearance]),
+  select[size='1']:not([multiple], [data-native-appearance])
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:where(.samiati-select-trigger, select:not([data-native-appearance])):is(
+  :disabled,
+  [aria-disabled='true']
+) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:where(select:not([data-native-appearance])) :is(option, optgroup) {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+:where(select:not([data-native-appearance])) :is(option, optgroup):disabled {
+  color: var(--muted-foreground);
+}
+
+/* Custom search pickers and Radix menus share this surface and item palette. */
+@layer components {
+  .samiati-dropdown-panel {
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) + 0.25rem);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    padding: 0.25rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  }
+
+  .samiati-dropdown-option {
+    min-block-size: max(2.75rem, 44px);
+    border-radius: var(--radius);
+    text-align: start;
+  }
+
+  .samiati-dropdown-option:where(:hover, :focus, [data-highlighted], [data-state='open']):not(
+      :disabled,
+      [disabled],
+      [data-disabled],
+      [aria-disabled='true']
+    ) {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .samiati-dropdown-option:where([aria-selected='true'], [data-state='checked']) {
+    font-weight: 600;
+  }
+
+  .samiati-dropdown-option:where(:disabled, [disabled], [data-disabled], [aria-disabled='true']) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@media (pointer: coarse) {
+  /* Keep mobile Safari from zooming the viewport when a native picker opens. */
+  :where(
+    select:not([multiple], [size], [data-native-appearance]),
+    select[size='1']:not([multiple], [data-native-appearance])
+  ) {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (forced-colors: active) {
+  :where(
+    select:not([multiple], [size], [data-native-appearance]),
+    select[size='1']:not([multiple], [data-native-appearance])
+  ) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: 0.75rem;
+  }
+}
+
 .skip-link {
   position: fixed;
   top: 0.75rem;

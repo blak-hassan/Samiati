@@ -56,7 +56,7 @@ export function LanguageSelector({
         <Button
           variant="ghost"
           disabled={disabled || !hasCapabilities || selectableLanguages.length === 0}
-          className="max-w-full gap-1.5 px-2 text-xs text-muted-foreground"
+          className="samiati-select-trigger max-w-full gap-1.5 px-2 text-xs text-muted-foreground"
           aria-label={
             hasCapabilities && selectableLanguages.length
               ? `Conversation language: ${effectiveLanguage?.name}. Choose a language`
@@ -120,7 +120,7 @@ export function LanguageSelector({
                   setSearch('');
                 }}
                 className={cn(
-                  'flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-secondary',
+                  'samiati-dropdown-option flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-secondary',
                   effectiveLanguage?.code === language.code && 'bg-secondary'
                 )}
               >

@@ -5,7 +5,6 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  AudioLines,
   Check,
   Clock3,
   Flag,
@@ -16,6 +15,12 @@ import {
   Target,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import AfricanLanguagePicker from './AfricanLanguagePicker';
+import {
+  AFRICAN_LANGUAGE_CATALOG,
+  getAfricanLanguageById,
+  type AfricanLanguage,
+} from '@/lib/changaLanguageCatalog';
 import WorkshopVoiceTask from './WorkshopVoiceTask';
 import WorkshopActivityBoard from './WorkshopActivityBoard';
 import WorkshopReminder from './WorkshopReminder';
@@ -29,10 +34,42 @@ import {
 } from '@/components/ui/dialog';
 
 const allLanguages = ['Kikuyu', 'Kiswahili', 'Dholuo', 'Sheng'] as const;
-type Language = (typeof allLanguages)[number];
-const isLanguage = (value: unknown): value is Language =>
+type SeedLanguage = (typeof allLanguages)[number];
+type Language = string;
+const isSeedLanguage = (value: unknown): value is SeedLanguage =>
   allLanguages.some((item) => item === value);
 type Tab = 'task' | 'activity';
+const roleOptions = [
+  { id: 'contributor', title: 'Contributor', copy: 'Share how you would actually say a phrase.' },
+  { id: 'reviewer', title: 'Reviewer', copy: 'Check a sample and decide whether it needs a fix.' },
+  { id: 'both', title: 'Both', copy: 'Try contributing and reviewing.' },
+] as const;
+type PracticeRole = (typeof roleOptions)[number]['id'];
+type Membership = { catalogId: string; role: PracticeRole };
+const seedByCatalogId = new Map<string, SeedLanguage>([
+  ['kiku1240', 'Kikuyu'],
+  ['swah1253', 'Kiswahili'],
+  ['luok1236', 'Dholuo'],
+  ['samiati-sheng', 'Sheng'],
+]);
+const normalizedName = (name: string) => name.normalize('NFKC').toLowerCase();
+const catalogNameCounts = new Map<string, number>();
+for (const item of AFRICAN_LANGUAGE_CATALOG) {
+  const key = normalizedName(item.name);
+  catalogNameCounts.set(key, (catalogNameCounts.get(key) ?? 0) + 1);
+}
+const seedLabels = new Set<string>(allLanguages.map(normalizedName));
+function languageName(language: AfricanLanguage) {
+  const seeded = seedByCatalogId.get(language.id);
+  if (seeded) return seeded;
+  const normalized = normalizedName(language.name);
+  return seedLabels.has(normalized) || (catalogNameCounts.get(normalized) ?? 0) > 1
+    ? `${language.name} (${language.id})`
+    : language.name;
+}
+function entryLanguage(id: string) {
+  return id.slice(0, id.lastIndexOf(':'));
+}
 type Status = 'In review' | 'Accepted' | 'Needs a fix';
 type Entry = { key: string; answer: string; status: Status; at?: number };
 type VoiceEvent = { id: string; language: Language; at: number };
@@ -42,6 +79,7 @@ type Request = { name: string; variety: string; role: string };
 type Saved = {
   language: Language;
   languages?: Language[];
+  memberships?: Record<string, Membership>;
   joined?: Language[];
   draftTimes?: Record<string, number>;
   voiceEvents?: VoiceEvent[];
@@ -67,13 +105,13 @@ const prompts = {
   Dholuo: ['Good morning.', 'Where are you going?', 'I am going to the market.'],
   Sheng: ['See you later.', 'Are you on your way?', 'Do you have any money?'],
 };
-const voiceLines: Record<Language, string[]> = {
+const voiceLines: Record<SeedLanguage, string[]> = {
   Kikuyu: ['Wi mwega?', 'Nĩ wega.'],
   Kiswahili: ['Tutakutana kesho.', 'Asante kwa msaada wako.'],
   Dholuo: ['Oyawore.', 'Oyawore uru.'],
   Sheng: ['Uko na doo?', 'Niko rada.'],
 };
-const textExamples: Record<Language, string> = {
+const textExamples: Record<SeedLanguage, string> = {
   Kikuyu: 'For example, “How are you?” can be “Wi mwega?” Use the words you would naturally say.',
   Kiswahili:
     'For example, “We will meet tomorrow” can be “Tutakutana kesho.” Use the words you would naturally say.',
@@ -97,9 +135,24 @@ const goal = 20;
 function restore(): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null;
-    if (!v || !isLanguage(v.language)) return start;
+    if (!v) return start;
+    const memberships = Object.fromEntries(
+      Object.values(v.memberships ?? {}).flatMap((member) => {
+        const item =
+          member && typeof member.catalogId === 'string'
+            ? getAfricanLanguageById(member.catalogId)
+            : undefined;
+        return item && roleOptions.some(({ id }) => id === member.role)
+          ? [[languageName(item), { catalogId: item.id, role: member.role }] as const]
+          : [];
+      })
+    );
+    const isLanguage = (name: unknown): name is string =>
+      isSeedLanguage(name) || (typeof name === 'string' && Object.hasOwn(memberships, name));
+    if (!isLanguage(v.language)) return start;
     return {
       language: v.language,
+      memberships,
       languages: [
         ...new Set([
           ...(Array.isArray(v.languages)
@@ -139,7 +192,7 @@ function restore(): Saved {
                 typeof e.answer === 'string' &&
                 ['In review', 'Accepted', 'Needs a fix'].includes(e.status)
             )
-            .slice(0, 12)
+            .slice(-100)
         : [],
       drafts:
         v.drafts && typeof v.drafts === 'object' && !Array.isArray(v.drafts)
@@ -183,7 +236,10 @@ export default function ChangaWorkshop() {
   const [submitted, setSubmitted] = useState('');
   const [feedback, setFeedback] = useState('');
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
+  const [wizard, setWizard] = useState<'language' | 'role' | 'next' | 'review' | 'unlisted'>();
+  const [candidate, setCandidate] = useState<AfricanLanguage | null>(null);
+  const [role, setRole] = useState<PracticeRole>();
+  const [practiceDecision, setPracticeDecision] = useState<'accept' | 'fix'>();
   const [challengeOpen, setChallengeOpen] = useState(false);
   const [activityScope, setActivityScope] = useState<'all' | 'current'>('all');
   const [recording, setRecording] = useState(false);
@@ -191,7 +247,11 @@ export default function ChangaWorkshop() {
   const receipt = useRef<HTMLHeadingElement>(null);
   const [edit, setEdit] = useState<string>();
   useEffect(() => {
-    setSaved(restore());
+    const restored = restore();
+    // Browser storage is unavailable during server rendering; hydrate after mounting.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSaved(restored);
+    if (restored.memberships?.[restored.language]?.role === 'reviewer') setTab('activity');
     setReady(true);
   }, []);
   useEffect(() => {
@@ -199,6 +259,8 @@ export default function ChangaWorkshop() {
     try {
       localStorage.setItem(key, JSON.stringify(saved));
     } catch {
+      // Expose whether the browser actually persisted the local-only draft.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPersistent(false);
     }
   }, [ready, saved]);
@@ -208,22 +270,34 @@ export default function ChangaWorkshop() {
 
   const { language, entries, drafts, grant, remember } = saved;
   const myLanguages = saved.languages ?? start.languages ?? ['Kikuyu'];
-  const canAdd = allLanguages.filter((name) => !myLanguages.includes(name));
+  const chosenRole = saved.memberships?.[language]?.role;
+  const starterLanguage = !isSeedLanguage(language);
+  const selectedCatalogLanguage = saved.memberships?.[language]?.catalogId;
+  const isSign =
+    selectedCatalogLanguage && getAfricanLanguageById(selectedCatalogLanguage)?.kind === 'sign';
   const isJoined = saved.joined?.includes(language) ?? false;
-  const mode = saved.format ?? 'text';
+  const mode = starterLanguage ? 'text' : (saved.format ?? 'text');
   const voiceIndex = saved.voiceIndex?.[language] ?? 0;
   const setMode = (format: 'text' | 'voice') => setSaved((s) => ({ ...s, format }));
-  const slots = prompts[language].map((prompt, i) => ({ prompt, id: language + ':' + i }));
+  const starterPrompts = isSign
+    ? [
+        'Describe how you would sign the greeting “Good morning.”',
+        'Describe how you would sign “Thank you.”',
+      ]
+    : ['Good morning.', 'Thank you for helping me.'];
+  const slots = (isSeedLanguage(language) ? prompts[language] : starterPrompts).map(
+    (prompt, i) => ({ prompt, id: language + ':' + i })
+  );
   const available = slots.filter(({ id }) => !entries.some((entry) => entry.key === id));
   const task = edit
     ? slots.find(({ id }) => id === edit)
     : available[offset % Math.max(available.length, 1)];
   const text = task ? (drafts[task.id] ?? '') : '';
   const accepted = entries.filter(
-    (entry) => entry.key.startsWith(language + ':') && entry.status === 'Accepted'
+    (entry) => entryLanguage(entry.key) === language && entry.status === 'Accepted'
   ).length;
   const reviewed = initialAccepted + accepted;
-  const voicePrompts = voiceLines[language];
+  const voicePrompts = isSeedLanguage(language) ? voiceLines[language] : [];
   const voicePrompt = voicePrompts[voiceIndex % voicePrompts.length];
 
   function goto(next: Tab) {
@@ -249,13 +323,68 @@ export default function ChangaWorkshop() {
     setLanguageOpen(false);
     resetTask();
   }
-  function addLanguage(e: FormEvent<HTMLFormElement>) {
+  function openWizard() {
+    setCandidate(null);
+    setRole(undefined);
+    setPracticeDecision(undefined);
+    setWizard('language');
+  }
+  function addLanguage() {
+    if (!candidate || !role || !ready) return;
+    const name = languageName(candidate);
+    changeLanguage(name);
+    setSaved((s) => ({
+      ...s,
+      format: 'text',
+      memberships: { ...s.memberships, [name]: { catalogId: candidate.id, role } },
+    }));
+    setWizard('next');
+  }
+  function saveUnlisted(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const next = new FormData(e.currentTarget).get('addLanguage');
-    if (!isLanguage(next) || !canAdd.includes(next)) return;
-    changeLanguage(next);
-    setAddOpen(false);
-    setFeedback(next + ' added to your contribution languages.');
+    if (!ready) return;
+    const form = new FormData(e.currentTarget);
+    const clean = (value: FormDataEntryValue | null) =>
+      String(value ?? '')
+        .normalize('NFKC')
+        .trim()
+        .replace(/\s+/g, ' ');
+    const name = clean(form.get('language'));
+    const variety = clean(form.get('variety'));
+    if (name.length < 2 || name.length > 60 || variety.length > 60) {
+      setFeedback('Enter a name between 2 and 60 characters.');
+      return;
+    }
+    if (
+      saved.requests.some(
+        (item) =>
+          item.name.toLowerCase() === name.toLowerCase() &&
+          item.variety.toLowerCase() === variety.toLowerCase()
+      )
+    ) {
+      setFeedback('That language and variety are already saved here.');
+      return;
+    }
+    if (saved.requests.length >= 10) {
+      setFeedback('Remove an earlier local request before saving another.');
+      return;
+    }
+    setSaved((previous) => ({
+      ...previous,
+      requests: [...previous.requests, { name, variety, role: '' }],
+    }));
+    setWizard(undefined);
+    setFeedback('Language note saved on this device. Nothing was sent.');
+  }
+  function startContribution() {
+    setWizard(undefined);
+    resetTask();
+    setMode(available.length || starterLanguage ? 'text' : 'voice');
+    goto('task');
+  }
+  function startReview() {
+    setPracticeDecision(undefined);
+    setWizard('review');
   }
   function recordVoicePractice() {
     const at = Date.now();
@@ -309,54 +438,20 @@ export default function ChangaWorkshop() {
         : 'Practice review requested a fix. Open your answer to edit it.'
     );
   }
-  function requestLanguage(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!ready) return;
-    const form = e.currentTarget;
-    const data = new FormData(form);
-    const name = String(data.get('language') ?? '')
-      .normalize('NFKC')
-      .trim()
-      .replace(/\s+/g, ' ');
-    const variety = String(data.get('variety') ?? '')
-      .normalize('NFKC')
-      .trim()
-      .replace(/\s+/g, ' ');
-    const role = String(data.get('role') ?? 'Not now');
-    const same = (r: Request) =>
-      r.name.toLowerCase() === name.toLowerCase() &&
-      r.variety.toLowerCase() === variety.toLowerCase();
-    if (name.length < 2 || name.length > 60 || variety.length > 60) {
-      setFeedback('Enter a language name between 2 and 60 characters.');
-      return;
-    }
-    if (saved.requests.some(same)) {
-      setFeedback('That language and variety are already on your practice list.');
-      return;
-    }
-    if (saved.requests.length >= 10) {
-      setFeedback('Remove a practice request before adding another.');
-      return;
-    }
-    setSaved((s) => ({ ...s, requests: [...s.requests, { name, variety, role }] }));
-    setFeedback('Practice request saved on this device. No request was sent.');
-    form.reset();
-  }
-
   const showEntry = (code: string) => activityScope === 'all' || code === language;
-  const activityEntries = entries.filter((entry) => showEntry(entry.key.split(':')[0]));
+  const activityEntries = entries.filter((entry) => showEntry(entryLanguage(entry.key)));
   const events = [
     ...activityEntries.map((entry) => ({
       id: entry.key,
-      language: entry.key.split(':')[0],
+      language: entryLanguage(entry.key),
       status: entry.status,
       at: validTime(entry.at) ? entry.at : undefined,
     })),
     ...Object.entries(drafts)
-      .filter(([id, answer]) => !!answer.trim() && showEntry(id.split(':')[0]))
+      .filter(([id, answer]) => !!answer.trim() && showEntry(entryLanguage(id)))
       .map(([id]) => ({
         id: 'draft:' + id,
-        language: id.split(':')[0],
+        language: entryLanguage(id),
         status: 'Draft' as const,
         at: saved.draftTimes?.[id],
       })),
@@ -421,7 +516,9 @@ export default function ChangaWorkshop() {
               <WorkshopReminder
                 language={language}
                 cueOnly
-                suppressNudge={recording || Boolean(text.trim()) || challengeOpen}
+                suppressNudge={
+                  recording || Boolean(text.trim()) || challengeOpen || Boolean(wizard)
+                }
               />
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -434,7 +531,11 @@ export default function ChangaWorkshop() {
                     tabIndex={-1}
                     className="font-display text-2xl font-semibold"
                   >
-                    {mode === 'voice' ? 'Read aloud in ' + language : 'Translate into ' + language}
+                    {mode === 'voice'
+                      ? 'Read aloud in ' + language
+                      : isSign
+                        ? 'Describe a sign in ' + language
+                        : 'Translate into ' + language}
                   </h2>
                 </div>
                 <Button
@@ -467,9 +568,14 @@ export default function ChangaWorkshop() {
               {mode === 'text' && task && !submitted && (
                 <div className="mb-3 rounded-2xl border bg-background/60 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    English prompt
+                    {starterLanguage ? 'Starter prompt · practice only' : 'English prompt'}
                   </p>
                   <p className="mt-1 text-xl font-medium">{task.prompt}</p>
+                  {starterLanguage && (
+                    <p className={'mt-2 ' + quiet}>
+                      Nothing leaves this device. This doesn’t open submissions for {language}.
+                    </p>
+                  )}
                 </div>
               )}
               <div
@@ -493,6 +599,7 @@ export default function ChangaWorkshop() {
                   type="button"
                   variant={mode === 'voice' ? 'secondary' : 'outline'}
                   aria-pressed={mode === 'voice'}
+                  disabled={starterLanguage}
                   onClick={() => {
                     setMode('voice');
                     setFeedback('');
@@ -551,11 +658,15 @@ export default function ChangaWorkshop() {
                       Show one example
                     </summary>
                     <p className="pb-3 text-sm leading-relaxed text-muted-foreground">
-                      {textExamples[language]}
+                      {isSeedLanguage(language)
+                        ? textExamples[language]
+                        : isSign
+                          ? 'In your notes, describe the hand movement, location, and any facial expression that changes the meaning. These notes are not a signed recording.'
+                          : 'Try a natural phrase a fluent speaker would use. If two versions are common, choose the one you’d say.'}
                     </p>
                   </details>
                   <label className="grid gap-1.5 text-sm font-medium">
-                    Your natural translation
+                    {isSign ? 'Your notes on how to sign it' : 'Your natural translation'}
                     <textarea
                       className={field + ' min-h-24 resize-y py-3'}
                       rows={3}
@@ -635,53 +746,55 @@ export default function ChangaWorkshop() {
                 </div>
               )}
             </section>
-            <aside aria-label="Your impact" className="space-y-4 lg:col-start-2 lg:row-start-1 ">
-              <section className={surface} aria-labelledby="workshop-goal">
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-ink">
-                  <Flag size={15} aria-hidden /> Example challenge
-                </p>
-                <h2 id="workshop-goal" className="mt-2 text-xl font-semibold">
-                  Everyday {language}
-                </h2>
-                <p className={'mt-1 ' + quiet}>
-                  Greetings, getting around, and the phrases we use every day.
-                </p>
-                <progress
-                  aria-label="Practice contributions accepted"
-                  value={reviewed}
-                  max={goal}
-                  className="mt-4 block h-3 w-full overflow-hidden rounded-full accent-primary"
-                />
-                <p className="mt-2 text-sm tabular-nums">
-                  <strong>
-                    {reviewed} of {goal}
-                  </strong>{' '}
-                  accepted · {accepted} from you
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Only accepted entries move this goal. Starting count is sample data.
-                </p>
-                <Button
-                  type="button"
-                  className="mt-4 w-full justify-between"
-                  variant="outline"
-                  aria-haspopup="dialog"
-                  onClick={() => setChallengeOpen(true)}
-                >
-                  Open example challenge <ArrowRight aria-hidden />
-                </Button>
-              </section>
-              <section className={surface}>
-                <h2 className="flex items-center gap-2 font-semibold">
-                  <Target size={17} aria-hidden /> Your first milestone
-                </h2>
-                <p className={'mt-2 ' + quiet}>
-                  {accepted
-                    ? 'First phrase accepted. You helped move the community goal.'
-                    : 'Get one phrase accepted. An honest correction is progress too.'}
-                </p>
-              </section>
-            </aside>
+            {!starterLanguage && (
+              <aside aria-label="Your impact" className="space-y-4 lg:col-start-2 lg:row-start-1 ">
+                <section className={surface} aria-labelledby="workshop-goal">
+                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-ink">
+                    <Flag size={15} aria-hidden /> Example challenge
+                  </p>
+                  <h2 id="workshop-goal" className="mt-2 text-xl font-semibold">
+                    Everyday {language}
+                  </h2>
+                  <p className={'mt-1 ' + quiet}>
+                    Greetings, getting around, and the phrases we use every day.
+                  </p>
+                  <progress
+                    aria-label="Practice contributions accepted"
+                    value={reviewed}
+                    max={goal}
+                    className="mt-4 block h-3 w-full overflow-hidden rounded-full accent-primary"
+                  />
+                  <p className="mt-2 text-sm tabular-nums">
+                    <strong>
+                      {reviewed} of {goal}
+                    </strong>{' '}
+                    accepted · {accepted} from you
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Only accepted entries move this goal. Starting count is sample data.
+                  </p>
+                  <Button
+                    type="button"
+                    className="mt-4 w-full justify-between"
+                    variant="outline"
+                    aria-haspopup="dialog"
+                    onClick={() => setChallengeOpen(true)}
+                  >
+                    Open example challenge <ArrowRight aria-hidden />
+                  </Button>
+                </section>
+                <section className={surface}>
+                  <h2 className="flex items-center gap-2 font-semibold">
+                    <Target size={17} aria-hidden /> Your first milestone
+                  </h2>
+                  <p className={'mt-2 ' + quiet}>
+                    {accepted
+                      ? 'First phrase accepted. You helped move the community goal.'
+                      : 'Get one phrase accepted. An honest correction is progress too.'}
+                  </p>
+                </section>
+              </aside>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -698,7 +811,7 @@ export default function ChangaWorkshop() {
                 <WorkshopReminder
                   language={language}
                   preview
-                  suppressNudge={challengeOpen}
+                  suppressNudge={challengeOpen || Boolean(wizard)}
                   onStart={() => goto('task')}
                 />
               </div>
@@ -714,12 +827,7 @@ export default function ChangaWorkshop() {
                 >
                   <Globe size={17} aria-hidden /> Contribution languages
                 </h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-expanded={addOpen}
-                  onClick={() => setAddOpen((open) => !open)}
-                >
+                <Button type="button" variant="outline" aria-haspopup="dialog" onClick={openWizard}>
                   Add language
                 </Button>
               </div>
@@ -737,34 +845,22 @@ export default function ChangaWorkshop() {
                   </Button>
                 ))}
               </div>
-              {addOpen && (
-                <div className="mt-4 space-y-3 rounded-xl border p-3">
-                  {canAdd.length > 0 ? (
-                    <form className="flex flex-wrap items-end gap-2" onSubmit={addLanguage}>
-                      <label className="grid min-w-40 flex-1 gap-1 text-sm font-medium">
-                        Available practice languages
-                        <select name="addLanguage" className={field}>
-                          {canAdd.map((name) => (
-                            <option key={name}>{name}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <Button type="submit">Add to My Activity</Button>
-                    </form>
-                  ) : (
-                    <p className={quiet}>All available practice languages are already added.</p>
-                  )}
-                  <a
-                    className="inline-flex min-h-11 items-center text-sm font-medium underline"
-                    href="#workshop-languages"
+              <div className="mt-4 flex flex-wrap gap-2">
+                {chosenRole !== 'reviewer' && (
+                  <Button type="button" onClick={startContribution}>
+                    Contribute in {language} <ArrowRight aria-hidden />
+                  </Button>
+                )}
+                {chosenRole && chosenRole !== 'contributor' && (
+                  <Button
+                    type="button"
+                    variant={chosenRole === 'both' ? 'outline' : 'default'}
+                    onClick={startReview}
                   >
-                    Request one that isn’t listed
-                  </a>
-                </div>
-              )}
-              <Button type="button" className="mt-4" onClick={() => goto('task')}>
-                Contribute in {language} <ArrowRight aria-hidden />
-              </Button>
+                    Try a sample review
+                  </Button>
+                )}
+              </div>
             </section>
             <div className="flex justify-end">
               <label className="grid gap-1 text-xs font-medium">
@@ -786,36 +882,38 @@ export default function ChangaWorkshop() {
               language={language}
               weeklyGoal={5}
               nextTaskLabel={
-                available.length
-                  ? 'Continue with a short text task'
-                  : 'Continue with a short voice task'
+                chosenRole === 'reviewer'
+                  ? 'Try a sample review'
+                  : available.length
+                    ? 'Continue with a short text task'
+                    : starterLanguage
+                      ? 'See practice tasks'
+                      : 'Continue with a short voice task'
               }
-              onNextTask={() => {
-                resetTask();
-                setMode(available.length ? 'text' : 'voice');
-                goto('task');
-              }}
+              onNextTask={chosenRole === 'reviewer' ? startReview : startContribution}
             />
-            <section className={surface} aria-labelledby="activity-challenge">
-              <h3 id="activity-challenge" className="font-display text-xl font-semibold">
-                Everyday {language}
-              </h3>
-              <p className={'mt-1 ' + quiet}>
-                {isJoined
-                  ? 'You joined this practice challenge on this device.'
-                  : 'Join the practice challenge to see a sample view of people working on the same goal.'}
-              </p>
-              <Button
-                type="button"
-                className="mt-3"
-                aria-haspopup="dialog"
-                variant="outline"
-                onClick={() => setChallengeOpen(true)}
-              >
-                View example challenge
-              </Button>
-            </section>
-            {isJoined && <WorkshopChallengePeers language={language} />}
+            {!starterLanguage && (
+              <section className={surface} aria-labelledby="activity-challenge">
+                <h3 id="activity-challenge" className="font-display text-xl font-semibold">
+                  Everyday {language}
+                </h3>
+                <p className={'mt-1 ' + quiet}>
+                  {isJoined
+                    ? 'You joined this practice challenge on this device.'
+                    : 'Join the practice challenge to see a sample view of people working on the same goal.'}
+                </p>
+                <Button
+                  type="button"
+                  className="mt-3"
+                  aria-haspopup="dialog"
+                  variant="outline"
+                  onClick={() => setChallengeOpen(true)}
+                >
+                  View example challenge
+                </Button>
+              </section>
+            )}
+            {!starterLanguage && isJoined && <WorkshopChallengePeers language={language} />}
             <section className={surface} aria-labelledby="activity-submissions">
               <h3 id="activity-submissions" className="font-display text-xl font-semibold">
                 Practice submissions
@@ -830,7 +928,7 @@ export default function ChangaWorkshop() {
                   {activityEntries.map((entry) => (
                     <li key={entry.key} className="rounded-2xl border bg-background/50 p-4">
                       <div className="flex flex-wrap justify-between gap-2">
-                        <p className="font-medium">{entry.key.split(':')[0]}</p>
+                        <p className="font-medium">{entryLanguage(entry.key)}</p>
                         <span className="rounded-full border border-primary/30 px-2 py-0.5 text-xs">
                           {entry.status}
                         </span>
@@ -860,7 +958,7 @@ export default function ChangaWorkshop() {
                           type="button"
                           variant="outline"
                           onClick={() => {
-                            const next = entry.key.split(':')[0] as Language;
+                            const next = entryLanguage(entry.key);
                             setSaved((s) => ({
                               ...s,
                               language: next,
@@ -901,68 +999,16 @@ export default function ChangaWorkshop() {
                 </span>
               </label>
             </section>
-            <section
-              id="workshop-languages"
-              className={surface}
-              aria-labelledby="workshop-request-heading"
-            >
-              <h2 id="workshop-request-heading" className="font-display text-2xl font-semibold">
-                Bring a language to Samiati
-              </h2>
-              <p className={'mt-2 ' + quiet}>
-                A request starts the conversation. It doesn’t add a language to Chat automatically.
-              </p>
-              <dl className="my-5 grid gap-3 sm:grid-cols-3">
-                {[
-                  [PencilLine, 'Text replies', 'Reviewed translations in both directions'],
-                  [Mic, 'Voice input', 'Speech recognition tested with fluent speakers'],
-                  [AudioLines, 'Spoken replies', 'A tested voice with explicit speaker permission'],
-                ].map(([Glyph, title, copy]) => {
-                  const Icon = Glyph as typeof Mic;
-                  return (
-                    <div key={String(title)} className="rounded-xl border bg-background/50 p-3">
-                      <dt className="flex items-center gap-2 text-sm font-semibold">
-                        <Icon size={16} aria-hidden />
-                        {String(title)}
-                      </dt>
-                      <dd className="mt-1 text-xs text-muted-foreground">{String(copy)}</dd>
-                    </div>
-                  );
-                })}
-              </dl>
-              <form onSubmit={requestLanguage} className="grid gap-4 border-t pt-5">
-                <h3 className="font-semibold">Request a language</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-1 text-sm font-medium">
-                    Language name
-                    <input
-                      name="language"
-                      minLength={2}
-                      maxLength={60}
-                      required
-                      className={field}
-                      autoComplete="off"
-                    />
-                  </label>
-                  <label className="grid gap-1 text-sm font-medium">
-                    Variety or dialect (optional)
-                    <input name="variety" maxLength={60} className={field} autoComplete="off" />
-                  </label>
-                </div>
-                <label className="grid gap-1 text-sm font-medium">
-                  I’d like to help as
-                  <select name="role" className={field}>
-                    <option>Not now</option>
-                    <option>Contributor</option>
-                    <option>Reviewer</option>
-                    <option>Contributor and reviewer</option>
-                  </select>
-                </label>
-                <Button type="submit" disabled={!ready} className="min-h-11 justify-self-start">
-                  Save practice request
-                </Button>
-              </form>
-              {saved.requests.length > 0 && (
+            {saved.requests.length > 0 && (
+              <section
+                id="workshop-languages"
+                className={surface}
+                aria-label="Earlier local requests"
+              >
+                <h2 className="font-semibold">Earlier practice requests</h2>
+                <p className={'mt-2 ' + quiet}>
+                  These were saved on this device only. No request was sent.
+                </p>
                 <ul className="mt-5 grid gap-2">
                   {saved.requests.map((request, i) => (
                     <li
@@ -990,11 +1036,212 @@ export default function ChangaWorkshop() {
                     </li>
                   ))}
                 </ul>
-              )}
-            </section>
+              </section>
+            )}
           </div>
         )}
       </div>
+      <Dialog
+        open={Boolean(wizard)}
+        onOpenChange={(open) => {
+          if (!open) setWizard(undefined);
+        }}
+      >
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {wizard === 'role'
+                ? 'How would you like to help?'
+                : wizard === 'next'
+                  ? `You added ${language}`
+                  : wizard === 'review'
+                    ? 'Try a sample review'
+                    : wizard === 'unlisted'
+                      ? 'Save an unlisted language or variety'
+                      : 'Add a language'}
+            </DialogTitle>
+            <DialogDescription>
+              {wizard === 'language'
+                ? 'Find an African language to practice with. Not every local name or variety is listed. This doesn’t enable it in Chat or open live contributions.'
+                : 'This is practice on this device. It doesn’t grant a live role or send contributions to Samiati.'}
+            </DialogDescription>
+          </DialogHeader>
+          {wizard === 'language' && (
+            <div className="space-y-4">
+              <AfricanLanguagePicker
+                inline
+                value={candidate}
+                onChange={setCandidate}
+                getDetail={(item) =>
+                  myLanguages.includes(languageName(item)) ? 'Already on this device' : undefined
+                }
+              />
+              <Button
+                type="button"
+                disabled={!candidate || !ready}
+                onClick={() => {
+                  setRole(
+                    candidate ? saved.memberships?.[languageName(candidate)]?.role : undefined
+                  );
+                  setWizard('role');
+                }}
+              >
+                Continue <ArrowRight aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => {
+                  setFeedback('');
+                  setWizard('unlisted');
+                }}
+                className="min-h-11 px-2"
+              >
+                Can’t find the language or variety?
+              </Button>
+            </div>
+          )}
+          {wizard === 'unlisted' && (
+            <form onSubmit={saveUnlisted} className="space-y-4">
+              <p className={quiet}>
+                Save a note on this device. It won’t send a request or create a live language.
+              </p>
+              <label className="grid gap-1 text-sm font-medium">
+                Language name
+                <input name="language" minLength={2} maxLength={60} required className={field} />
+              </label>
+              <label className="grid gap-1 text-sm font-medium">
+                Variety or dialect (optional)
+                <input name="variety" maxLength={60} className={field} />
+              </label>
+              {feedback && (
+                <p role="status" className={quiet}>
+                  {feedback}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={!ready}>
+                  Save on this device
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setFeedback('');
+                    setWizard('language');
+                  }}
+                >
+                  Back
+                </Button>
+              </div>
+            </form>
+          )}
+          {wizard === 'role' && (
+            <div className="space-y-4">
+              <p className={quiet}>
+                Language: <strong>{candidate?.name}</strong>
+              </p>
+              <fieldset className="grid gap-2">
+                <legend className="sr-only">Practice role</legend>
+                {roleOptions.map(({ id, title, copy }) => (
+                  <label
+                    key={id}
+                    className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm"
+                  >
+                    <input
+                      type="radio"
+                      name="workshop-practice-role"
+                      checked={role === id}
+                      onChange={() => setRole(id)}
+                      className="mt-0.5 size-4 accent-primary"
+                    />
+                    <span>
+                      <strong>{title}</strong>
+                      <span className="block text-muted-foreground">{copy}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={!role || !ready} onClick={addLanguage}>
+                  Save language and role
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setWizard('language')}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          )}
+          {wizard === 'next' && (
+            <div className="space-y-4">
+              <p className={quiet}>
+                {starterLanguage
+                  ? 'This language has no live intake through this preview. You can still try a starter exercise here.'
+                  : 'Your practice language and role are saved here. Pick a first task.'}
+              </p>
+              <div className="grid gap-2 sm:flex sm:flex-wrap">
+                {role !== 'reviewer' && (
+                  <Button type="button" onClick={startContribution}>
+                    Start first contribution <ArrowRight aria-hidden />
+                  </Button>
+                )}
+                {role !== 'contributor' && (
+                  <Button
+                    type="button"
+                    variant={role === 'both' ? 'outline' : 'default'}
+                    onClick={startReview}
+                  >
+                    Start sample review
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" onClick={() => setWizard(undefined)}>
+                  Not now
+                </Button>
+              </div>
+            </div>
+          )}
+          {wizard === 'review' && (
+            <div className="space-y-4">
+              <section className="space-y-2 rounded-xl border p-4">
+                <p className="text-xs font-semibold uppercase text-muted-foreground">
+                  Fictional sample · {language}
+                </p>
+                <h3 className="font-semibold">Prompt: Thank you for helping me.</h3>
+                <p className={quiet}>
+                  {isSign
+                    ? 'The sample is missing its signed recording.'
+                    : 'The sample answer says “[translation to add]”. It doesn’t include a translation.'}
+                </p>
+              </section>
+              <p className={quiet}>
+                Would you accept this entry or ask the contributor to complete it?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPracticeDecision('accept')}
+                >
+                  Accept sample
+                </Button>
+                <Button type="button" onClick={() => setPracticeDecision('fix')}>
+                  Ask for a fix
+                </Button>
+              </div>
+              {practiceDecision && (
+                <p role="status" className="rounded-xl border p-3 text-sm">
+                  {practiceDecision === 'fix'
+                    ? 'Practice review complete. An incomplete entry needs a fix before reviewers can check the meaning.'
+                    : 'Look again: the sample is incomplete, so you can’t check whether it preserves the meaning. Try asking for a fix.'}
+                </p>
+              )}
+              <Button type="button" variant="ghost" onClick={() => setWizard(undefined)}>
+                Back to My activity
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={challengeOpen} onOpenChange={setChallengeOpen}>
         <DialogContent>
           <DialogHeader>

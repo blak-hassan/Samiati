@@ -8,7 +8,6 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
   Flag,
   History,
@@ -113,7 +112,7 @@ function LanguagePicker({
             const option = CHANGA_LANGUAGE_OPTIONS.find(({ id }) => id === event.target.value);
             if (option) onChange(option.id);
           }}
-          className="min-h-11 w-full appearance-none rounded-xl border border-input bg-background py-2 pr-10 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="w-full"
         >
           {CHANGA_LANGUAGE_OPTIONS.map(({ id, label }) => (
             <option key={id} value={id}>
@@ -121,10 +120,6 @@ function LanguagePicker({
             </option>
           ))}
         </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-        />
       </div>
     </div>
   );

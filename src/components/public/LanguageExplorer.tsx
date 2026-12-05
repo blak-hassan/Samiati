@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Check,
-  ChevronDown,
   Globe2,
   HeartHandshake,
   Mail,
@@ -26,6 +25,8 @@ import { PRODUCT_LANGUAGES, getProductLanguage } from '@/lib/productLanguages';
 import { useSettings } from '@/hooks/useSettings';
 import { isDemoMode } from '@/lib/appMode';
 import { PublicPageHeader } from './PublicPageHeader';
+import AfricanLanguagePicker from '@/components/changa/AfricanLanguagePicker';
+import type { AfricanLanguage } from '@/lib/changaLanguageCatalog';
 
 export function LanguageExplorer() {
   const { settings, updateSetting } = useSettings();
@@ -36,6 +37,8 @@ export function LanguageExplorer() {
   const [requestedLanguage, setRequestedLanguage] = useState('');
   const [variety, setVariety] = useState('');
   const [notice, setNotice] = useState('');
+  const [catalogLanguage, setCatalogLanguage] = useState<AfricanLanguage | null>(null);
+  const catalogSupport = PRODUCT_LANGUAGES.find((language) => language.code === catalogLanguage?.appCode);
   const selected = getProductLanguage(settings.preferredLanguage);
   const regions = [...new Set(PRODUCT_LANGUAGES.map((language) => language.region))];
   const filtered = useMemo(() => {
@@ -82,6 +85,18 @@ export function LanguageExplorer() {
             </Link>
           </Button>
         </div>
+        <section aria-labelledby="african-catalog-title" className="mb-5 grid items-start gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
+          <div className="space-y-1">
+            <h2 id="african-catalog-title" className="font-display text-xl font-semibold">African language catalog</h2>
+            <p className="text-sm text-muted-foreground">Search names, aliases, and language codes. A catalog listing doesn’t mean Chat or voice is available.</p>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <AfricanLanguagePicker value={catalogLanguage} onChange={setCatalogLanguage} getDetail={option => PRODUCT_LANGUAGES.some(p => p.code === option.appCode && p.text === 'configured') ? 'Experimental text' : undefined} />
+            {catalogLanguage && <p role="status" className="text-sm text-muted-foreground">
+              {catalogSupport?.text === 'configured' ? 'Experimental text chat is listed for this language.' : 'Listed in the catalog, not available in Chat yet.'}
+            </p>}
+          </div>
+        </section>
         <section
           aria-label="Find languages"
           className="grid grid-cols-2 gap-3 rounded-2xl border border-border/70 bg-card p-4 sm:p-5 md:grid-cols-[1.5fr_1fr_1fr]"
@@ -114,7 +129,7 @@ export function LanguageExplorer() {
                 id="language-region"
                 value={region}
                 onChange={(event) => setRegion(event.target.value)}
-                className="h-11 w-full min-w-0 appearance-none rounded-xl border border-input bg-background pr-9 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="w-full"
               >
                 <option value="all">All regions</option>
                 {regions.map((name) => (
@@ -123,10 +138,6 @@ export function LanguageExplorer() {
                   </option>
                 ))}
               </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
             </div>
           </div>
           <div>
@@ -138,16 +149,12 @@ export function LanguageExplorer() {
                 id="language-availability"
                 value={availability}
                 onChange={(event) => setAvailability(event.target.value)}
-                className="h-11 w-full min-w-0 appearance-none rounded-xl border border-input bg-background pr-9 pl-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="w-full"
               >
                 <option value="all">All languages</option>
                 <option value="configured">Experimental text chat</option>
                 <option value="planned">Planned support</option>
               </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
             </div>
           </div>
         </section>

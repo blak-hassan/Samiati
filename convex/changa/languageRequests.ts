@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server';
 import { requireChangaPilotAccount, requireChangaPilotManager } from '../lib/changaPilot';
+import { getAfricanLanguageById } from '../../src/lib/changaLanguageCatalog';
 
 const MAX_REQUESTS = 5;
 const RECENT_REVIEW_LIMIT = 200;
@@ -42,17 +43,29 @@ export const mine = query({
 });
 
 export const submit = mutation({
-  args: { expectedClerkId: v.string(), name: v.string(), variety: v.string(), role },
+  args: {
+    expectedClerkId: v.string(),
+    name: v.string(),
+    variety: v.string(),
+    role,
+    catalogId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     if (!enabled()) throw new ConvexError('Language requests are not open yet.');
     if (args.name.length > 120 || args.variety.length > 120)
       throw new ConvexError('Language name is too long.');
-    const name = clean(args.name);
+    const catalogEntry = args.catalogId ? getAfricanLanguageById(args.catalogId) : undefined;
+    if (args.catalogId !== undefined && !catalogEntry)
+      throw new ConvexError('Choose a language from the catalog.');
+    const name = catalogEntry?.name ?? clean(args.name);
     const variety = clean(args.variety, true);
     const normalized = [name.toLowerCase(), variety.toLowerCase()].join('\u0000');
     const { account, rows } = await own(ctx, args.expectedClerkId);
     const previous = rows.find((row) => row.normalized === normalized);
-    if (previous) return { status: 'existing' as const };
+    if (previous) {
+      if (previous.role !== args.role) await ctx.db.patch(previous._id, { role: args.role });
+      return { status: 'existing' as const };
+    }
     if (rows.length >= MAX_REQUESTS)
       throw new ConvexError('Withdraw an existing request before adding another.');
     await ctx.db.insert('changaLanguageRequests', {
