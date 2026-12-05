@@ -4,6 +4,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import {
   CHANGA_REVIEWER_UNLOCK_THRESHOLD,
+  canAutoUnlockChangaReview,
   countAcceptedContributions,
   hasRevokedReviewerGrantForLanguage,
   isChangaPilotSubjectAdmitted,
@@ -51,7 +52,7 @@ export const getMyChangaRole = query({
             }
         }
 
-        if (!hasRevokedReviewerGrantForLanguage(grants, language)) {
+        if (canAutoUnlockChangaReview(access.policy) && !hasRevokedReviewerGrantForLanguage(grants, language)) {
             const acceptedCount = await countAcceptedContributions(
                 ctx,
                 user._id,
@@ -118,7 +119,7 @@ export const getMyReviewerStatus = query({
                     top === "community_reviewer"
                 ) {
                     role = top;
-                } else if (!isRevoked && acceptedCount >= CHANGA_REVIEWER_UNLOCK_THRESHOLD) {
+                } else if (canAutoUnlockChangaReview(access.policy) && !isRevoked && acceptedCount >= CHANGA_REVIEWER_UNLOCK_THRESHOLD) {
                     role = "community_reviewer";
                     unlockedByContributions = true;
                 } else {

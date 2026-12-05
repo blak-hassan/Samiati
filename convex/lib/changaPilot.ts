@@ -1,6 +1,7 @@
 import type { QueryCtx, MutationCtx } from '../_generated/server';
 import type { Doc } from '../_generated/dataModel';
 import { isCapabilityEnabled } from './capabilities';
+import { FIRST_PUBLIC_TEXT_POLICY_VERSION, isPrivateReviewOnly } from '../changa/privateReviewMode';
 
 export type ChangaPilotLanguage =
   | 'sheng'
@@ -85,7 +86,19 @@ export function parseChangaPilotPolicy(
   const rawLanguages = env.SAMIATI_CHANGA_PILOT_LANGUAGES;
   const openAccess =
     env.SAMIATI_CHANGA_OPEN_ACCESS === 'true' || rawSubjects?.trim() === '*';
-  if (env.SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY === 'true' && openAccess) return null;
+  if (openAccess && env.SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY === 'true') {
+    // An explicit bounded public text round is separate from the legacy open
+    // switch. Refuse conflicting media, worker or dataset-release settings.
+    if (
+      env.SAMIATI_CHANGA_PUBLIC_TEXT_ROUND !== 'true' ||
+      env.SAMIATI_CHANGA_OPEN_ACCESS !== 'true' ||
+      rawSubjects?.trim() === '*' ||
+      rawLanguages?.trim() !== 'sw' ||
+      env.SAMIATI_ENABLE_CHANGA_AUDIO === 'true' ||
+      env.SAMIATI_ENABLE_CHANGA_WORKER === 'true' ||
+      env.SAMIATI_ENABLE_DATASET_RELEASE === 'true'
+    ) return null;
+  }
   if (!rawLanguages || rawLanguages.length > 512) {
     return null;
   }
@@ -125,6 +138,17 @@ export async function requireChangaPilotAccount(
   const policy = parseChangaPilotPolicy();
   if (!policy) throw new Error('Changa pilot unavailable');
 
+  if (policy.openAccess && isPrivateReviewOnly()) {
+    const active = await ctx.db.query('changaConsentPolicies')
+      .withIndex('by_isActive', (q) => q.eq('isActive', true)).take(2);
+    const [published] = active;
+    if (
+      active.length !== 1 || published.policyVersion !== FIRST_PUBLIC_TEXT_POLICY_VERSION ||
+      published.effectiveAt > Date.now() ||
+      published.requiredScopes.length !== 1 ||
+      published.requiredScopes[0] !== 'collection_storage'
+    ) throw new Error('Changa pilot unavailable');
+  }
   const identity = await ctx.auth.getUserIdentity();
   if (!identity || (expectedClerkId !== undefined && expectedClerkId !== identity.subject)) {
     throw new Error('Changa pilot access denied');
@@ -221,6 +245,10 @@ export function hasRevokedReviewerGrantForLanguage(
   );
 }
 
+export function canAutoUnlockChangaReview(policy: ChangaPilotPolicy): boolean {
+  return !(policy.openAccess && isPrivateReviewOnly());
+}
+
 export async function requireChangaPilotReviewer(
   ctx: ChangaPilotCtx,
   access: ChangaPilotAccess,
@@ -264,7 +292,10 @@ export async function requireChangaPilotReviewer(
 
   // Auto-unlock peer review for any signed-in user with at least 3 accepted contributions,
   // unless an explicit reviewer/expert/moderator grant for this language was revoked.
-  if (!hasRevokedReviewerGrantForLanguage(grants, language)) {
+  if (
+    canAutoUnlockChangaReview(access.policy) &&
+    !hasRevokedReviewerGrantForLanguage(grants, language)
+  ) {
     const accepted = await countAcceptedContributions(
       ctx,
       access.account._id,

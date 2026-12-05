@@ -36,3 +36,15 @@ consent for training, research or public attribution. Verify a saved record has
 only `collection_storage` and private attribution. Keep intake closed unless the
 signed-in cohort, policy and settings are verified. To pause, turn off intake
 first; keep the mode enabled and retain withdrawal access.
+
+## First public text round
+
+The exception to the closed-cohort rule is the explicit Kiswahili text round.
+Keep private-review mode on. A deployment operator commissions the five
+original prompts, dedicated collection-only policy and one named
+language-scoped reviewer while intake is closed. Turn off the one-time
+commissioning flag immediately. After verifying all rows and with audio,
+dataset release and the processing worker off, enable the public-text-round
+flag and the named open-access switch, then turn on intake last. New
+contributors must sign in and are not automatically given review privileges.
+Disable intake first to pause new submissions without disabling withdrawal.

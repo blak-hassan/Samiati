@@ -1,4 +1,6 @@
-/** Temporary deployment-wide restriction for the closed text pilot. */
+export const FIRST_PUBLIC_TEXT_POLICY_VERSION = 'samiati-kiswahili-private-review-v1';
+
+/** Deployment-wide restriction for the private-review text round. */
 export function isPrivateReviewOnly(): boolean {
   return process.env.SAMIATI_CHANGA_PRIVATE_REVIEW_ONLY === 'true';
 }
