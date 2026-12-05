@@ -4,6 +4,7 @@ import React, { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { PUBLISHERS, publisherName, publisherUrl } from '../../../convex/discover/sourceFormat';
 import { Screen } from '@/types';
 import { Button } from '@/components/ui/button';
 import { DiscoverCard } from '@/components/discover/DiscoverCard';
@@ -40,6 +41,21 @@ import {
   useDemoReadingList,
   toggleDemoStory,
 } from '@/demo/discover/store';
+
+const RADA_TOPICS = [
+  DISCOVER_TOPICS[0],
+  { id: 'latest', label: 'Latest' },
+  { id: 'following', label: 'Following' },
+  ...DISCOVER_TOPICS.slice(1),
+];
+
+type Follow = { kind: 'publisher' | 'writer'; key: string };
+
+function domains(story: DiscoverStory) {
+  return [...story.sourceDomains, ...(story.sources ?? []).map((source) => source.domain)].map(
+    (domain) => domain.toLowerCase().replace(/^www\./, '')
+  );
+}
 
 interface DiscoverScreenProps {
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
@@ -94,13 +110,40 @@ function useLiveDiscoverData(activeCategory: string, sharedId: string | null, is
   );
   const feed = useQuery(
     api.discover.feed.getFeed,
-    activeCategory === 'saved' ? 'skip' : { category: activeCategory, limit: 24 }
+    ['saved', 'following'].includes(activeCategory)
+      ? 'skip'
+      : { category: activeCategory, limit: 24 }
   );
   const savedTopics = useQuery(api.discover.feed.getSavedTopics, isGuest ? 'skip' : {});
-  const writers = useQuery(api.discover.writers.list, { limit: 6 });
+  const writers = useQuery(api.discover.writers.list, {});
   const trackEngagement = useMutation(api.discover.feed.trackEngagement);
   const saveTopic = useMutation(api.discover.feed.saveTopic);
-  return { sharedStory, feed, savedTopics, writers, trackEngagement, saveTopic };
+  const followApi = api.discover.following;
+  const follows = useQuery(
+    followApi?.list ?? api.discover.feed.getSavedTopics,
+    !isGuest && followApi ? {} : 'skip'
+  );
+  const followingFeed = useQuery(
+    followApi?.getFollowingFeed ?? api.discover.feed.getFeed,
+    !isGuest && activeCategory === 'following' && followApi ? { limit: 24 } : 'skip'
+  );
+  const freshness = useQuery(
+    followApi?.getNewsFreshness ?? api.discover.feed.getSavedTopics,
+    followApi ? {} : 'skip'
+  );
+  const setFollow = useMutation(followApi?.setFollow ?? api.discover.feed.saveTopic);
+  return {
+    sharedStory,
+    feed,
+    savedTopics,
+    writers,
+    trackEngagement,
+    saveTopic,
+    follows: follows as Follow[] | undefined,
+    followingFeed,
+    freshness: freshness as { lastSuccessfulCheckAt: number | null } | undefined,
+    setFollow: setFollow as (args: Follow & { following: boolean }) => Promise<unknown>,
+  };
 }
 function useDemoDiscoverData(activeCategory: string, sharedId: string | null) {
   const saved = useDemoReadingList();
@@ -114,6 +157,10 @@ function useDemoDiscoverData(activeCategory: string, sharedId: string | null) {
         : DEMO_STORIES.filter((story) => story.category === activeCategory),
     savedTopics: DEMO_STORIES.filter((story) => saved.includes(story._id)),
     writers: DEMO_WRITERS,
+    follows: undefined,
+    followingFeed: undefined,
+    freshness: undefined,
+    setFollow: async (_args: Follow & { following: boolean }) => undefined,
     trackEngagement: async () => undefined,
     saveTopic: async ({ clusterId }: { clusterId: string }) => {
       toggleDemoStory(clusterId);
@@ -131,15 +178,27 @@ function LiveDiscoverScreen({
   const [publisher, setPublisher] = useState('');
   const [handoffError, setHandoffError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [followError, setFollowError] = useState('');
+  const view = searchParams.get('view');
   const activeCategory =
-    chosenCategory ?? (searchParams.get('view') === 'saved' ? 'saved' : 'for_you');
+    chosenCategory ??
+    (view === 'saved' || (!isDemoMode && (view === 'following' || view === 'latest'))
+      ? view
+      : 'for_you');
   const { isGuest } = useCurrentUser();
   const sharedId = searchParams.get('story');
-  const { sharedStory, feed, savedTopics, writers, trackEngagement, saveTopic } = useData(
-    activeCategory,
-    sharedId,
-    isGuest
-  );
+  const {
+    sharedStory,
+    feed,
+    savedTopics,
+    writers,
+    trackEngagement,
+    saveTopic,
+    follows,
+    followingFeed,
+    freshness,
+    setFollow,
+  } = useData(activeCategory, sharedId, isGuest);
   const savedIds = useMemo(
     () => new Set((savedTopics ?? []).map((topic) => topic._id as string)),
     [savedTopics]
@@ -149,12 +208,50 @@ function LiveDiscoverScreen({
       ? [sharedStory, ...feed]
       : feed;
   const stories: DiscoverStory[] | undefined =
-    activeCategory === 'saved' ? savedTopics : feedWithShared;
+    activeCategory === 'following'
+      ? followingFeed
+      : activeCategory === 'saved'
+        ? savedTopics
+        : feedWithShared;
   const filteredStories = useMemo(
-    () => (publisher ? stories?.filter((story) => storyMatches(story, publisher)) : stories),
+    () =>
+      publisher
+        ? stories?.filter((story) =>
+            isDemoMode ? storyMatches(story, publisher) : domains(story).includes(publisher)
+          )
+        : stories,
     [stories, publisher]
   );
   const isHome = activeCategory === 'for_you' && !publisher && !sharedId;
+  const isFollowing = activeCategory === 'following';
+  const lastChecked = freshness?.lastSuccessfulCheckAt;
+  const signIn = () => navigate(Screen.SIGN_IN, { redirect_url: '/dashboard/rada?view=following' });
+  const browseAll = () => {
+    setActiveCategory('for_you');
+    setPublisher('');
+  };
+  const renderFollow = (kind: Follow['kind'], key: string, name: string) => {
+    if (isDemoMode || (kind === 'publisher' && !Object.hasOwn(PUBLISHERS, key))) return null;
+    const following =
+      follows?.some((follow) => follow.kind === kind && follow.key === key) ?? false;
+    return (
+      <FollowButton
+        name={name}
+        following={following}
+        isGuest={isGuest}
+        ready={follows !== undefined}
+        onSignIn={signIn}
+        onToggle={async () => {
+          setFollowError('');
+          try {
+            await setFollow({ kind, key, following: !following });
+          } catch {
+            setFollowError('Could not update your Following list. Please try again.');
+          }
+        }}
+      />
+    );
+  };
 
   const openQuestion = (question: string, story: DiscoverStory) => {
     const storage = browserSessionStorage();
@@ -238,6 +335,22 @@ function LiveDiscoverScreen({
                 ? 'Fictional stories and ideas for testing the reading journey.'
                 : 'Stories, ideas, and perspectives from African publishers.'}
             </p>
+            {!isDemoMode && (
+              <p className="pt-1 text-xs text-muted-foreground">
+                {lastChecked ? (
+                  <>
+                    News sources last checked{' '}
+                    <time dateTime={new Date(lastChecked).toISOString()}>
+                      {new Date(lastChecked).toLocaleString()}
+                    </time>
+                  </>
+                ) : freshness ? (
+                  'No successful news source check yet.'
+                ) : (
+                  'Checking news source status…'
+                )}
+              </p>
+            )}
           </div>
           <div className="discover-header__actions">
             <Button
@@ -281,7 +394,7 @@ function LiveDiscoverScreen({
           </div>
         </div>
         <nav className="discover-topics" aria-label="Explore topics">
-          {DISCOVER_TOPICS.map(({ id, label }) => {
+          {(isDemoMode ? DISCOVER_TOPICS : RADA_TOPICS).map(({ id, label }) => {
             const isActive = activeCategory === id && !publisher;
             return (
               <button
@@ -292,7 +405,7 @@ function LiveDiscoverScreen({
                 onClick={(event) => {
                   setActiveCategory(id);
                   setPublisher('');
-                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
                 }}
               >
                 {label}
@@ -305,6 +418,44 @@ function LiveDiscoverScreen({
         </p>
       </header>
       <main id="main-content" tabIndex={-1} className="discover-main">
+        {followError && (
+          <p role="alert" className="discover-feedback discover-feedback--error">
+            {followError}
+          </p>
+        )}
+        {isFollowing && !isGuest && Boolean(follows?.length) && (
+          <section className="discover-trending" aria-labelledby="your-sources">
+            <div className="discover-section-heading">
+              <h2 id="your-sources">Writers and publishers you follow</h2>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {follows?.map(({ key, kind }) => {
+                const writer = kind === 'writer' ? writers?.find((item) => item._id === key) : null;
+                if (kind === 'writer' && !writer) return null;
+                const name = writer?.name ?? publisherName(key);
+                const url = writer?.externalUrl ?? publisherUrl(key);
+                return (
+                  <li
+                    key={kind + ':' + key}
+                    className="flex items-center justify-between gap-2 rounded-lg border p-3"
+                  >
+                    {url && (
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-4"
+                      >
+                        {name}
+                      </a>
+                    )}
+                    {renderFollow(kind, key, name)}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {handoffError && (
           <p role="alert" className="discover-feedback discover-feedback--error">
             {handoffError}
@@ -315,10 +466,32 @@ function LiveDiscoverScreen({
             This shared story is no longer available. Explore the latest reporting below.
           </p>
         )}
-        {activeCategory === 'saved' && isGuest && !isDemoMode ? (
+        {isFollowing && isGuest ? (
+          <div className="discover-empty">
+            <Compass aria-hidden="true" />
+            <h2>Follow the voices you want to hear from</h2>
+            <p>Sign in to follow writers and publishers and see their latest stories here.</p>
+            <Button onClick={signIn}>Sign in to follow</Button>
+          </div>
+        ) : activeCategory === 'saved' && isGuest && !isDemoMode ? (
           <ReadingListSignIn navigate={navigate} />
         ) : stories === undefined ? (
           <DiscoverLoading>Finding stories worth your time...</DiscoverLoading>
+        ) : !filteredStories?.length && isFollowing ? (
+          <div className="discover-empty">
+            <Compass aria-hidden="true" />
+            <h2>
+              {follows?.length ? 'No headlines from your follows yet' : 'Build your Following feed'}
+            </h2>
+            <p>
+              {follows?.length
+                ? 'Visit the links above for more from your writers and publishers.'
+                : 'Find a writer or publisher on Rada and select Follow.'}
+            </p>
+            <Button variant="outline" onClick={browseAll}>
+              Explore Rada
+            </Button>
+          </div>
         ) : !filteredStories?.length ? (
           <EmptyDiscover
             saved={activeCategory === 'saved'}
@@ -334,6 +507,9 @@ function LiveDiscoverScreen({
               stories={filteredStories}
               cardProps={cardProps}
               onExplore={handleExplore}
+              renderPublisherFollow={(domain) =>
+                renderFollow('publisher', domain, publisherName(domain))
+              }
               onPublisherClick={(publisher) => {
                 setActiveCategory('for_you');
                 setPublisher(publisher);
@@ -350,25 +526,27 @@ function LiveDiscoverScreen({
                 </div>
                 <div className="discover-trending__grid">
                   {writers.map((writer, index) => (
-                    <a
-                      key={writer._id}
-                      href={writer.externalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="discover-voice-card"
-                    >
-                      <span className="discover-trending__number">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span>
-                        <strong>{writer.name}</strong>
-                        <small>
-                          {writer.platform} · {writer.topics.slice(0, 3).join(', ')}
-                        </small>
-                        <span className="discover-voice-card__bio">{writer.bio}</span>
-                      </span>
-                      <ArrowRight />
-                    </a>
+                    <div key={writer._id} className="pb-3">
+                      <a
+                        href={writer.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="discover-voice-card"
+                      >
+                        <span className="discover-trending__number">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        <span>
+                          <strong>{writer.name}</strong>
+                          <small>
+                            {writer.platform} · {writer.topics.slice(0, 3).join(', ')}
+                          </small>
+                          <span className="discover-voice-card__bio">{writer.bio}</span>
+                        </span>
+                        <ArrowRight />
+                      </a>
+                      {renderFollow('writer', writer._id, writer.name)}
+                    </div>
                   ))}
                 </div>
               </section>
@@ -384,10 +562,10 @@ function LiveDiscoverScreen({
                 <p className="discover-kicker">Follow your curiosity</p>
                 <h2>
                   {publisher
-                    ? `Stories from ${publisher}`
+                    ? `Stories from ${isDemoMode ? publisher : publisherName(publisher)}`
                     : activeCategory === 'saved'
                       ? 'Your reading list'
-                      : DISCOVER_TOPICS.find((topic) => topic.id === activeCategory)?.label}
+                      : RADA_TOPICS.find((topic) => topic.id === activeCategory)?.label}
                 </h2>
               </div>
               <span>
@@ -431,6 +609,47 @@ function LiveDiscoverScreen({
         </footer>
       </main>
     </div>
+  );
+}
+
+function FollowButton({
+  name,
+  following,
+  isGuest,
+  ready,
+  onSignIn,
+  onToggle,
+}: {
+  name: string;
+  following: boolean;
+  isGuest: boolean;
+  ready: boolean;
+  onSignIn: () => void;
+  onToggle: () => Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={!isGuest && (!ready || pending)}
+      aria-pressed={isGuest ? undefined : following}
+      aria-label={
+        isGuest ? `Sign in to follow ${name}` : following ? `Unfollow ${name}` : `Follow ${name}`
+      }
+      onClick={async () => {
+        if (isGuest) return onSignIn();
+        setPending(true);
+        try {
+          await onToggle();
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      {isGuest ? 'Sign in to follow' : following ? 'Following' : 'Follow'}
+    </Button>
   );
 }
 
@@ -491,9 +710,16 @@ interface EditorialFeedProps {
   };
   onExplore: (query: string, id: string) => Promise<void>;
   onPublisherClick?: (publisher: string) => void;
+  renderPublisherFollow?: (publisher: string) => React.ReactNode;
 }
 
-function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: EditorialFeedProps) {
+function EditorialFeed({
+  stories,
+  cardProps,
+  onExplore,
+  onPublisherClick,
+  renderPublisherFollow,
+}: EditorialFeedProps) {
   const lead =
     stories.find((story) =>
       isDemoMode
@@ -676,9 +902,13 @@ function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: Edit
         })()}
         {(() => {
           const publishers = Array.from(
-            new Set(stories.flatMap((s) => s.sourceDomains ?? []).filter(Boolean))
+            new Set(
+              stories
+                .flatMap(domains)
+                .filter((domain) => isDemoMode || Object.hasOwn(PUBLISHERS, domain))
+            )
           ).slice(0, 6);
-          if (publishers.length < 3) return null;
+          if (publishers.length === 0) return null;
           return (
             <section className="discover-trending" aria-labelledby="voices-title">
               <div className="discover-section-heading">
@@ -690,16 +920,23 @@ function EditorialFeed({ stories, cardProps, onExplore, onPublisherClick }: Edit
               </div>
               <div className="discover-trending__grid">
                 {publishers.map((pub, index) => (
-                  <button key={pub} type="button" onClick={() => void onPublisherClick?.(pub)}>
-                    <span className="discover-trending__number">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <span>
-                      <strong>{pub}</strong>
-                      <small>Explore stories from this publisher</small>
-                    </span>
-                    <ArrowRight />
-                  </button>
+                  <div key={pub} className="border-t border-border pb-3">
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-4 py-4 text-left"
+                      onClick={() => void onPublisherClick?.(pub)}
+                    >
+                      <span className="discover-trending__number">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span>
+                        <strong>{isDemoMode ? pub : publisherName(pub)}</strong>
+                        <small>Explore stories from this publisher</small>
+                      </span>
+                      <ArrowRight aria-hidden="true" className="ml-auto" />
+                    </button>
+                    {renderPublisherFollow?.(pub)}
+                  </div>
                 ))}
               </div>
             </section>

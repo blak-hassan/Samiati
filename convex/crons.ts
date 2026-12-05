@@ -88,6 +88,6 @@ if (isCapabilityEnabled("discoverWorkers")) {
 }
 
 // The action itself is gated, so it can be paused immediately without a deploy.
-crons.interval("rada-curated-editorial-refresh", { hours: 1 }, internal.discover.cron.refreshEditorial, {});
+crons.interval("rada-curated-editorial-refresh", { minutes: 20 }, internal.discover.cron.refreshEditorial, {});
 
 export default crons;

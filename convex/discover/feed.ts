@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { query, mutation } from '../_generated/server';
 import { requireBetaSurface } from '../lib/capabilities';
 import type { Doc } from '../_generated/dataModel';
+import type { QueryCtx } from '../_generated/server';
 import { mixRadaPublishers } from './editorialSources';
 import { formatClusterSources, type DiscoverSource } from './sourceFormat';
 
@@ -30,6 +31,48 @@ async function withSources(
 // DISCOVER FEED — Query functions for the frontend
 // =============================================================================
 
+
+type EditorialFilter = { writers: Set<string>; publishers: Set<string> };
+
+/** Only stories with a publisher-supplied publication date enter Latest. */
+export async function editorialLatest(ctx: QueryCtx, limit: number, filter?: EditorialFilter) {
+  const cutoff = Date.now() - 7 * 86400000;
+  const meta = await ctx.db.query('radaEditorialMeta')
+    .withIndex('by_published', (q) => q.gte('publishedAt', cutoff)).order('desc').take(200);
+  const selected = new Map(meta
+    .filter((row) => !filter || filter.publishers.has(row.domain) ||
+      (row.writerKey !== undefined && filter.writers.has(row.writerKey)))
+    .map((row) => [canonicalEditorialUrl(row.url), row.publishedAt]));
+  if (!selected.size) return [];
+
+  const recent = await ctx.db.query('discoverClusters')
+    .withIndex('by_newest', (q) => q.gte('newestPublishedAt', cutoff)).order('desc')
+    .filter((q) => q.eq(q.field('status'), 'active')).take(140);
+  const candidates = await Promise.all(recent.map(async (cluster) => {
+    const sources = cluster.cachedSources ?? formatClusterSources(
+      await Promise.all(cluster.itemIds.slice(0, 5).map((id) => ctx.db.get(id)))
+    );
+    const dates = sources.map((source) => selected.get(canonicalEditorialUrl(source.url)) ?? 0);
+    const publishedAt = Math.max(0, ...dates);
+    return publishedAt > 0 ? { ...cluster, sources, newestPublishedAt: publishedAt } : null;
+  }));
+  return candidates
+    .filter((story): story is NonNullable<typeof story> => story !== null)
+    .sort((a, b) => b.newestPublishedAt - a.newestPublishedAt).slice(0, limit);
+}
+
+function canonicalEditorialUrl(raw: string) {
+  try {
+    const url = new URL(raw);
+    url.hostname = url.hostname.replace(/^www\./, '');
+    url.hash = '';
+    url.search = '';
+    return url.href.replace(/\/$/, '');
+  } catch {
+    return '';
+  }
+}
+
 // Get Discover feed for a category
 export const getFeed = query({
   args: {
@@ -40,6 +83,7 @@ export const getFeed = query({
   handler: async (ctx, args) => {
     requireBetaSurface('discover');
     const limit = Math.min(Math.max(args.limit || 20, 1), 50);
+    if (args.category === 'latest') return editorialLatest(ctx, limit);
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000; // 30 days
 
     // Walk the score index in display order and stop once the page is full.

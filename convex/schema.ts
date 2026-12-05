@@ -1242,6 +1242,25 @@ export default defineSchema({
     isAfrican: v.boolean(),
   }).index('by_domain', ['domain']),
 
+
+  radaFollows: defineTable({
+    userId: v.id('users'),
+    kind: v.union(v.literal('writer'), v.literal('publisher')),
+    key: v.string(),
+  }).index('by_user_kind_key', ['userId', 'kind', 'key']),
+
+  radaEditorialMeta: defineTable({
+    url: v.string(),
+    domain: v.string(),
+    publishedAt: v.number(),
+    writerKey: v.optional(v.string()),
+  }).index('by_url', ['url']).index('by_published', ['publishedAt']),
+
+  radaNewsState: defineTable({
+    key: v.string(),
+    checkedAt: v.number(),
+    feedsChecked: v.number(),
+  }).index('by_key', ['key']),
   // Independent writers / voices highlighted on Rada...
   radaWriters: defineTable({
     name: v.string(),

@@ -74,15 +74,17 @@ function safeArticle(value: string, domain: string): string | null {
 }
 
 export function parseRadaEditorial(xml: string, source: Source, now = Date.now()) {
-  const unique = new Map<string, { sourceUrl: string; title: string; publishedAt: number }>();
+  const unique = new Map<
+    string,
+    { sourceUrl: string; title: string; publishedAt: number; byline?: string; updatedOnly?: true }
+  >();
   if (xml.length > MAX_FEED_BYTES) return [];
   for (const match of xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const entry = match[2];
     const title = tag(entry, 'title').slice(0, 220);
     const isAtom = match[1].toLowerCase() === 'entry';
-    const pubDate = isAtom
-      ? tag(entry, 'published') || tag(entry, 'updated')
-      : tag(entry, 'pubDate');
+    const published = isAtom ? tag(entry, 'published') : tag(entry, 'pubDate');
+    const pubDate = published || (isAtom ? tag(entry, 'updated') : '');
     const publishedAt = Date.parse(pubDate);
     if (
       !title ||
@@ -106,8 +108,18 @@ export function parseRadaEditorial(xml: string, source: Source, now = Date.now()
     const sourceUrl = candidates
       .map((candidate) => safeArticle(candidate, source.domain))
       .find(Boolean);
-    if (sourceUrl && !unique.has(sourceUrl))
-      unique.set(sourceUrl, { sourceUrl, title, publishedAt });
+    if (sourceUrl && !unique.has(sourceUrl)) {
+      const byline = (
+        tag(entry, 'dc:creator') || (isAtom ? tag(entry, 'name') : tag(entry, 'author'))
+      ).slice(0, 140);
+      unique.set(sourceUrl, {
+        sourceUrl,
+        title,
+        publishedAt,
+        ...(byline ? { byline } : {}),
+        ...(!published ? { updatedOnly: true as const } : {}),
+      });
+    }
   }
   return [...unique.values()]
     .sort((a, b) => b.publishedAt - a.publishedAt)

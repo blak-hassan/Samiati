@@ -53,6 +53,7 @@ import type * as crons from "../crons.js";
 import type * as discover_cron from "../discover/cron.js";
 import type * as discover_enrich from "../discover/enrich.js";
 import type * as discover_feed from "../discover/feed.js";
+import type * as discover_following from "../discover/following.js";
 import type * as discover_process from "../discover/process.js";
 import type * as discover_reputation from "../discover/reputation.js";
 import type * as discover_sources from "../discover/sources.js";
@@ -155,6 +156,7 @@ declare const fullApi: ApiFromModules<{
   "discover/cron": typeof discover_cron;
   "discover/enrich": typeof discover_enrich;
   "discover/feed": typeof discover_feed;
+  "discover/following": typeof discover_following;
   "discover/process": typeof discover_process;
   "discover/reputation": typeof discover_reputation;
   "discover/sources": typeof discover_sources;

@@ -1,6 +1,9 @@
 import { internalAction, internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { RADA_EDITORIAL_SOURCES, readRadaEditorialFeed } from "./editorialSources";
+import { WRITERS } from "./writers";
+
+const asBylineKey = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim();
 import { internal } from "../_generated/api";
 import { isCapabilityEnabled } from "../lib/capabilities";
 
@@ -119,6 +122,10 @@ export const refreshEditorial = internalAction({
         const created = await ctx.runMutation(internal.discover.cron.storeEditorialHeadline, {
           title: item.title, sourceUrl: item.sourceUrl, publishedAt: item.publishedAt,
           sourceName: source.name, domain: source.domain,
+          publicationVerified: !item.updatedOnly,
+          writerKey: item.byline
+            ? WRITERS.find((writer) => asBylineKey(writer.name) === asBylineKey(item.byline!))?._id
+            : undefined,
         });
         if (created) added++;
       }
@@ -131,15 +138,24 @@ export const refreshEditorial = internalAction({
       await ctx.runAction(internal.discover.enrich.enrichClusters, {});
       await ctx.runAction(internal.discover.enrich.computeTrendScores, {});
     }
+    // Never bump the public clock for an outage or a feed response with no parseable articles.
+    if (fetched > 0) await ctx.runMutation(internal.discover.cron.stampEditorialCheck, { checked });
     return { checked, fetched, added };
   },
 });
 
 export const storeEditorialHeadline = internalMutation({
-  args: { title: v.string(), sourceUrl: v.string(), publishedAt: v.number(), sourceName: v.string(), domain: v.string() },
+  args: { title: v.string(), sourceUrl: v.string(), publishedAt: v.number(), sourceName: v.string(), domain: v.string(), publicationVerified: v.boolean(), writerKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const sourceId = 'rss:' + args.domain + ':' + args.sourceUrl;
     const prior = await ctx.db.query('discoverRawItems').withIndex('by_source_published', (q) => q.eq('sourceId', sourceId)).first();
+    if (args.publicationVerified) {
+      const row = await ctx.db.query('radaEditorialMeta').withIndex('by_url', (q) => q.eq('url', args.sourceUrl)).unique();
+      const metadata = { url: args.sourceUrl, domain: args.domain, publishedAt: args.publishedAt, writerKey: args.writerKey };
+      if (!row) await ctx.db.insert('radaEditorialMeta', metadata);
+      else if (row.publishedAt !== metadata.publishedAt || row.writerKey !== metadata.writerKey)
+        await ctx.db.patch(row._id, metadata);
+    }
     if (prior) return false;
     await ctx.db.insert('discoverRawItems', {
       sourceId, sourceUrl: args.sourceUrl, title: args.title,
@@ -148,5 +164,15 @@ export const storeEditorialHeadline = internalMutation({
       feedName: args.sourceName, feedDomain: args.domain,
     });
     return true;
+  },
+});
+
+export const stampEditorialCheck = internalMutation({
+  args: { checked: v.number() },
+  handler: async (ctx, { checked }) => {
+    const row = await ctx.db.query('radaNewsState').withIndex('by_key', (q) => q.eq('key', 'editorial')).unique();
+    const values = { checkedAt: Date.now(), feedsChecked: checked };
+    if (row) await ctx.db.patch(row._id, values);
+    else await ctx.db.insert('radaNewsState', { key: 'editorial', ...values });
   },
 });

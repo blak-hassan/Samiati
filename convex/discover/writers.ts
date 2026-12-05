@@ -4,7 +4,7 @@ import { requireBetaSurface } from '../lib/capabilities';
 
 // A small editorial shelf of verified author or publisher pages, not a public
 // write surface and not a directory of assumed newsletter accounts.
-const WRITERS = [
+export const WRITERS = [
   {
     _id: 'nanjala-nyabola',
     name: 'Nanjala Nyabola',
