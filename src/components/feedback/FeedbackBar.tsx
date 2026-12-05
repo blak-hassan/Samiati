@@ -173,27 +173,27 @@ const LiveFeedbackBar: React.FC<FeedbackBarProps> = ({
     setCorrection('');
     setSubmitted(false);
 
-    if (type === 'up') {
-      // Submit thumbs up immediately
-      try {
-        setIsSubmitting(true);
-        const result = await submitFeedback({
-          messageId,
-          conversationId,
-          type: 'up',
-          contextType,
-          language,
-          originalText,
-        });
-        trackSubmission(result);
-        setSubmitted(true);
-      } catch (err) {
-        console.error('Failed to submit feedback:', err);
-      } finally {
-        setIsSubmitting(false);
-      }
-    } else {
-      // Show reason selection for thumbs down
+    // Submit the vote immediately (reason/correction are optional).
+    try {
+      setIsSubmitting(true);
+      const result = await submitFeedback({
+        messageId,
+        conversationId,
+        type,
+        contextType,
+        language,
+        originalText,
+      });
+      trackSubmission(result);
+      setSubmitted(true);
+    } catch (err) {
+      console.error('Failed to submit feedback:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+
+    if (type === 'down') {
+      // Show optional reason selection for thumbs down.
       setShowReasons(true);
     }
   };
@@ -313,9 +313,11 @@ const LiveFeedbackBar: React.FC<FeedbackBarProps> = ({
       </div>
 
       {/* Reason selection (after thumbs down) */}
-      {showReasons && !submitted && (
+      {showReasons && !selectedReason && (
         <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-          <p className="text-[11px] font-medium text-muted-foreground mb-1.5">What went wrong?</p>
+          <p className="text-[11px] font-medium text-muted-foreground mb-1.5">
+            What went wrong? <span className="font-normal text-muted-foreground/70">(optional)</span>
+          </p>
           <div className="flex flex-wrap gap-1.5">
             {reasons.map((reason) => (
               <button
@@ -339,7 +341,7 @@ const LiveFeedbackBar: React.FC<FeedbackBarProps> = ({
             onClick={dismissAll}
             className="mt-1.5 text-[10px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
           >
-            Cancel
+            Dismiss
           </button>
         </div>
       )}
