@@ -49,8 +49,9 @@ describe('guest question sign-in handoff navigation', () => {
   it.each(['/dashboard/rada?view=saved', '/dashboard/rada?view=following'])(
     'keeps only the intended Rada return path %s through both validation steps',
     (radaPath) => {
+      const { navigate } = useNavigation();
       for (const screen of [Screen.SIGN_IN, Screen.SIGN_UP]) {
-        useNavigation().navigate(screen, { redirect_url: radaPath });
+        navigate(screen, { redirect_url: radaPath });
         const destination = router.push.mock.lastCall![0] as string;
         const redirect = new URL(destination, 'https://example.test').searchParams.get(
           'redirect_url'

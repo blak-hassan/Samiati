@@ -359,6 +359,7 @@ function ChatSurface({
   const initialInput = initialDraft ?? initialQuery ?? '';
   const [query, setQuery] = useState(initialInput);
   const queryRef = useRef(initialInput);
+  const [status, setStatus] = useState('');
   const handleQueryChange = useCallback((nextQuery: string) => {
     queryRef.current = nextQuery;
     setQuery(nextQuery);
@@ -383,7 +384,6 @@ function ChatSurface({
   );
   const lastInitialDraftRef = useRef(initialInput);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [status, setStatus] = useState('');
   const [handoffError, setHandoffError] = useState('');
   const [sources, setSources] = useState<Source[]>([]);
   const [images, setImages] = useState<SearchImage[]>([]);

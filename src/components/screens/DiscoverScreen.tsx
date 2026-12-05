@@ -161,7 +161,9 @@ function useDemoDiscoverData(activeCategory: string, sharedId: string | null) {
     follows: undefined,
     followingFeed: undefined,
     freshness: undefined,
-    setFollow: async (_args: Follow & { following: boolean }) => undefined,
+    setFollow: async (args: Follow & { following: boolean }) => {
+      void args;
+    },
     trackEngagement: async () => undefined,
     saveTopic: async ({ clusterId }: { clusterId: string }) => {
       toggleDemoStory(clusterId);
