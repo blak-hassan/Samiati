@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { query, mutation } from '../_generated/server';
 import { requireBetaSurface } from '../lib/capabilities';
 import type { Doc } from '../_generated/dataModel';
+import { mixRadaPublishers } from './editorialSources';
 import { formatClusterSources, type DiscoverSource } from './sourceFormat';
 
 type Story = Doc<'discoverClusters'> & {
@@ -55,10 +56,9 @@ export const getFeed = query({
               q.eq(q.field('category'), args.category)
             )
       )
-      .take(limit);
-    const validClusters = clusters
-      .filter((cluster) => Number.isFinite(cluster.newestPublishedAt))
-      .slice(0, limit);
+      .take(args.category === 'for_you' ? Math.min(limit * 4, 100) : limit);
+    const valid = clusters.filter((cluster) => Number.isFinite(cluster.newestPublishedAt));
+    const validClusters = args.category === 'for_you' ? mixRadaPublishers(valid, limit) : valid;
     return await Promise.all(validClusters.map((cluster) => withSources(ctx, cluster)));
   },
 });
@@ -89,9 +89,7 @@ export const getTrending = query({
       .order('desc')
       .filter((q) => q.gte(q.field('newestPublishedAt'), cutoff))
       .take(limit);
-    const validClusters = clusters
-      .filter((cluster) => Number.isFinite(cluster.newestPublishedAt))
-      .slice(0, limit);
+    const validClusters = clusters.filter((cluster) => Number.isFinite(cluster.newestPublishedAt));
     return await Promise.all(validClusters.map((cluster) => withSources(ctx, cluster)));
   },
 });

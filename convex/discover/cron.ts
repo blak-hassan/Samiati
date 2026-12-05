@@ -1,4 +1,6 @@
-import { internalAction } from "../_generated/server";
+import { internalAction, internalMutation } from "../_generated/server";
+import { v } from "convex/values";
+import { RADA_EDITORIAL_SOURCES, readRadaEditorialFeed } from "./editorialSources";
 import { internal } from "../_generated/api";
 import { isCapabilityEnabled } from "../lib/capabilities";
 
@@ -94,5 +96,57 @@ export const cleanup = internalAction({
     console.log(`[Discover Cron] Archived: ${result.archivedItems} items, ${result.archivedClusters} clusters`);
 
     return result;
+  },
+});
+
+// Refresh the curated sources independently of the older broad GDELT and
+// deletion workers. Only public headlines, timestamps and article links enter.
+export const refreshEditorial = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ checked: number; fetched: number; added: number }> => {
+    if (process.env.SAMIATI_ENABLE_RADA_EDITORIAL_REFRESH !== 'true')
+      return { checked: 0, fetched: 0, added: 0 };
+    const results = await Promise.allSettled(RADA_EDITORIAL_SOURCES.map(readRadaEditorialFeed));
+    let checked = 0;
+    let fetched = 0;
+    let added = 0;
+    for (const [index, result] of results.entries()) {
+      if (result.status !== 'fulfilled') continue;
+      checked++;
+      const source = RADA_EDITORIAL_SOURCES[index];
+      for (const item of result.value) {
+        fetched++;
+        const created = await ctx.runMutation(internal.discover.cron.storeEditorialHeadline, {
+          title: item.title, sourceUrl: item.sourceUrl, publishedAt: item.publishedAt,
+          sourceName: source.name, domain: source.domain,
+        });
+        if (created) added++;
+      }
+    }
+    await ctx.runAction(internal.discover.process.processRawItems, {});
+    const clustered: { clustered: number } = await ctx.runAction(
+      internal.discover.process.clusterItems, {}
+    );
+    if (clustered.clustered > 0) {
+      await ctx.runAction(internal.discover.enrich.enrichClusters, {});
+      await ctx.runAction(internal.discover.enrich.computeTrendScores, {});
+    }
+    return { checked, fetched, added };
+  },
+});
+
+export const storeEditorialHeadline = internalMutation({
+  args: { title: v.string(), sourceUrl: v.string(), publishedAt: v.number(), sourceName: v.string(), domain: v.string() },
+  handler: async (ctx, args) => {
+    const sourceId = 'rss:' + args.domain + ':' + args.sourceUrl;
+    const prior = await ctx.db.query('discoverRawItems').withIndex('by_source_published', (q) => q.eq('sourceId', sourceId)).first();
+    if (prior) return false;
+    await ctx.db.insert('discoverRawItems', {
+      sourceId, sourceUrl: args.sourceUrl, title: args.title,
+      description: 'Read the original at ' + args.sourceName + '.',
+      publishedAt: args.publishedAt, ingestedAt: Date.now(), raw: '{}',
+      feedName: args.sourceName, feedDomain: args.domain,
+    });
+    return true;
   },
 });

@@ -6,6 +6,10 @@ export interface DiscoverSource {
 }
 
 export const PUBLISHERS: Record<string, string> = {
+  'theelephant.info': 'The Elephant',
+  'africauncensored.online': 'Africa Uncensored',
+  'africasacountry.com': 'Africa Is a Country',
+  'continent.substack.com': 'The Continent',
   'capitalfm.africa': 'Capital FM',
   'africanarguments.org': 'African Arguments',
   'techcabal.com': 'TechCabal',
