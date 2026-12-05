@@ -454,7 +454,7 @@ function AccountWorkspace({
     () => ({
       ready: generation.ready,
       canSubmit: generation.canSubmit,
-      capabilitiesReady: !generation.isLoadingCapabilities && Boolean(generation.capabilities),
+      capabilitiesReady: generation.ready && !generation.isLoadingCapabilities,
       languages: (generation.capabilities?.enabled ? generation.capabilities.languages : []).map(
         ({ code, name }) => ({
           code,

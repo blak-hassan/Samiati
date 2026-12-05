@@ -178,7 +178,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 const accountQueries = [
   {
@@ -360,8 +363,20 @@ describe('existing subscription and internal accounting behavior', () => {
   it.each([null, 'clerk_missing'])(
     'does not start a subscription for unregistered identity %s',
     async (subject) => {
+      vi.stubEnv('SAMIATI_ENABLE_BILLING', 'true');
       const { ctx, db } = context(subject);
       await expect(getHandler(startSubscription)(ctx, { plan: 'learner' })).rejects.toThrow();
+      expectNoWrites(db);
+    }
+  );
+
+  it.each(['learner', 'fluent'] as const)(
+    'does not queue a %s subscription while billing is off',
+    async (plan) => {
+      vi.stubEnv('SAMIATI_ENABLE_BILLING', undefined);
+      const { ctx, db } = context();
+      await expect(getHandler(startSubscription)(ctx, { plan })).rejects.toThrow('Feature unavailable');
+      expect(db.query).not.toHaveBeenCalled();
       expectNoWrites(db);
     }
   );
@@ -369,6 +384,7 @@ describe('existing subscription and internal accounting behavior', () => {
   it.each(['free', 'learner', 'fluent'] as const)(
     'starts %s only for the authenticated account',
     async (plan) => {
+      vi.stubEnv('SAMIATI_ENABLE_BILLING', plan === 'free' ? undefined : 'true');
       const { ctx, db } = context();
       expect(await getHandler(startSubscription)(ctx, { plan })).toBe('new_subscriptions');
       expect(db.insert).toHaveBeenCalledExactlyOnceWith('subscriptions', {

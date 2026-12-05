@@ -6,6 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import { useNavigation } from '../src/hooks/useNavigation';
 import { Screen } from '../src/types';
+import { validateSignInReturnUrl } from '../src/lib/signInReturnUrl';
 
 const TOKEN = randomUUID();
 const PRIVATE_SENTINEL = 'Explain water & farming? PRIVATE-SENTINEL';
@@ -43,6 +44,36 @@ describe('guest question sign-in handoff navigation', () => {
     const auth = new URL(destination, 'https://example.test');
     expect(auth.searchParams.get('redirect_url')).toBe('/dashboard');
     expect(destination).not.toContain(PRIVATE_SENTINEL);
+  });
+
+  it.each(['/dashboard/rada?view=saved', '/dashboard/rada?view=following'])(
+    'keeps only the intended Rada return path %s through both validation steps',
+    (radaPath) => {
+      for (const screen of [Screen.SIGN_IN, Screen.SIGN_UP]) {
+        useNavigation().navigate(screen, { redirect_url: radaPath });
+        const destination = router.push.mock.lastCall![0] as string;
+        const redirect = new URL(destination, 'https://example.test').searchParams.get(
+          'redirect_url'
+        );
+        expect(redirect).toBe(radaPath);
+        expect(validateSignInReturnUrl(redirect)).toBe(radaPath);
+      }
+    }
+  );
+
+  it.each([
+    '//outside.invalid/dashboard/rada?view=saved',
+    'https://outside.invalid/dashboard/rada?view=saved',
+    '/dashboard/rada?view=following&view=saved',
+    '/dashboard/rada?view=saved&next=//outside.invalid',
+    '/dashboard/rada?view=latest',
+  ])('rejects non-allowlisted Rada destinations: %s', (radaPath) => {
+    expect(validateSignInReturnUrl(radaPath)).toBe('/dashboard');
+    useNavigation().navigate(Screen.SIGN_IN, { redirect_url: radaPath });
+    const destination = router.push.mock.lastCall![0] as string;
+    expect(new URL(destination, 'https://example.test').searchParams.get('redirect_url')).toBe(
+      '/dashboard'
+    );
   });
 
   it('uses the dashboard default when no redirect is supplied', () => {

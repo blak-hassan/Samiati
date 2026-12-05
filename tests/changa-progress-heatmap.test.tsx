@@ -63,6 +63,7 @@ describe('Changa progress heatmap', () => {
     expect(day(0).classList.contains('bg-amber-500/20')).toBe(true);
     expect(day(3).classList.contains('bg-amber-500/40')).toBe(true);
     expect(host.textContent).toContain('3 accepted in 28 days');
+    expect(host.textContent).toContain('appear on the day they were submitted');
     expect(host.textContent).not.toMatch(/Amina|Kamau/);
     expect(details()).toMatch(/You1 accepted/);
   });
@@ -104,11 +105,13 @@ describe('Changa progress heatmap', () => {
       challenge: { title: 'Everyday Kikuyu', friends, personal: [{ at: past(0), count: 2 }] },
     });
     expect(host.textContent).toContain('3 accepted in 28 days');
+    expect(host.textContent).toContain('appear on the day they were submitted');
     click(tab('Together'));
     expect(host.textContent).toContain('10 accepted in 28 days');
     expect(host.textContent).toContain('including yours, are fictional');
     click(tab('Me'));
     expect(host.textContent).toContain('3 accepted in 28 days');
+    expect(host.textContent).toContain('appear on the day they were submitted');
     expect(host.textContent).not.toContain('including yours, are fictional');
     choose('Activity scope', 'challenge');
     expect(host.textContent).toContain('2 accepted in 28 days');

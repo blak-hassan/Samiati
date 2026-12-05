@@ -13,7 +13,15 @@ import { accountAppearance } from '@/components/auth/accountAppearance';
 
 export default function SignUpPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <AccountPage>
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            Loading sign-up…
+          </p>
+        </AccountPage>
+      }
+    >
       <SignUpContent />
     </Suspense>
   );
@@ -42,7 +50,11 @@ function SignUpContent() {
         <Link href="/terms-of-service" className="underline underline-offset-4">
           Terms of Service
         </Link>
-        . Learn how we handle your information in our Privacy Policy.
+        . Learn how we handle your information in our{' '}
+        <Link href="/privacy-policy" className="underline underline-offset-4">
+          Privacy Policy
+        </Link>
+        .
       </p>
       <div className="mt-3">
         <LegalLinks />

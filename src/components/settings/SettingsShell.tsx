@@ -104,19 +104,46 @@ const SettingsShell: React.FC<SettingsShellProps> = ({
   }, [resolvedActive]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const hash = window.location.hash.slice(1);
-    if (!hash) return;
-    const target = document.getElementById(decodeURIComponent(hash));
-    if (!target) return;
-    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-    target.classList.add('ring-2', 'ring-primary/60', 'ring-inset');
-    const timer = window.setTimeout(() => {
-      target.classList.remove('ring-2', 'ring-primary/60', 'ring-inset');
-    }, 2200);
+    let clearHighlight: (() => void) | undefined;
+    const highlight = () => {
+      clearHighlight?.();
+      const hash = window.location.hash.slice(1);
+      if (!hash) return;
+
+      let id: string;
+      try {
+        id = decodeURIComponent(hash);
+      } catch {
+        // A malformed external bookmark must not crash this settings screen.
+        return;
+      }
+
+      const target = document.getElementById(id);
+      if (!target) return;
+      const addedTabIndex = !target.hasAttribute('tabindex');
+      if (addedTabIndex) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({
+        block: 'center',
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      });
+      target.classList.add('ring-2', 'ring-primary/60', 'ring-inset');
+      const removeHighlight = () =>
+        target.classList.remove('ring-2', 'ring-primary/60', 'ring-inset');
+      const timer = window.setTimeout(removeHighlight, 2200);
+      clearHighlight = () => {
+        window.clearTimeout(timer);
+        removeHighlight();
+        if (addedTabIndex) target.removeAttribute('tabindex');
+      };
+    };
+    highlight();
+    window.addEventListener('hashchange', highlight);
     return () => {
-      window.clearTimeout(timer);
-      target.classList.remove('ring-2', 'ring-primary/60', 'ring-inset');
+      window.removeEventListener('hashchange', highlight);
+      clearHighlight?.();
     };
   }, [pathname]);
 

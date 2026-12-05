@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Search } from 'lucide-react';
 import { isBetaSurfaceDeferred } from '../../../config/betaScope';
@@ -27,6 +27,7 @@ import { ChangaSectionNav } from './ChangaSectionNav';
 import { MaktabaCard, MaktabaNotice } from './MaktabaCard';
 import MaktabaDatasets from './MaktabaDatasets';
 
+const datasetHistoryKey = 'samiatiMaktabaDatasetOverlay';
 const description = 'Browse community datasets and African cultural resources.';
 const collections = [
   { id: 'all', label: 'All collections' },
@@ -49,10 +50,13 @@ export default function MaktabaLibrary({
 }) {
   const [location, setLocation] = useState(initialLocation);
   const { category, search, language, dataset } = location;
+  const closingDataset = useRef(false);
 
   useEffect(() => {
-    const restoreLocation = () =>
+    const restoreLocation = () => {
+      closingDataset.current = false;
       setLocation(readMaktabaLocation(new URLSearchParams(window.location.search)));
+    };
     window.addEventListener('popstate', restoreLocation);
     return () => window.removeEventListener('popstate', restoreLocation);
   }, []);
@@ -63,6 +67,25 @@ export default function MaktabaLibrary({
     const href = maktabaHref(next);
     if (href !== window.location.pathname + window.location.search)
       window.history.replaceState(null, '', href);
+  }
+
+  function selectDataset(id: string | undefined) {
+    if (id === dataset || closingDataset.current) return;
+    const next = { ...location, dataset: id };
+    const href = maktabaHref(next);
+    if (id && !dataset) {
+      // A dataset opened from the catalogue is a dismissible history entry, not a page exit.
+      window.history.pushState({ [datasetHistoryKey]: true }, '', href);
+    } else if (!id && window.history.state?.[datasetHistoryKey] === true) {
+      closingDataset.current = true;
+      window.history.back();
+      // Let popstate close the dialog; otherwise a fast reopen could add a second overlay.
+      return;
+    } else {
+      // A pasted or signed-in return link has no catalogue entry to go back to.
+      window.history.replaceState(null, '', href);
+    }
+    setLocation(next);
   }
 
   const activeCollection = category === 'all' || category === 'datasets' ? category : 'resources';
@@ -185,7 +208,7 @@ export default function MaktabaLibrary({
           search={search.trim()}
           language={language}
           selectedDataset={dataset}
-          onSelectDataset={(id) => update({ dataset: id })}
+          onSelectDataset={selectDataset}
           returnHref={maktabaHref(location)}
         />
       )}

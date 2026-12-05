@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { Screen } from '../types';
 import { validateChatHandoffReturnUrl } from '../lib/chatHandoff';
+import { validateRadaSignInReturnUrl } from '../lib/signInReturnUrl';
 
 type NavigationHandlers = {
   navigate: (screen: Screen, params?: Record<string, unknown>) => void;
@@ -41,16 +42,16 @@ export const useNavigation = () => {
         go('/');
         break;
       case Screen.SIGN_IN: {
-        const returnUrl = validateChatHandoffReturnUrl(
-          typeof params?.redirect_url === 'string' ? params.redirect_url : null
-        );
+        const target = typeof params?.redirect_url === 'string' ? params.redirect_url : null;
+        const returnUrl =
+          validateRadaSignInReturnUrl(target) ?? validateChatHandoffReturnUrl(target);
         go(`/sign-in?redirect_url=${encodeURIComponent(returnUrl)}`);
         break;
       }
       case Screen.SIGN_UP: {
-        const returnUrl = validateChatHandoffReturnUrl(
-          typeof params?.redirect_url === 'string' ? params.redirect_url : null
-        );
+        const target = typeof params?.redirect_url === 'string' ? params.redirect_url : null;
+        const returnUrl =
+          validateRadaSignInReturnUrl(target) ?? validateChatHandoffReturnUrl(target);
         go(`/sign-up?redirect_url=${encodeURIComponent(returnUrl)}`);
         break;
       }

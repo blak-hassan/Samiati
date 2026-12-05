@@ -44,7 +44,8 @@ export function LanguageSelector({
   const searchId = useId();
   const hasCapabilities = capabilitiesAvailable ?? true;
   const selectableLanguages = availableLanguages ?? LANGUAGES;
-  const effectiveLanguage = selectedLanguage ?? selectableLanguages[0];
+  const effectiveLanguage =
+    selectedLanguage ?? (availableLanguages === undefined ? selectableLanguages[0] : undefined);
   const updateOpen = onOpenChange ?? setInternalOpen;
   const filtered = selectableLanguages.filter((language) =>
     `${language.name} ${language.code}`.toLowerCase().includes(search.trim().toLowerCase())
@@ -59,14 +60,16 @@ export function LanguageSelector({
           className="samiati-select-trigger max-w-full gap-1.5 px-2 text-xs text-muted-foreground"
           aria-label={
             hasCapabilities && selectableLanguages.length
-              ? `Conversation language: ${effectiveLanguage?.name}. Choose a language`
+              ? effectiveLanguage
+                ? `Conversation language: ${effectiveLanguage.name}. Choose a language`
+                : 'Choose a text language'
               : 'Text language unavailable'
           }
         >
           <Globe className="size-4" aria-hidden="true" />
           <span className="truncate">
             {hasCapabilities && selectableLanguages.length
-              ? effectiveLanguage?.name
+              ? (effectiveLanguage?.name ?? 'Choose language')
               : 'Unavailable'}
           </span>
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -83,7 +86,7 @@ export function LanguageSelector({
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
             {!hasCapabilities || selectableLanguages.length === 0
               ? 'No text languages are currently available for this account.'
-              : 'Text chat is experimental. Availability and answer quality can vary. Voice is not available yet.'}
+              : 'Text chat is experimental. Availability and answer quality can vary. Browser dictation, when offered, is separate from Samiati text chat.'}
           </p>
           <label htmlFor={searchId} className="sr-only">
             Search conversation languages
@@ -134,7 +137,7 @@ export function LanguageSelector({
               </button>
             ))
           )}
-          {!filtered.length && (
+          {hasCapabilities && selectableLanguages.length > 0 && !filtered.length && (
             <p role="status" className="px-3 py-6 text-sm text-muted-foreground">
               No matching text language. Explore planned languages below.
             </p>

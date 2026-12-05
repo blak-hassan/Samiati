@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const reference = searchParams.get('reference');
-
-  if (!reference) {
-    return NextResponse.redirect(new URL('/checkout?error=no_reference', request.url));
-  }
-
-  // In production, verify the transaction via Convex action
-  // For now, redirect to billing page
-  return NextResponse.redirect(new URL(`/settings/billing?verified=${reference}`, request.url));
+  // A browser return is not a verified payment. Show help and discard return parameters.
+  return NextResponse.redirect(new URL('/checkout', request.url));
 }
 
 export async function POST(request: NextRequest) {

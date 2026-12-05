@@ -324,7 +324,8 @@ export default function ChangaProgressHeatmap({
           ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Only accepted contributions count, not drafts or submissions still in review.
+        Accepted contributions appear on the day they were submitted. Drafts and submissions still
+        in review don’t count.
       </p>
       {!hasActivity && view === 'Me' && (
         <p className="text-sm text-muted-foreground">

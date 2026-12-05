@@ -57,6 +57,19 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({
       entry.id.startsWith('section.') || entry.path.includes('#') || entry.path.includes('?')
         ? entry.path
         : `${entry.path}#${entry.id}`;
+    const url = new URL(destination, window.location.origin);
+    if (
+      url.hash &&
+      url.pathname === window.location.pathname &&
+      url.search === window.location.search
+    ) {
+      // App Router updates the pathname on cross-page navigation, but a
+      // same-page result also needs to focus the setting (even on repeat).
+      const oldURL = window.location.href;
+      if (url.href !== oldURL) window.history.pushState(null, '', url.href);
+      window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: url.href }));
+      return;
+    }
     router.push(destination);
   };
 
@@ -73,7 +86,10 @@ const SettingsSearch: React.FC<SettingsSearchProps> = ({
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Escape') setQuery('');
-            if (event.key === 'Enter' && results.length > 0) handleSelect(results[0]);
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && results.length > 0) {
+              event.preventDefault();
+              handleSelect(results[0]);
+            }
           }}
           placeholder="Search settings…"
           aria-label="Search settings"

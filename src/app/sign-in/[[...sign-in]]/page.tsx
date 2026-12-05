@@ -12,7 +12,15 @@ import { accountAppearance } from '@/components/auth/accountAppearance';
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <AccountPage>
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            Loading sign-in…
+          </p>
+        </AccountPage>
+      }
+    >
       <SignInContent />
     </Suspense>
   );

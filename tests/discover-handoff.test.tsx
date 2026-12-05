@@ -19,15 +19,15 @@ const story: DiscoverStory = {
   category: 'culture',
   country: 'KE',
   sourceCount: 1,
-  sourceDomains: ['example.org'],
+  sourceDomains: ['nation.africa'],
   newestPublishedAt: Date.now(),
   trendScore: 20,
   sources: [
     {
       name: 'Local reporting',
-      domain: 'example.org',
+      domain: 'nation.africa',
       title: 'Libraries',
-      url: 'https://example.org/libraries',
+      url: 'https://nation.africa/libraries',
     },
   ],
 };
@@ -51,7 +51,9 @@ vi.mock('convex/react', () => ({
     args === 'skip' ? undefined : reference === 'feed' ? [story] : [],
   useMutation: () => state.track,
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('../src/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ isGuest: state.isGuest }),
 }));
@@ -83,6 +85,7 @@ describe('Discover private story handoff', () => {
     vi.stubEnv('NEXT_PUBLIC_CONVEX_URL', 'https://example.convex.cloud');
     state.track.mockResolvedValue(undefined);
     sessionStorage.clear();
+    window.history.replaceState(null, '', '/dashboard/rada');
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -92,6 +95,60 @@ describe('Discover private story handoff', () => {
     container.remove();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
+  });
+
+  it('keeps the selected latest tab in the URL and restores it on remount', async () => {
+    state.isGuest = false;
+    state.demo = false;
+    const page = () => <DiscoverScreen navigate={vi.fn()} goBack={vi.fn()} />;
+    await act(async () => root.render(page()));
+    const latest = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Latest'
+    )!;
+    await act(async () => latest.click());
+    expect(window.location.search).toBe('?view=latest');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(page()));
+    expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Latest');
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Rada home"]')!.click()
+    );
+    expect(window.location.search).toBe('');
+  });
+
+  it('stores the publisher filter by canonical domain and restores it on remount', async () => {
+    state.isGuest = false;
+    state.demo = false;
+    const page = () => <DiscoverScreen navigate={vi.fn()} goBack={vi.fn()} />;
+    await act(async () => root.render(page()));
+    const publisher = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Nation Africa')
+    )!;
+    await act(async () => publisher.click());
+    expect(window.location.search).toBe('?publisher=nation.africa');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(page()));
+    expect(container.querySelector('section[aria-label="Publisher stories"] h2')?.textContent).toBe(
+      'Stories from Nation Africa'
+    );
+  });
+
+  it('sends guests back to the reading list after sign-in', async () => {
+    state.isGuest = true;
+    state.demo = false;
+    window.history.replaceState(null, '', '/dashboard/rada?view=saved');
+    const navigate = vi.fn();
+    await act(async () => root.render(<DiscoverScreen navigate={navigate} goBack={vi.fn()} />));
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((button) => button.textContent?.includes('Sign in to your reading list'))!
+        .click()
+    );
+    expect(navigate).toHaveBeenCalledWith(Screen.SIGN_IN, {
+      redirect_url: '/dashboard/rada?view=saved',
+    });
   });
 
   it.each([

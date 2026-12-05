@@ -34,6 +34,7 @@ import {
 import './discover.css';
 import { browserSessionStorage, createChatHandoff } from '@/lib/chatHandoff';
 import { useSettings } from '@/hooks/useSettings';
+import { RADA_FOLLOWING_RETURN_URL, RADA_SAVED_RETURN_URL } from '@/lib/signInReturnUrl';
 import { isDemoMode } from '@/lib/appMode';
 import {
   DEMO_STORIES,
@@ -174,17 +175,32 @@ function LiveDiscoverScreen({
 }: DiscoverScreenProps & { useData: typeof useLiveDiscoverData | typeof useDemoDiscoverData }) {
   const searchParams = useSearchParams();
   const { settings } = useSettings();
-  const [chosenCategory, setActiveCategory] = useState<string | null>(null);
-  const [publisher, setPublisher] = useState('');
   const [handoffError, setHandoffError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [followError, setFollowError] = useState('');
   const view = searchParams.get('view');
+  const topics = isDemoMode ? DISCOVER_TOPICS : RADA_TOPICS;
   const activeCategory =
-    chosenCategory ??
-    (view === 'saved' || (!isDemoMode && (view === 'following' || view === 'latest'))
-      ? view
-      : 'for_you');
+    view && (view === 'saved' || topics.some(({ id }) => id === view)) ? view : 'for_you';
+  const requestedPublisher = searchParams.get('publisher') ?? '';
+  const publisher =
+    activeCategory === 'for_you' &&
+    (isDemoMode ? publisherUrl(requestedPublisher) : Object.hasOwn(PUBLISHERS, requestedPublisher))
+      ? requestedPublisher
+      : '';
+
+  function selectView(category: string, domain?: string) {
+    const { pathname, search } = window.location;
+    const params = new URLSearchParams(search);
+    params.delete('story');
+    params.delete('publisher');
+    if (category === 'for_you') params.delete('view');
+    else params.set('view', category);
+    if (domain) params.set('publisher', domain);
+    const query = params.toString();
+    const next = query ? pathname + '?' + query : pathname;
+    if (next !== pathname + search) window.history.replaceState(null, '', next);
+  }
   const { isGuest } = useCurrentUser();
   const sharedId = searchParams.get('story');
   const {
@@ -225,11 +241,8 @@ function LiveDiscoverScreen({
   const isHome = activeCategory === 'for_you' && !publisher && !sharedId;
   const isFollowing = activeCategory === 'following';
   const lastChecked = freshness?.lastSuccessfulCheckAt;
-  const signIn = () => navigate(Screen.SIGN_IN, { redirect_url: '/dashboard/rada?view=following' });
-  const browseAll = () => {
-    setActiveCategory('for_you');
-    setPublisher('');
-  };
+  const signIn = () => navigate(Screen.SIGN_IN, { redirect_url: RADA_FOLLOWING_RETURN_URL });
+  const browseAll = () => selectView('for_you');
   const renderFollow = (kind: Follow['kind'], key: string, name: string) => {
     if (isDemoMode || (kind === 'publisher' && !Object.hasOwn(PUBLISHERS, key))) return null;
     const following =
@@ -321,10 +334,7 @@ function LiveDiscoverScreen({
                 variant="ghost"
                 className="discover-brand"
                 aria-label="Rada home"
-                onClick={() => {
-                  setActiveCategory('for_you');
-                  setPublisher('');
-                }}
+                onClick={browseAll}
               >
                 <Compass className="discover-brand__mark" aria-hidden="true" />
                 <span>Rada</span>
@@ -380,10 +390,7 @@ function LiveDiscoverScreen({
                 savedTopics?.length ? `Reading list, ${savedTopics.length} stories` : 'Reading list'
               }
               aria-pressed={activeCategory === 'saved'}
-              onClick={() => {
-                setActiveCategory('saved');
-                setPublisher('');
-              }}
+              onClick={() => selectView('saved')}
             >
               <Bookmark aria-hidden="true" />
               <span className="discover-saved__label">Reading list</span>
@@ -394,7 +401,7 @@ function LiveDiscoverScreen({
           </div>
         </div>
         <nav className="discover-topics" aria-label="Explore topics">
-          {(isDemoMode ? DISCOVER_TOPICS : RADA_TOPICS).map(({ id, label }) => {
+          {topics.map(({ id, label }) => {
             const isActive = activeCategory === id && !publisher;
             return (
               <button
@@ -403,8 +410,7 @@ function LiveDiscoverScreen({
                 aria-pressed={isActive}
                 className={cn(isActive && 'is-active')}
                 onClick={(event) => {
-                  setActiveCategory(id);
-                  setPublisher('');
+                  selectView(id);
                   event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
                 }}
               >
@@ -496,10 +502,7 @@ function LiveDiscoverScreen({
           <EmptyDiscover
             saved={activeCategory === 'saved'}
             hasPublisher={Boolean(publisher)}
-            onReset={() => {
-              setActiveCategory('for_you');
-              setPublisher('');
-            }}
+            onReset={browseAll}
           />
         ) : isHome ? (
           <>
@@ -510,10 +513,7 @@ function LiveDiscoverScreen({
               renderPublisherFollow={(domain) =>
                 renderFollow('publisher', domain, publisherName(domain))
               }
-              onPublisherClick={(publisher) => {
-                setActiveCategory('for_you');
-                setPublisher(publisher);
-              }}
+              onPublisherClick={(publisher) => selectView('for_you', publisher)}
             />
             {writers && writers.length > 0 && (
               <section className="discover-trending" aria-labelledby="voices-writers-title">
@@ -659,7 +659,7 @@ function ReadingListSignIn({ navigate }: Pick<DiscoverScreenProps, 'navigate'>) 
       <Bookmark />
       <h2>Keep the stories that stay with you.</h2>
       <p>Sign in to build a reading list you can return to on any device.</p>
-      <Button onClick={() => navigate(Screen.SIGN_IN)}>
+      <Button onClick={() => navigate(Screen.SIGN_IN, { redirect_url: RADA_SAVED_RETURN_URL })}>
         Sign in to your reading list
         <ArrowRight />
       </Button>

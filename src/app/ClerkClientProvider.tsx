@@ -1,9 +1,18 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { ClerkProvider } from '@clerk/nextjs';
 import { isDemoMode, clerkPublishableKey } from '@/lib/appMode';
+
+const localization = {
+  signIn: {
+    start: {
+      title: 'Sign in to Samiati',
+      titleCombined: 'Sign in or create a Samiati account',
+    },
+  },
+} satisfies NonNullable<ComponentProps<typeof ClerkProvider>['localization']>;
 
 const DemoMockProviders = dynamic(
   () => import('./DemoClerkProvider').then((mod) => mod.DemoMockProviders),
@@ -42,5 +51,9 @@ export default function ClerkClientProvider({ children }: { children: ReactNode 
     );
   }
 
-  return <ClerkProvider publishableKey={clerkPublishableKey}>{children}</ClerkProvider>;
+  return (
+    <ClerkProvider publishableKey={clerkPublishableKey} localization={localization}>
+      {children}
+    </ClerkProvider>
+  );
 }

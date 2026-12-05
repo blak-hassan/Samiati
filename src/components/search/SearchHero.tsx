@@ -25,6 +25,7 @@ interface SearchHeroProps {
   onAttachDocument?: () => void;
   onRemoveAttachment?: (id: string) => void;
   voiceDisabledReason?: string;
+  submitDisabledReason?: string;
 }
 
 function SearchHero({
@@ -44,6 +45,7 @@ function SearchHero({
   onAttachDocument,
   onRemoveAttachment,
   voiceDisabledReason,
+  submitDisabledReason,
 }: SearchHeroProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -66,7 +68,7 @@ function SearchHero({
   }, [query]);
 
   const submit = () => {
-    if (query.trim() && !busy) onSubmit(query.trim());
+    if (query.trim() && !busy && !submitDisabledReason) onSubmit(query.trim());
   };
 
   return (
@@ -181,9 +183,10 @@ function SearchHero({
                 disabled={Boolean(voiceDisabledReason) || isSearching || isTranscribing}
                 onClick={onVoiceInput}
                 aria-label={
-                  voiceDisabledReason ?? (isRecording ? 'Stop recording' : 'Record a voice message')
+                  voiceDisabledReason ??
+                  (isRecording ? 'Stop dictation' : 'Dictate with your browser')
                 }
-                title={voiceDisabledReason ?? 'Record a voice message'}
+                title={voiceDisabledReason ?? 'Dictate with your browser'}
               >
                 {isTranscribing ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -198,9 +201,9 @@ function SearchHero({
               type="submit"
               size="icon"
               className="size-11 rounded-full disabled:bg-muted disabled:text-muted-foreground"
-              disabled={!query.trim() || busy}
+              disabled={!query.trim() || busy || Boolean(submitDisabledReason)}
               aria-label={isSearching ? 'Waiting for Samiati' : 'Send message'}
-              title={isSearching ? 'Waiting for Samiati' : 'Send message'}
+              title={isSearching ? 'Waiting for Samiati' : (submitDisabledReason ?? 'Send message')}
             >
               {isSearching ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -219,11 +222,11 @@ function SearchHero({
         )}
       >
         {isRecording
-          ? 'Recording your microphone. Tap stop when you are ready.'
+          ? 'Your browser is listening. Stop to review the dictated draft.'
           : isTranscribing
             ? 'Transcribing your recording…'
             : onVoiceInput
-              ? (voiceDisabledReason ?? 'Voice input is experimental.')
+              ? (voiceDisabledReason ?? 'Browser dictation only edits your draft.')
               : 'Text chat'}
         <span className="hidden sm:inline">
           {settings.sendOnEnter

@@ -1,22 +1,17 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
+import { getPublicSiteOrigin, isPublicSiteIndexable } from '@/lib/publicSite';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://samiati.ai';
+  if (!isPublicSiteIndexable()) {
+    return { rules: { userAgent: '*', disallow: '/' } };
+  }
 
   return {
     rules: {
       userAgent: '*',
-      allow: [
-        '/',
-        '/privacy-policy',
-        '/terms-of-service',
-        '/languages',
-        '/onboarding',
-        '/pricing',
-        '/waitlist',
-      ],
-      disallow: ['/dashboard/', '/auth/', '/api/', '/checkout/', '/settings/'],
+      allow: '/',
+      disallow: ['/dashboard', '/auth', '/sign-in', '/sign-up', '/api', '/checkout', '/settings'],
     },
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: getPublicSiteOrigin() + '/sitemap.xml',
   };
 }

@@ -18,6 +18,9 @@ const publicRoutes = [
   '/terms-of-service',
 ];
 
+// Public metadata and the read-only checkout notice are exact exceptions.
+const publicUtilityRoutes = new Set(['/robots.txt', '/sitemap.xml', '/checkout']);
+
 // Legacy recovery links must work while signed out. Keep these exact so a
 // recovery exception cannot make unrelated /auth pages public.
 const publicRecoveryRoutes = new Set([
@@ -32,7 +35,9 @@ const guestRoutes = ['/dashboard'];
 
 function isPublicRoute(req: NextRequest): boolean {
   const path = req.nextUrl.pathname;
-  if (publicRecoveryRoutes.has(path)) return true;
+  if (publicRecoveryRoutes.has(path) || publicUtilityRoutes.has(path)) return true;
+  // A browser return is informational only. Webhook POST requests stay protected.
+  if (path === '/api/paystack/callback' && req.method === 'GET') return true;
   // SMS webhooks are called by Twilio without a Clerk session. The route
   // handler itself verifies the Twilio signature and the shared secret.
   if (path.startsWith('/api/sms/')) {

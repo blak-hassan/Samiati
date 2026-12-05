@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery, query, mutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { getCurrentUser } from "../users/utils";
-import { isCapabilityEnabled } from "../lib/capabilities";
+import { isCapabilityEnabled, requireCapability } from "../lib/capabilities";
 
 const PRICING = {
     learner: { monthly: 500, annual: 4800 },   // $5/mo, $48/yr (in cents)
@@ -103,6 +103,7 @@ export const startSubscription = mutation({
     handler: async (ctx, args) => {
         const identity = await ctx.auth.getUserIdentity();
         if (!identity) throw new Error("Unauthorized");
+        if (args.plan !== "free") requireCapability("billing");
 
         const user = await ctx.db
             .query("users")

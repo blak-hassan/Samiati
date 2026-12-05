@@ -180,6 +180,8 @@ function loadHomeScreen(): HomeComponent {
         onSubmit: (value: string) => void;
         onLanguageSelect?: (language: { code: string; nllbCode: string; name: string }) => void;
         compact?: boolean;
+        onVoiceInput?: () => void;
+        voiceDisabledReason?: string;
       }) =>
         React.createElement(
           'div',
@@ -191,6 +193,11 @@ function loadHomeScreen(): HomeComponent {
               props.onValueChange(event.currentTarget.value),
           }),
           React.createElement('button', { onClick: () => props.onSubmit(props.value) }, 'Ask'),
+          React.createElement(
+            'button',
+            { onClick: props.onVoiceInput, disabled: Boolean(props.voiceDisabledReason) },
+            'Dictate'
+          ),
           React.createElement(
             'button',
             {
@@ -886,5 +893,132 @@ describe('HomeSearchScreen state ownership', () => {
     });
     expect(container.querySelector('section[aria-label="Samiati responding"]')).toBeNull();
     expect(container.textContent).toContain('Completed answer');
+  });
+});
+
+describe('Browser dictation and unavailable Chat', () => {
+  function press(label: string) {
+    const button = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent === label || node.getAttribute('aria-label') === label
+    );
+    if (!button) throw new Error('Button not found: ' + label);
+    return act(async () => button.click());
+  }
+
+  it('does not send an unavailable language as a different language without explicit selection', async () => {
+    const send = vi.fn().mockResolvedValue(null);
+    const controller = managed(null, send);
+    await render({
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      initialDraft: 'Please keep this question',
+      managedGeneration: { ...controller, languages: [controller.languages[1]] },
+    });
+    expect(container.textContent).toContain('Choose an available language before sending');
+    await press('Ask');
+    expect(send).not.toHaveBeenCalled();
+    await press('Choose English');
+    await press('Ask');
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      languageCode: 'en',
+      query: 'Please keep this question',
+    });
+  });
+
+  it('restores an unconfirmed question instead of losing the draft', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('temporary transport error'));
+    await render({
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      initialDraft: 'Please keep this question',
+      managedGeneration: managed(null, send),
+    });
+    await press('Ask');
+    expect(
+      (container.querySelector('input[aria-label="Welcome question"]') as HTMLInputElement).value
+    ).toBe('Please keep this question');
+    expect(container.textContent).toContain('Your draft was kept');
+  });
+
+  it('copies an earlier message without overwriting the current draft or sending', async () => {
+    const send = vi.fn();
+    await render({
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      activeConversation: conversation('thread-a', 'Earlier message'),
+      initialDraft: 'Protect the current draft',
+      managedGeneration: managed(null, send),
+    });
+    await press('Copy message to composer');
+    expect(
+      (container.querySelector('input[aria-label="Chat question"]') as HTMLInputElement).value
+    ).toBe('Protect the current draft');
+    expect(container.textContent).toContain('Clear or send it');
+    await setInput('Chat question', '');
+    await press('Copy message to composer');
+    expect(
+      (container.querySelector('input[aria-label="Chat question"]') as HTMLInputElement).value
+    ).toBe('Earlier message');
+    expect(container.textContent).toContain('The original message was not changed');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('requires explicit browser-audio permission, adds only final text to the draft, and stops on leaving the chat', async () => {
+    type EventLike = {
+      resultIndex: number;
+      results: { isFinal: boolean; 0: { transcript: string } }[];
+    };
+    const instances: FakeRecognition[] = [];
+    class FakeRecognition {
+      lang = '';
+      interimResults = true;
+      onresult?: ((event: EventLike) => void) | null;
+      onend?: (() => void) | null;
+      start = vi.fn();
+      stop = vi.fn();
+      abort = vi.fn();
+      constructor() {
+        instances.push(this);
+      }
+    }
+    vi.stubGlobal('SpeechRecognition', FakeRecognition);
+    const send = vi.fn();
+    const props = {
+      navigate: mocks.navigate,
+      user: { name: 'Ari', isGuest: false },
+      initialDraft: 'Habari',
+      managedGeneration: managed(null, send),
+    };
+    await render(props);
+    await press('Dictate');
+    expect(container.textContent).toContain('may send microphone audio');
+    expect(instances).toHaveLength(0);
+    await press('Cancel');
+    expect(instances).toHaveLength(0);
+    await press('Dictate');
+    await press('Start dictation');
+    expect(instances).toHaveLength(1);
+    expect(instances[0].lang).toBe('sw-KE');
+    expect(instances[0].interimResults).toBe(false);
+    await act(async () => {
+      instances[0].onresult?.({
+        resultIndex: 0,
+        results: [{ isFinal: false, 0: { transcript: 'partial' } }],
+      });
+      instances[0].onresult?.({
+        resultIndex: 0,
+        results: [{ isFinal: true, 0: { transcript: 'za leo' } }],
+      });
+      instances[0].onend?.();
+    });
+    expect(
+      (container.querySelector('input[aria-label="Welcome question"]') as HTMLInputElement).value
+    ).toBe('Habari za leo');
+    expect(send).not.toHaveBeenCalled();
+    await press('Dictate');
+    await press('Start dictation');
+    await render({ ...props, editorViewToken: 2 });
+    expect(instances[1].abort).toHaveBeenCalledOnce();
+    expect(instances[1].onresult).toBeNull();
   });
 });

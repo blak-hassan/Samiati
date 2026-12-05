@@ -386,13 +386,68 @@ describe('Maktaba library', () => {
       '[role="dialog"] [data-slot="dialog-close"]'
     );
     expect(closeButton).not.toBeNull();
-    await act(async () => closeButton!.click());
+    await act(async () => {
+      const popped = new Promise<void>((resolve) =>
+        window.addEventListener('popstate', () => resolve(), { once: true })
+      );
+      closeButton!.click();
+      await popped;
+    });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     // Radix restores focus asynchronously after its dialog focus scope unmounts.
     await act(async () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
     });
     expect(window.location.search).not.toContain('dataset=');
+  });
+
+  it('uses browser Back to dismiss an opened dataset and Forward to reopen it', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/dashboard/maktaba?category=datasets&language=Kiswahili'
+    );
+    await render();
+    await act(async () => completedChallengeTrigger().click());
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    const navigateHistory = async (direction: 'back' | 'forward') =>
+      act(async () => {
+        const popped = new Promise<void>((resolve) =>
+          window.addEventListener('popstate', () => resolve(), { once: true })
+        );
+        window.history[direction]();
+        await popped;
+      });
+    await navigateHistory('back');
+    expect(window.location.pathname).toBe('/dashboard/maktaba');
+    expect(window.location.search).toBe('?category=datasets&language=Kiswahili');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await navigateHistory('forward');
+    expect(window.location.search).toContain('dataset=demo-challenge-4');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('dismisses a pasted dataset link without navigating away from Maktaba', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/dashboard/maktaba?category=datasets&dataset=demo-challenge-4'
+    );
+    await render();
+    const back = vi.spyOn(window.history, 'back');
+    try {
+      const closeButton = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-slot="dialog-close"]'
+      );
+      expect(closeButton).not.toBeNull();
+      await act(async () => closeButton!.click());
+      expect(back).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe('/dashboard/maktaba');
+      expect(window.location.search).toBe('?category=datasets');
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      back.mockRestore();
+    }
   });
 
   it('filters records inside DatasetDialog, copies citations, and exports JSONL', async () => {

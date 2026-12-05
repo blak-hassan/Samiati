@@ -98,8 +98,8 @@ function ShareMenuButton({ text }: { text: string }) {
     document.addEventListener('mousedown', onPointerDown);
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
-  const shareText = `${text.slice(0, 280)}${text.length > 280 ? '…' : ''}\n\n— Samiati`;
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const shareText = `${text.slice(0, 280)}${text.length > 280 ? 'ΓÇª' : ''}\n\nΓÇö Samiati`;
+  const shareUrl = typeof window !== 'undefined' ? new URL('/', window.location.origin).href : '';
   const openShare = (url: string) => {
     window.open(url, '_blank', 'noopener,noreferrer');
     setOpen(false);
@@ -231,15 +231,19 @@ function ThreadMessageComponent({
               title="Copy message"
               onClick={copy}
             >
-              {copyStatus === 'Message copied.' ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copyStatus === 'Message copied.' ? (
+                <Check className="size-4" />
+              ) : (
+                <Copy className="size-4" />
+              )}
             </Button>
             {onEdit && (
               <Button
                 variant="ghost"
                 size="icon"
                 className="size-9 rounded-xl text-muted-foreground"
-                aria-label="Edit message"
-                title="Edit message"
+                aria-label="Copy message to composer"
+                title="Copy to composer without changing the sent message"
                 onClick={() => onEdit(msg.text)}
               >
                 <SquarePen className="size-4" />
@@ -361,7 +365,12 @@ function ChatSurface({
   }, []);
   const handleEditMessage = useCallback(
     (text: string) => {
+      if (queryRef.current.trim() && queryRef.current !== text) {
+        setStatus('Your draft is still here. Clear or send it before copying an earlier message.');
+        return;
+      }
       handleQueryChange(text);
+      setStatus('Copied into a new draft. The original message was not changed.');
       requestAnimationFrame(() => {
         const textarea = document.querySelector<HTMLTextAreaElement>(
           'form[aria-label="Message Samiati"] textarea'
@@ -398,19 +407,16 @@ function ChatSurface({
   const [retainedMessages, setRetainedMessages] = useState<Message[]>([]);
   const docInputRef = useRef<HTMLInputElement>(null);
   const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing] = useState(false);
+  const [voiceConsentOpen, setVoiceConsentOpen] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceConsentConfirm = useRef<HTMLButtonElement>(null);
   const languageOptions = managedGeneration?.languages ?? [];
   const selectedLanguage =
-    languageOptions.find((language) => language.code === selectedLanguageCode) ??
-    languageOptions[0] ??
-    null;
-  const languageFallback = Boolean(
-    selectedLanguage && selectedLanguage.code !== selectedLanguageCode
-  );
-  const preferredLanguageNotice = languageFallback
-    ? `${initialLanguageCode} is not currently available for text chat. Choose an available language.`
-    : '';
+    languageOptions.find((language) => language.code === selectedLanguageCode) ?? null;
+  const preferredLanguageNotice =
+    !selectedLanguage && languageOptions.length
+      ? `${selectedLanguageCode} is not currently available for text chat. Choose an available language before sending.`
+      : '';
   const capabilityNotice =
     !managedGeneration && user && !user.isGuest
       ? 'Text chat is not available in this preview.'
@@ -424,67 +430,123 @@ function ChatSurface({
   const statusText = handoffError || status || preferredLanguageNotice || capabilityNotice;
   const request = managedGeneration?.request ?? null;
   const isSearching = Boolean(isSubmitting || managedGeneration?.busy);
-  const voiceDisabledReason = undefined;
+  const dictationLocale =
+    selectedLanguage?.code === 'en'
+      ? 'en-US'
+      : selectedLanguage?.code === 'sw'
+        ? 'sw-KE'
+        : undefined;
+  const voiceDisabledReason = !dictationLocale
+    ? 'Browser dictation is only available for English or Kiswahili when that text language is enabled.'
+    : undefined;
+  const submitDisabledReason =
+    user && !user.isGuest && (!managedGeneration?.canSubmit || !selectedLanguage)
+      ? preferredLanguageNotice ||
+        capabilityNotice ||
+        'Text chat is not ready. Your draft has not been sent.'
+      : undefined;
+
+  const abortDictation = useCallback(() => {
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    if (!recognition) return;
+    recognition.onresult = recognition.onerror = recognition.onend = null;
+    try {
+      recognition.abort();
+    } catch {
+      // Already stopped by the browser.
+    }
+  }, []);
+
+  useEffect(() => abortDictation, [abortDictation]);
+  useEffect(() => {
+    if (voiceConsentOpen) voiceConsentConfirm.current?.focus();
+  }, [voiceConsentOpen]);
 
   const handleVoiceInput = useCallback(() => {
-    if (isSearching) return;
+    if (isSearching || !dictationLocale) return;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        abortDictation();
+        setIsRecording(false);
+        setStatus('Dictation stopped. Your typed draft was kept.');
+      }
+      return;
+    }
+    setVoiceConsentOpen(true);
+  }, [abortDictation, dictationLocale, isSearching]);
+
+  const startVoiceInput = useCallback(() => {
+    setVoiceConsentOpen(false);
+    if (isSearching || !dictationLocale || recognitionRef.current) return;
     const w = window as Window & {
       SpeechRecognition?: new () => SpeechRecognitionLike;
       webkitSpeechRecognition?: new () => SpeechRecognitionLike;
     };
     const SpeechRecognitionCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRecognitionCtor) {
-      setStatus('Voice input is not supported in this browser.');
+      setStatus('Browser dictation is not supported here. You can still type your message.');
       return;
     }
-    if (isRecording) {
-      recognitionRef.current?.stop();
+    let recognition: SpeechRecognitionLike;
+    try {
+      recognition = new SpeechRecognitionCtor();
+    } catch {
+      setStatus('Browser dictation could not start. You can still type your message.');
       return;
     }
-    const recognition = new SpeechRecognitionCtor();
     recognitionRef.current = recognition;
-    recognition.lang =
-      selectedLanguage?.code === 'sw'
-        ? 'sw-KE'
-        : selectedLanguage?.code === 'en'
-          ? 'en-US'
-          : selectedLanguage?.code || 'en-US';
+    recognition.lang = dictationLocale;
     recognition.continuous = false;
-    recognition.interimResults = true;
-    const base = queryRef.current.trim();
-    let finalTranscript = '';
+    recognition.interimResults = false;
+    const original = queryRef.current;
+    const finalSegments: string[] = [];
     setIsRecording(true);
-    setStatus('Listening…');
+    setStatus('Listening. Your message will not be sent automatically.');
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
-      let interim = '';
+      if (recognitionRef.current !== recognition) return;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        const text = result?.[0]?.transcript ?? '';
-        if (result.isFinal) finalTranscript += text;
-        else interim += text;
-      }
-      const transcript = (finalTranscript + interim).trim();
-      if (transcript) {
-        handleQueryChange(base ? `${base} ${transcript}` : transcript);
+        if (result.isFinal) finalSegments[i] = result?.[0]?.transcript ?? '';
       }
     };
     recognition.onerror = () => {
+      if (recognitionRef.current !== recognition) return;
+      abortDictation();
       setIsRecording(false);
-      setStatus('Voice input could not capture audio. Try again or type your message.');
+      setStatus('Browser dictation could not capture audio. Your typed draft was kept.');
     };
     recognition.onend = () => {
-      setIsRecording(false);
+      if (recognitionRef.current !== recognition) return;
       recognitionRef.current = null;
-      setStatus((current) => (current === 'Listening…' ? '' : current));
+      setIsRecording(false);
+      if (queryRef.current !== original) {
+        setStatus('Your newer draft was kept. Dictation was not added.');
+        return;
+      }
+      const transcript = finalSegments
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join(' ');
+      if (!transcript) {
+        setStatus('No words were captured. Your typed draft was kept.');
+        return;
+      }
+      const combined = original.trim() ? `${original.trimEnd()} ${transcript}` : transcript;
+      handleQueryChange(combined.slice(0, 5000));
+      setStatus('Dictation added to your draft. Review it before sending.');
     };
     try {
       recognition.start();
     } catch {
+      abortDictation();
       setIsRecording(false);
-      recognitionRef.current = null;
-      setStatus('Voice input could not start. Try again or type your message.');
+      setStatus('Browser dictation could not start. Your typed draft was kept.');
     }
-  }, [isSearching, isRecording, selectedLanguage?.code, handleQueryChange]);
+  }, [abortDictation, dictationLocale, handleQueryChange, isSearching]);
+
   const serverMessages = useMemo(
     () => activeConversation?.messages ?? [],
     [activeConversation?.messages]
@@ -576,7 +638,8 @@ function ChatSurface({
   const handleSearch = useCallback(
     async (rawQuery: string) => {
       const searchQuery = rawQuery.trim();
-      if (!searchQuery || searchQuery.length > 5000 || isSearching) return;
+      if (!searchQuery || searchQuery.length > 5000 || isSearching || recognitionRef.current)
+        return;
       if (!user || user.isGuest) {
         beginSignIn(searchQuery);
         return;
@@ -586,7 +649,7 @@ function ChatSurface({
           !managedGeneration
             ? 'Text chat is not available in this preview. No question was sent.'
             : managedGeneration.capabilitiesReady
-              ? 'Text chat is unavailable for now. No question was sent.'
+              ? preferredLanguageNotice || 'Text chat is unavailable for now. No question was sent.'
               : 'Checking available text languages. No question was sent.'
         );
         return;
@@ -620,11 +683,7 @@ function ChatSurface({
       relatedContentRef.current = relatedContent;
       setIsSubmitting(true);
       handleQueryChange('');
-      setStatus(
-        languageFallback
-          ? `${initialLanguageCode} is not available for text chat right now. Using ${submittedLanguage.name}.`
-          : ''
-      );
+      setStatus('');
       setSources([]);
       setImages([]);
       nearBottomRef.current = true;
@@ -634,7 +693,8 @@ function ChatSurface({
           languageCode: submittedLanguage.code,
           ...(documentText ? { document: documentText } : {}),
         });
-        setAttachments([]);
+        const sentAttachmentIds = new Set(attachments.map(({ id }) => id));
+        setAttachments((current) => current.filter(({ id }) => !sentAttachmentIds.has(id)));
         const { signal } = relatedContent;
         if (signal.aborted) return;
         // These helpers return empty results while enrichment is deferred.
@@ -659,8 +719,9 @@ function ChatSurface({
             .catch(() => {});
         }
       } catch {
+        if (!queryRef.current) handleQueryChange(searchQuery);
         setStatus(
-          'The request could not be confirmed. Check this conversation before sending a new question.'
+          'The request could not be confirmed. Your draft was kept. Check this conversation before sending a new question.'
         );
       } finally {
         setIsSubmitting(false);
@@ -675,8 +736,7 @@ function ChatSurface({
       attachments,
       showRelatedReading,
       showRelatedImages,
-      languageFallback,
-      initialLanguageCode,
+      preferredLanguageNotice,
       serverMessages,
       request,
       requestMessages,
@@ -690,6 +750,9 @@ function ChatSurface({
       return;
     }
     relatedContentRef.current?.abort();
+    abortDictation();
+    setIsRecording(false);
+    setVoiceConsentOpen(false);
     handleQueryChange('');
     setStatus('');
     setSources([]);
@@ -698,11 +761,13 @@ function ChatSurface({
     setRetainedMessages([]);
     setSelectedLanguageCode(settings.preferredLanguage);
     onNewChat?.();
-  }, [isSearching, handleQueryChange, settings.preferredLanguage, onNewChat]);
+  }, [abortDictation, isSearching, handleQueryChange, settings.preferredLanguage, onNewChat]);
 
   const handleLanguageSelect = useCallback(
     (language: Language) => {
       if (isSearching) return;
+      setVoiceConsentOpen(false);
+      setStatus('');
       setSelectedLanguageCode(language.code);
       updateSetting('preferredLanguage', language.code);
     },
@@ -761,7 +826,51 @@ function ChatSurface({
     voiceDisabledReason,
     onVoiceInput: handleVoiceInput,
     isRecording,
-    isTranscribing,
+    submitDisabledReason,
+  };
+  const voiceConsent = voiceConsentOpen && !voiceDisabledReason && !isSearching && (
+    <section
+      aria-label="Browser dictation permission"
+      className="mt-2 space-y-2 rounded-xl border border-border/70 bg-card p-3 text-sm"
+    >
+      <p>
+        Your browser may send microphone audio to its speech service to turn it into text. Only the
+        draft text appears in Samiati. Nothing is sent to chat until you press Send.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          ref={voiceConsentConfirm}
+          type="button"
+          className="min-h-11"
+          onClick={startVoiceInput}
+        >
+          Start dictation
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => setVoiceConsentOpen(false)}
+        >
+          Cancel
+        </Button>
+      </div>
+    </section>
+  );
+  const handleCheckStatus = async () => {
+    if (!managedGeneration) return;
+    try {
+      const result = await managedGeneration.recover();
+      if (!result || result.status === 'unknown') {
+        setStatus('No confirmed response yet. This status check did not send a new message.');
+      } else if (result.status === 'queued' || result.status === 'running') {
+        setStatus('Your original message is still being processed.');
+      } else {
+        setStatus('The existing request status was found.');
+      }
+    } catch {
+      setStatus('The status could not be checked. Your draft was kept.');
+    }
   };
   const welcomeMode = messages.length === 0 && !isSearching && !requestError;
   const handleSignIn = useCallback(() => beginSignIn(queryRef.current), [beginSignIn]);
@@ -873,6 +982,7 @@ function ChatSurface({
               </div>
               <div className="w-full">
                 <SearchHero {...composerProps} />
+                {voiceConsent}
               </div>
               {settings.homepageSuggestions && (
                 <SuggestionSentences
@@ -890,6 +1000,15 @@ function ChatSurface({
               >
                 {statusText}
               </div>
+              {managedGeneration?.unresolved && (
+                <Button
+                  variant="outline"
+                  className="mx-auto mt-2 flex min-h-11 rounded-xl"
+                  onClick={() => void handleCheckStatus()}
+                >
+                  Check status
+                </Button>
+              )}
               {managedGeneration?.unresolved && (
                 <Button
                   variant="outline"
@@ -922,7 +1041,7 @@ function ChatSurface({
                   showTimestamps={Boolean(settings.showTimestamps)}
                   timeFormat={settings.timeFormat ?? '12h'}
                   feedbackEnabled={Boolean(managedGeneration?.ready)}
-                  onEdit={handleEditMessage}
+                  onEdit={isSearching || isRecording ? undefined : handleEditMessage}
                 >
                   {message.id === latestMessageId ? (
                     <SearchResults
@@ -931,7 +1050,7 @@ function ChatSurface({
                       followUps={[]}
                       images={showRelatedImages ? images : []}
                       onFollowUpSelect={handleQueryChange}
-                      audioDisabledReason={voiceDisabledReason}
+
                       contextType="search"
                       messageId={message.id}
                       conversationId={activeConversation?.id ?? request?.conversationId}
@@ -977,7 +1096,7 @@ function ChatSurface({
                     <Button
                       variant="outline"
                       className="min-h-11 rounded-xl"
-                      onClick={() => void managedGeneration.recover()}
+                      onClick={() => void handleCheckStatus()}
                     >
                       Check status
                     </Button>
@@ -1008,6 +1127,7 @@ function ChatSurface({
             )}
             <div className="mx-auto max-w-[var(--app-content-width)]">
               <SearchHero {...composerProps} compact />
+              {voiceConsent}
               <p
                 role="status"
                 aria-live="polite"
@@ -1015,6 +1135,15 @@ function ChatSurface({
               >
                 {statusText}
               </p>
+              {managedGeneration?.unresolved && (
+                <Button
+                  variant="outline"
+                  className="mx-auto mt-2 flex min-h-11 rounded-xl"
+                  onClick={() => void handleCheckStatus()}
+                >
+                  Check status
+                </Button>
+              )}
               {managedGeneration?.unresolved && (
                 <Button
                   variant="outline"

@@ -5,6 +5,7 @@ import './globals.css';
 import { Analytics } from '@vercel/analytics/react';
 import SettingsApplier from '@/components/settings/SettingsApplier';
 import { isDemoMode } from '@/lib/appMode';
+import { getPublicSiteOrigin, isPublicSiteIndexable } from '@/lib/publicSite';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -38,9 +39,11 @@ const materialSymbols = localFont({
   variable: '--font-samiati-symbols',
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://samiati.ai';
+const siteUrl = getPublicSiteOrigin();
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  ...(isPublicSiteIndexable() ? {} : { robots: { index: false, follow: false } }),
   title: {
     template: '%s | Samiati',
     default: 'Samiati',
@@ -58,11 +61,11 @@ export const metadata: Metadata = {
     locale: 'en',
     images: [
       {
-        url: `${siteUrl}/opengraph-image.svg`,
+        url: `${siteUrl}/opengraph-image.png`,
         width: 1200,
         height: 630,
         alt: 'Samiati — Discover African stories, journalism, and culture',
-        type: 'image/svg+xml',
+        type: 'image/png',
       },
     ],
   },
@@ -72,9 +75,6 @@ export const metadata: Metadata = {
     description:
       'Discover African stories, journalism, and culture. Understand them in your own language with Samiati.',
     images: [`${siteUrl}/opengraph-image.png`],
-  },
-  alternates: {
-    canonical: siteUrl,
   },
 };
 

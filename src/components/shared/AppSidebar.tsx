@@ -2,6 +2,7 @@
 
 import React, { memo, useCallback } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { isBetaSurfaceDeferred, isLocalChangaPreview } from '../../../config/betaScope';
 import { isDemoMode } from '@/lib/appMode';
 import { Screen, Conversation } from '@/types';
@@ -33,7 +34,7 @@ import {
 } from 'lucide-react';
 
 const SIDEBAR_ITEM_CLASS =
-  'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring';
+  'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground';
 
 const PROFILE_MENU_TOP_ITEMS = [
   { href: '/dashboard/settings/account', label: 'Account', icon: UserRound },
@@ -54,7 +55,8 @@ const SidebarItem: React.FC<{
   count?: number;
   description?: string;
   comingSoon?: boolean;
-}> = ({ icon, label, href, onClick, count, description, comingSoon }) => {
+  current?: boolean;
+}> = ({ icon, label, href, onClick, count, description, comingSoon, current }) => {
   const content = (
     <>
       <div className="text-muted-foreground group-hover:text-primary-ink transition-colors">
@@ -86,7 +88,12 @@ const SidebarItem: React.FC<{
 
   if (href) {
     return (
-      <Link href={href} onClick={onClick} className={SIDEBAR_ITEM_CLASS}>
+      <Link
+        href={href}
+        onClick={onClick}
+        aria-current={current ? 'page' : undefined}
+        className={SIDEBAR_ITEM_CLASS}
+      >
         {content}
       </Link>
     );
@@ -134,6 +141,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
   const [sessionsExpanded, setSessionsExpanded] = React.useState(false);
   const [profileExpanded, setProfileExpanded] = React.useState(false);
   const profileMenuId = React.useId();
+  const pathname = usePathname();
   const isGuest = !user || Boolean(user.isGuest);
   const profileLabel =
     user?.handle?.trim() || user?.name?.trim() || (isGuest ? 'Guest' : 'Account');
@@ -242,7 +250,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
             )}
           </div>
         )}
-        {isGuest && !isLocalChangaPreview ? (
+        {isGuest && !isDemoMode && !isLocalChangaPreview ? (
           <SidebarItem
             icon={<Flame className="w-5 h-5" />}
             label="Changa"
@@ -257,6 +265,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
             description="Contribute to your language"
             comingSoon={!isDemoMode && isBetaSurfaceDeferred('changa')}
             href="/dashboard/changa"
+            current={pathname === '/dashboard/changa'}
             count={isGuest ? undefined : notificationCounts?.contributions}
             onClick={onLinkSelect}
           />
@@ -266,6 +275,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
           label="Rada"
           description="Discover African stories"
           href="/dashboard/rada"
+          current={pathname === '/dashboard/rada' || pathname === '/dashboard/discover'}
           onClick={onLinkSelect}
         />
         <SidebarItem
@@ -274,6 +284,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
           description="Community & conversations"
           comingSoon={!isDemoMode && isBetaSurfaceDeferred('social')}
           href="/dashboard/feed"
+          current={pathname === '/dashboard/feed'}
           onClick={onLinkSelect}
         />
 
@@ -402,7 +413,7 @@ const AppSidebarComponent: React.FC<AppSidebarProps> = ({
           <SheetHeader className="sr-only">
             <SheetTitle>Samiati navigation</SheetTitle>
             <SheetDescription>
-              Start a chat or open saved sessions. Community features are coming soon.
+              Start a chat or open Rada, Changa, and your account.
             </SheetDescription>
           </SheetHeader>
           <SidebarContent
