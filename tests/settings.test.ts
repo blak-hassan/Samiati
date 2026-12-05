@@ -63,6 +63,14 @@ describe('settings catalogue', () => {
         expect(deviceKeys, `${entry.id} (${entry.key})`).toContain(entry.key);
       } else if (entry.scope === 'profile') {
         expect(profileKeys, `${entry.id} (${entry.key})`).toContain(entry.key);
+      } else if (entry.id === 'privacy.changaRememberPermission') {
+        // This account preference lives in its own Convex table, not in the generic account settings mirror.
+        expect(entry).toMatchObject({
+          scope: 'account',
+          key: 'changaRememberPermission',
+          path: '/dashboard/settings/privacy',
+        });
+        expect(accountKeys).not.toContain(entry.key);
       } else {
         expect(accountKeys, `${entry.id} (${entry.key})`).toContain(entry.key);
       }

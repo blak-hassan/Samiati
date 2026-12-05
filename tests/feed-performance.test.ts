@@ -220,6 +220,7 @@ function cluster(
     newestPublishedAt: Date.now() - age,
     category,
     status,
+    sourceDomains: [],
     itemIds: [],
   };
 }

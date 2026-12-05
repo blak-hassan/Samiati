@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -155,7 +155,6 @@ function ReminderCard({
   const minute = useSyncExternalStore(subscribeToTime, currentMinute, serverSnapshot);
   const [draft, setDraft] = useState<ReminderTime | null>(null);
   const reminder = draft ?? saved ?? defaultReminder;
-  const id = useId();
   const [notice, setNotice] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shownOccurrence, setShownOccurrence] = useState<string>();

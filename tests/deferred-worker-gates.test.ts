@@ -134,6 +134,7 @@ describe("cron registration guards", () => {
             "cleanup-stale-presence",
             "archive-expired-challenges",
             "complete-expired-changa-campaigns",
+            "rada-curated-editorial-refresh",
         ]);
     });
 
@@ -154,6 +155,7 @@ describe("cron registration guards", () => {
             "discover-cluster-and-enrich",
             "discover-compute-trend-scores",
             "discover-cleanup",
+            "rada-curated-editorial-refresh",
         ]);
     });
 
@@ -168,6 +170,7 @@ describe("cron registration guards", () => {
             "cleanup-stale-presence",
             "archive-expired-challenges",
             "complete-expired-changa-campaigns",
+            "rada-curated-editorial-refresh",
         ]);
     });
 });

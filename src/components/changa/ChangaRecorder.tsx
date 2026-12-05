@@ -120,7 +120,6 @@ export function ChangaRecorder({
       if (!mime) throw new Error('Recording format unsupported');
       const recorder = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 64_000 });
       const chunks: Blob[] = [];
-      let meter: ReturnType<typeof startChangaVoiceCheck> | undefined;
       recorder.ondataavailable = ({ data }) => {
         if (data.size > 0) chunks.push(data);
       };
@@ -154,7 +153,7 @@ export function ChangaRecorder({
       };
       recorder.start();
       beganAt.current = performance.now();
-      meter = checkQuality ? startChangaVoiceCheck(stream) : undefined;
+      const meter = checkQuality ? startChangaVoiceCheck(stream) : undefined;
       setElapsedSeconds(0);
       active.current = {
         recorder,

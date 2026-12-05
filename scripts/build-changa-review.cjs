@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-require-imports: "off" -- This standalone build tool is CommonJS. */
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const esbuild = require('esbuild');
