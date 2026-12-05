@@ -277,13 +277,6 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
           onClick={onLinkSelect}
         />
 
-        <SidebarItem
-          icon={<Settings2 className="size-5" />}
-          label="Settings"
-          href={PROFILE_MENU_ALL_SETTINGS.href}
-          onClick={onLinkSelect}
-        />
-
         {!isGuest && (user?.role === 'moderator' || user?.role === 'admin') && (
           <SidebarItem
             icon={<ShieldCheck className="w-5 h-5" />}
