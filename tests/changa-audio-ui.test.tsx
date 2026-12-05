@@ -164,3 +164,51 @@ it('keeps a recorded take available when the contributor retries an upload', asy
     take
   );
 });
+
+
+it('shows real recording state, elapsed time, and the ready clip only in the opted-in contribution view', async () => {
+  vi.useFakeTimers();
+  const capture = vi.fn();
+  const states = vi.fn();
+  try {
+    await act(async () => root.render(<ChangaRecorder showCaptureState onCapture={capture} onRecordingChange={states} />));
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Not recording');
+    await act(async () => button('Record').click());
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Recording now');
+    expect(host.querySelector('[role="timer"]')?.textContent).toContain('0:00');
+    await act(async () => { vi.advanceTimersByTime(2200); });
+    expect(host.querySelector('[role="timer"]')?.textContent).toContain('0:02');
+    expect(capture).not.toHaveBeenCalled();
+    await act(async () => button('Stop recording').click());
+    const clip = capture.mock.calls[0][0] as Blob;
+    await act(async () => root.render(<ChangaRecorder clip={clip} showCaptureState onCapture={capture} onRecordingChange={states} />));
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Recording ready to play');
+    expect(host.querySelector('[role="timer"]')).toBeNull();
+    expect(states.mock.calls).toEqual([[true], [false]]);
+    expect(stopTrack).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('never calls a pending microphone request a recording, and releases a late stream after cancellation', async () => {
+  const capture = vi.fn();
+  let grant!: (stream: { getTracks: () => Array<{ stop: typeof stopTrack }> }) => void;
+  requestMicrophone.mockReturnValueOnce(new Promise((resolve) => { grant = resolve; }));
+  await act(async () => root.render(<ChangaRecorder showCaptureState onCapture={capture} />));
+  await act(async () => button('Record').click());
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Waiting for microphone permission');
+  expect(host.querySelector('[role="timer"]')).toBeNull();
+  await act(async () => button('Cancel').click());
+  await act(async () => grant({ getTracks: () => [{ stop: stopTrack }] }));
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Not recording');
+  expect(stopTrack).toHaveBeenCalledOnce();
+  expect(capture).not.toHaveBeenCalled();
+});
+
+it('does not change the legacy recorder used outside the contribution screen', async () => {
+  await act(async () => root.render(<ChangaRecorder onCapture={vi.fn()} />));
+  await act(async () => button('Record').click());
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Recording');
+  expect(host.querySelector('[role="timer"]')).toBeNull();
+});

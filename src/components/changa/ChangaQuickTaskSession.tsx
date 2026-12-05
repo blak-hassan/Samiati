@@ -333,6 +333,7 @@ export default function ChangaQuickTaskSession({
           accountId={accountId}
           canWrite={canWrite}
           embedded={embedded}
+          showCaptureState={embedded && !campaignId}
           onComplete={onActivity}
           onNext={advance}
           onContinue={advance}

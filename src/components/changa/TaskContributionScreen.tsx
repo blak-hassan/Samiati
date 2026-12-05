@@ -58,6 +58,7 @@ interface Props {
   showNextAfterReceipt?: boolean;
   /** Render within the Changa home rather than as a second page landmark. */
   embedded?: boolean;
+  showCaptureState?: boolean;
 }
 type ConsentPolicy = {
   policyVersion: string;
@@ -141,6 +142,7 @@ function TaskEditor({
   onChooseTask,
   showNextAfterReceipt = true,
   embedded = false,
+  showCaptureState = false,
   audio,
 }: Props & { audio?: AudioEditor }) {
   const [policy, setPolicy] = useState<ConsentPolicy | null>(null);
@@ -552,6 +554,7 @@ function TaskEditor({
             <div className="space-y-2">
               <p className="text-sm font-medium">{CHANGA_FORMAT_LABELS[task.recordingMode]}</p>
               <ChangaRecorder
+                showCaptureState={showCaptureState}
                 clip={audio.recording?.clip}
                 disabled={
                   !workspace.ready ||

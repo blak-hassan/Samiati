@@ -362,6 +362,7 @@ export default function ChangaWorkshop() {
                     generated, and this does not count toward progress.
                   </p>
                   <ChangaRecorder
+                    showCaptureState
                     clip={clip}
                     onCapture={setClip}
                     onRecordingChange={setRecording}
