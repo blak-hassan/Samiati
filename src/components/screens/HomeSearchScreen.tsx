@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowDown, Check, Compass, Copy, Menu, SquarePen } from 'lucide-react';
+import { ArrowDown, Check, Compass, Copy, Link2, Menu, Share2, SquarePen } from 'lucide-react';
 import { type Conversation, type Message, Screen } from '@/types';
 import { type Language } from '@/components/chat/LanguageSelector';
 import SearchHero from '@/components/search/SearchHero';
@@ -23,6 +23,23 @@ import { formatMessageTime } from '@/lib/settings';
 import { chatSignInReturnUrl, getSavedLanguageCode } from '@/components/chat/history';
 import { cn } from '@/lib/utils';
 import type { GenerationProjection } from '@/lib/generationClient';
+
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+};
+
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
 
 const SearchResults = dynamic(() => import('@/components/search/SearchResults'));
 const FeedbackBar = dynamic(() => import('@/components/feedback/FeedbackBar'));
@@ -69,6 +86,94 @@ interface ManagedChatController {
   confirmUnresolved: () => void;
 }
 
+function ShareMenuButton({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
+  const shareText = `${text.slice(0, 280)}${text.length > 280 ? '…' : ''}\n\n— Samiati`;
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const openShare = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setOpen(false);
+  };
+  const copyShareText = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setStatus('Share text copied.');
+      setOpen(false);
+      window.setTimeout(() => setStatus(''), 1500);
+    } catch {
+      setStatus('Copy unavailable.');
+    }
+  };
+  const nativeShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Samiati', text: shareText, url: shareUrl });
+        setOpen(false);
+        return;
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+  return (
+    <div className="relative" ref={ref}>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 rounded-xl text-muted-foreground"
+        aria-label="Share answer"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Share"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Share2 className="size-4" />
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Share options"
+          className="absolute left-0 top-full z-20 mt-1 min-w-[180px] rounded-2xl border border-border/70 bg-card p-1.5 shadow-lg"
+        >
+          {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+            <button type="button" role="menuitem" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary" onClick={() => void nativeShare()}>
+              <Share2 className="size-4 text-muted-foreground" />
+              Share via device
+            </button>
+          )}
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary" onClick={() => openShare(`https://wa.me/?text=${encodeURIComponent(shareText + (shareUrl ? `\n${shareUrl}` : ''))}`)}>
+            <span className="inline-flex size-4 items-center justify-center text-muted-foreground" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/><path d="M9 8.5c.2-.5.4-.5.7-.5h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.5c-.1.2-.3.4-.1.7.3.6 1 1.5 2.1 2 .5.2.7.1.9-.1l.6-.7c.2-.2.4-.2.6-.1l1.9.9c.2.1.4.3.4.5 0 .3 0 .9-.4 1.4-.4.5-1.1.8-2 .8-1 0-2.4-.3-4.1-1.8-1.7-1.5-2.7-3.5-2.9-4.2-.2-.7-.1-1.6.3-2.1Z"/></svg></span>
+            WhatsApp
+          </button>
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary" onClick={() => openShare(`https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`)}>
+            <span className="inline-flex size-4 items-center justify-center text-muted-foreground" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" className="size-4"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
+            X
+          </button>
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary" onClick={() => openShare(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareText)}`)}>
+            <span className="inline-flex size-4 items-center justify-center text-muted-foreground" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" className="size-4"><path d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06c0 5.02 3.66 9.18 8.44 9.94v-7.03H7.9v-2.91h2.54V9.85c0-2.52 1.49-3.92 3.78-3.92 1.1 0 2.24.2 2.24.2v2.47H15.2c-1.24 0-1.63.78-1.63 1.58v1.88h2.78l-.44 2.91h-2.34V20A10 10 0 0 0 22 12.06Z"/></svg></span>
+            Facebook
+          </button>
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary" onClick={() => void copyShareText()}>
+            <Link2 className="size-4 text-muted-foreground" />
+            Copy share text
+          </button>
+        </div>
+      )}
+      {status && <span className="sr-only" role="status">{status}</span>}
+    </div>
+  );
+}
+
 function ThreadMessageComponent({
   msg,
   conversationId,
@@ -77,6 +182,7 @@ function ThreadMessageComponent({
   timeFormat,
   children,
   feedbackEnabled = true,
+  onEdit,
 }: {
   msg: Message;
   conversationId?: string;
@@ -85,6 +191,7 @@ function ThreadMessageComponent({
   timeFormat: '12h' | '24h';
   children?: React.ReactNode;
   feedbackEnabled?: boolean;
+  onEdit?: (text: string) => void;
 }) {
   const [copyStatus, setCopyStatus] = useState('');
   const timestamp = msg.timestamp instanceof Date ? msg.timestamp : new Date(msg.timestamp);
@@ -92,9 +199,9 @@ function ThreadMessageComponent({
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(msg.text);
-      setCopyStatus('Answer copied.');
+      setCopyStatus(msg.sender === 'user' ? 'Message copied.' : 'Answer copied.');
     } catch {
-      setCopyStatus('Copy is unavailable. Select and copy the answer text instead.');
+      setCopyStatus('Copy is unavailable. Select and copy the text instead.');
     }
   };
   return (
@@ -103,15 +210,46 @@ function ThreadMessageComponent({
       className={cn('min-w-0 py-2', msg.sender === 'user' && 'flex justify-end')}
     >
       {msg.sender === 'user' ? (
-        <div className="max-w-[90%] rounded-2xl rounded-br-md border border-border/70 bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
-          <p className="whitespace-pre-wrap">{msg.text}</p>
-          {showTimestamps && validTimestamp && (
-            <time
-              dateTime={timestamp.toISOString()}
-              className="mt-2 block text-xs text-muted-foreground"
+        <div className="max-w-[90%]">
+          <div className="rounded-2xl rounded-br-md border border-border/70 bg-secondary px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
+            <p className="whitespace-pre-wrap">{msg.text}</p>
+            {showTimestamps && validTimestamp && (
+              <time
+                dateTime={timestamp.toISOString()}
+                className="mt-2 block text-xs text-muted-foreground"
+              >
+                {formatMessageTime(timestamp, timeFormat)}
+              </time>
+            )}
+          </div>
+          <div className="mt-1 flex items-center justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-xl text-muted-foreground"
+              aria-label={copyStatus === 'Message copied.' ? 'Message copied' : 'Copy message'}
+              title="Copy message"
+              onClick={copy}
             >
-              {formatMessageTime(timestamp, timeFormat)}
-            </time>
+              {copyStatus === 'Message copied.' ? <Check className="size-4" /> : <Copy className="size-4" />}
+            </Button>
+            {onEdit && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-xl text-muted-foreground"
+                aria-label="Edit message"
+                title="Edit message"
+                onClick={() => onEdit(msg.text)}
+              >
+                <SquarePen className="size-4" />
+              </Button>
+            )}
+          </div>
+          {copyStatus && (
+            <p role="status" className="text-right text-xs text-muted-foreground">
+              {copyStatus}
+            </p>
           )}
         </div>
       ) : (
@@ -137,7 +275,7 @@ function ThreadMessageComponent({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-11 text-muted-foreground"
+                  className="size-11 rounded-xl text-muted-foreground"
                   aria-label={copyStatus === 'Answer copied.' ? 'Answer copied' : 'Copy answer'}
                   onClick={copy}
                 >
@@ -147,6 +285,7 @@ function ThreadMessageComponent({
                     <Copy className="size-4" />
                   )}
                 </Button>
+                <ShareMenuButton text={msg.text} />
                 {feedbackEnabled && (
                   <div className="ml-auto [&_button]:min-h-11 [&_button]:min-w-11">
                     <FeedbackBar
@@ -220,6 +359,19 @@ function ChatSurface({
     queryRef.current = nextQuery;
     setQuery(nextQuery);
   }, []);
+  const handleEditMessage = useCallback(
+    (text: string) => {
+      handleQueryChange(text);
+      requestAnimationFrame(() => {
+        const textarea = document.querySelector<HTMLTextAreaElement>(
+          'form[aria-label="Message Samiati"] textarea'
+        );
+        textarea?.focus();
+        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+      });
+    },
+    [handleQueryChange]
+  );
   const lastInitialDraftRef = useRef(initialInput);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState('');
@@ -245,6 +397,9 @@ function ChatSurface({
   );
   const [retainedMessages, setRetainedMessages] = useState<Message[]>([]);
   const docInputRef = useRef<HTMLInputElement>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const languageOptions = managedGeneration?.languages ?? [];
   const selectedLanguage =
     languageOptions.find((language) => language.code === selectedLanguageCode) ??
@@ -269,7 +424,67 @@ function ChatSurface({
   const statusText = handoffError || status || preferredLanguageNotice || capabilityNotice;
   const request = managedGeneration?.request ?? null;
   const isSearching = Boolean(isSubmitting || managedGeneration?.busy);
-  const voiceDisabledReason = 'Voice is not available for this text chat.';
+  const voiceDisabledReason = undefined;
+
+  const handleVoiceInput = useCallback(() => {
+    if (isSearching) return;
+    const w = window as Window & {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRecognitionCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      setStatus('Voice input is not supported in this browser.');
+      return;
+    }
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const recognition = new SpeechRecognitionCtor();
+    recognitionRef.current = recognition;
+    recognition.lang =
+      selectedLanguage?.code === 'sw'
+        ? 'sw-KE'
+        : selectedLanguage?.code === 'en'
+          ? 'en-US'
+          : selectedLanguage?.code || 'en-US';
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    const base = queryRef.current.trim();
+    let finalTranscript = '';
+    setIsRecording(true);
+    setStatus('Listening…');
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const text = result?.[0]?.transcript ?? '';
+        if (result.isFinal) finalTranscript += text;
+        else interim += text;
+      }
+      const transcript = (finalTranscript + interim).trim();
+      if (transcript) {
+        handleQueryChange(base ? `${base} ${transcript}` : transcript);
+      }
+    };
+    recognition.onerror = () => {
+      setIsRecording(false);
+      setStatus('Voice input could not capture audio. Try again or type your message.');
+    };
+    recognition.onend = () => {
+      setIsRecording(false);
+      recognitionRef.current = null;
+      setStatus((current) => (current === 'Listening…' ? '' : current));
+    };
+    try {
+      recognition.start();
+    } catch {
+      setIsRecording(false);
+      recognitionRef.current = null;
+      setStatus('Voice input could not start. Try again or type your message.');
+    }
+  }, [isSearching, isRecording, selectedLanguage?.code, handleQueryChange]);
   const serverMessages = useMemo(
     () => activeConversation?.messages ?? [],
     [activeConversation?.messages]
@@ -544,6 +759,9 @@ function ChatSurface({
     onAttachDocument: handleAttachDocument,
     onRemoveAttachment: handleRemoveAttachment,
     voiceDisabledReason,
+    onVoiceInput: handleVoiceInput,
+    isRecording,
+    isTranscribing,
   };
   const welcomeMode = messages.length === 0 && !isSearching && !requestError;
   const handleSignIn = useCallback(() => beginSignIn(queryRef.current), [beginSignIn]);
@@ -704,6 +922,7 @@ function ChatSurface({
                   showTimestamps={Boolean(settings.showTimestamps)}
                   timeFormat={settings.timeFormat ?? '12h'}
                   feedbackEnabled={Boolean(managedGeneration?.ready)}
+                  onEdit={handleEditMessage}
                 >
                   {message.id === latestMessageId ? (
                     <SearchResults
