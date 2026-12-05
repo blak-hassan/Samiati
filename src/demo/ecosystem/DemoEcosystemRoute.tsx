@@ -25,7 +25,11 @@ import ManageLanguagesPage from '@/app/dashboard/settings/languages/page';
 import { ChangaSectionNav } from '@/components/changa/ChangaSectionNav';
 import { CHANGA_FORMAT_LABELS } from '../../../convex/changa/recordingFormats';
 import { DemoChangaContribution } from './DemoChangaContribution';
-import { WorkspaceHeading, WorkspaceShell, WorkspaceTopLinks } from '@/components/shared/WorkspaceShell';
+import {
+  WorkspaceHeading,
+  WorkspaceShell,
+  WorkspaceTopLinks,
+} from '@/components/shared/WorkspaceShell';
 import { NATIVE_DEMO_DASHBOARD_PATHS } from '../routes';
 import {
   DemoAddChallengeView,
@@ -754,7 +758,11 @@ function DemoPage({ pathname }: { pathname: string }) {
   } else if (slug === 'changa-campaigns' || slug === 'challenges') {
     heading = 'Challenges';
     content = (
-      <DemoChallengesList challenges={state.challenges} contributions={state.contributions} onChange={change} />
+      <DemoChallengesList
+        challenges={state.challenges}
+        contributions={state.contributions}
+        onChange={change}
+      />
     );
   } else if (slug === 'add-challenge' || slug === 'suggest-challenge') {
     heading = slug === 'suggest-challenge' ? 'Propose a challenge' : 'Add a challenge';
@@ -781,23 +789,31 @@ function DemoPage({ pathname }: { pathname: string }) {
     const entryId = params.get('entry');
     const entry = state.contributions.find((item) => item.id === entryId);
     heading = 'Add Contribution';
-    content = entryId && !entry ? (
-      <Card className="gap-3 p-5">
-        <p>This demo contribution is unavailable.</p>
-        <Link href="/dashboard/changa-activity">View my activity</Link>
-      </Card>
-    ) : (
-      <DemoChangaContribution
-        key={entryId ?? 'new'}
-        entry={entry}
-        profileName={demoProfile.name}
-        onSave={(item) => change((data) => {
-          const index = data.contributions.findIndex((candidate) => candidate.id === item.id);
-          if (index >= 0) data.contributions[index] = item;
-          else data.contributions.unshift(item);
-        }, item.status === 'Under Review' ? 'Your sample is awaiting review.' : 'Your draft was saved.')}
-      />
-    );
+    content =
+      entryId && !entry ? (
+        <Card className="gap-3 p-5">
+          <p>This demo contribution is unavailable.</p>
+          <Link href="/dashboard/changa-activity">View my activity</Link>
+        </Card>
+      ) : (
+        <DemoChangaContribution
+          key={entryId ?? 'new'}
+          entry={entry}
+          profileName={demoProfile.name}
+          onSave={(item) =>
+            change(
+              (data) => {
+                const index = data.contributions.findIndex((candidate) => candidate.id === item.id);
+                if (index >= 0) data.contributions[index] = item;
+                else data.contributions.unshift(item);
+              },
+              item.status === 'Under Review'
+                ? 'Your sample is awaiting review.'
+                : 'Your draft was saved.'
+            )
+          }
+        />
+      );
   } else if (
     [
       'changa',
@@ -824,10 +840,9 @@ function DemoPage({ pathname }: { pathname: string }) {
     const pendingCount = state.contributions.filter(
       (item) => item.status === 'Under Review' || item.status === 'Needs Revision'
     ).length;
-    const rejectedCount = state.contributions.filter(
-      (item) => item.status === 'Rejected'
-    ).length;
-    const nextEntry = state.contributions.find((item) => item.status === 'Needs Revision') ??
+    const rejectedCount = state.contributions.filter((item) => item.status === 'Rejected').length;
+    const nextEntry =
+      state.contributions.find((item) => item.status === 'Needs Revision') ??
       state.contributions.find((item) => item.status === 'Draft');
     const visibleContributions = review
       ? state.contributions.filter((item) => {
@@ -843,10 +858,18 @@ function DemoPage({ pathname }: { pathname: string }) {
         {!review && (
           <div className="flex flex-wrap gap-2">
             <Button asChild className="min-h-11">
-              <Link href={nextEntry && !isActivity && !isAdmin ? `/dashboard/add-contribution?entry=${nextEntry.id}` : '/dashboard/add-contribution'}>
+              <Link
+                href={
+                  nextEntry && !isActivity && !isAdmin
+                    ? `/dashboard/add-contribution?entry=${nextEntry.id}`
+                    : '/dashboard/add-contribution'
+                }
+              >
                 <Plus className="size-4" />
                 {nextEntry && !isActivity && !isAdmin
-                  ? nextEntry.status === 'Needs Revision' ? 'Make requested fix' : 'Resume draft'
+                  ? nextEntry.status === 'Needs Revision'
+                    ? 'Make requested fix'
+                    : 'Resume draft'
                   : 'Start a task'}
               </Link>
             </Button>
@@ -855,7 +878,14 @@ function DemoPage({ pathname }: { pathname: string }) {
                 <Link href="/dashboard/changa-activity">My activity</Link>
               </Button>
             )}
-            {nextEntry && !isActivity && !isAdmin && <Link href="/dashboard/add-contribution" className="inline-flex min-h-11 items-center px-2 text-sm underline">Start another task</Link>}
+            {nextEntry && !isActivity && !isAdmin && (
+              <Link
+                href="/dashboard/add-contribution"
+                className="inline-flex min-h-11 items-center px-2 text-sm underline"
+              >
+                Start another task
+              </Link>
+            )}
           </div>
         )}
         <Card className="gap-2 border-primary/20 bg-primary/5 p-5">
@@ -875,7 +905,7 @@ function DemoPage({ pathname }: { pathname: string }) {
                 ? 'Track sample review outcomes and reopen entries that need a revision.'
                 : isAdmin
                   ? 'Inspect sample workspace totals and review queues. Live pilot management requires a connected manager account.'
-                : 'Write a contribution, record a phrase, or share a word with its pronunciation.'}
+                  : 'Write a contribution, record a phrase, or share a word with its pronunciation.'}
           </p>
         </Card>
         {review && (
@@ -921,7 +951,9 @@ function DemoPage({ pathname }: { pathname: string }) {
           </Card>
         ) : (
           visibleContributions.map((item) => {
-            const entryHref = review ? `/dashboard/review-entry?id=${item.id}` : `/dashboard/add-contribution?entry=${item.id}`;
+            const entryHref = review
+              ? `/dashboard/review-entry?id=${item.id}`
+              : `/dashboard/add-contribution?entry=${item.id}`;
             const statusStyle =
               item.status === 'Approved'
                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
@@ -934,10 +966,7 @@ function DemoPage({ pathname }: { pathname: string }) {
               <Card key={item.id} className="gap-3 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h2 className="font-display text-lg font-semibold">
-                    <Link
-                      className="hover:text-primary-ink hover:underline"
-                      href={entryHref}
-                    >
+                    <Link className="hover:text-primary-ink hover:underline" href={entryHref}>
                       {item.title}
                     </Link>
                   </h2>
@@ -948,8 +977,12 @@ function DemoPage({ pathname }: { pathname: string }) {
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary-ink">
                   <span className="rounded-md bg-primary/10 px-2 py-0.5">{item.language}</span>
                   <span className="text-muted-foreground">·</span>
-                  <span className="text-muted-foreground">{CHANGA_FORMAT_LABELS[item.recordingMode ?? 'text']}</span>
-                  {!item.recordingMode && <span className="text-muted-foreground">{item.type}</span>}
+                  <span className="text-muted-foreground">
+                    {CHANGA_FORMAT_LABELS[item.recordingMode ?? 'text']}
+                  </span>
+                  {!item.recordingMode && (
+                    <span className="text-muted-foreground">{item.type}</span>
+                  )}
                 </div>
                 <p className="text-sm leading-relaxed text-muted-foreground">{item.text}</p>
                 {item.reviews.map((reviewNote, index) => (
@@ -963,7 +996,13 @@ function DemoPage({ pathname }: { pathname: string }) {
                 <div className="flex items-center justify-end border-t border-border/60 pt-3">
                   <Button asChild variant="outline" size="sm" className="min-h-11 px-4">
                     <Link href={entryHref}>
-                      {review ? 'Review entry' : item.status === 'Draft' ? 'Resume draft' : item.status === 'Needs Revision' ? 'Read feedback and fix' : 'View status'}
+                      {review
+                        ? 'Review entry'
+                        : item.status === 'Draft'
+                          ? 'Resume draft'
+                          : item.status === 'Needs Revision'
+                            ? 'Read feedback and fix'
+                            : 'View status'}
                       <ChevronRight className="size-4" />
                     </Link>
                   </Button>
@@ -997,11 +1036,17 @@ function DemoPage({ pathname }: { pathname: string }) {
   } else if (slug === 'challenge-details') {
     heading = challenge.title;
     content = (
-      <DemoChallengeDetailsView challenge={challenge} contributions={state.contributions} onChange={change} />
+      <DemoChallengeDetailsView
+        challenge={challenge}
+        contributions={state.contributions}
+        onChange={change}
+      />
     );
   } else if (slug === 'challenge-winners') {
     heading = `${challenge.title} · Recognition`;
-    const approvedSamples = state.contributions.filter((item) => item.status === 'Approved' && !item.recordingMode);
+    const approvedSamples = state.contributions.filter(
+      (item) => item.status === 'Approved' && !item.recordingMode
+    );
     content = (
       <>
         <div className="flex flex-wrap items-center justify-between gap-2">

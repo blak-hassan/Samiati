@@ -35,7 +35,9 @@ type ConsentPolicy = {
 
 export type ChangaAudioSubmit = {
   recording: ChangaRecordingDraft;
-  send: (args: FunctionArgs<typeof api.changa.submissions.submitAudioContribution>) => Promise<Id<'changaSubmissions'>>;
+  send: (
+    args: FunctionArgs<typeof api.changa.submissions.submitAudioContribution>
+  ) => Promise<Id<'changaSubmissions'>>;
 };
 
 function opaqueKey(): string {
@@ -368,7 +370,10 @@ export function useChangaDraft(
   }, []);
 
   const submit = useCallback(
-    async (permissions: { allowTraining: boolean; allowResearch: boolean }, audio?: ChangaAudioSubmit) => {
+    async (
+      permissions: { allowTraining: boolean; allowResearch: boolean },
+      audio?: ChangaAudioSubmit
+    ) => {
       if (
         !ready ||
         consent === undefined ||
@@ -430,7 +435,11 @@ export function useChangaDraft(
           consentPolicyVersion: consent.policyVersion,
         };
         const id = audio
-          ? await audio.send({ ...args, bytes: await audio.recording.clip.arrayBuffer(), mimeType: audio.recording.clip.type })
+          ? await audio.send({
+              ...args,
+              bytes: await audio.recording.clip.arrayBuffer(),
+              mimeType: audio.recording.clip.type,
+            })
           : await submitSubmission(args);
         if (!operationCurrent())
           throw new Error('Account or task changed; submission result is not shown.');

@@ -388,7 +388,10 @@ describe('Maktaba library', () => {
     expect(closeButton).not.toBeNull();
     await act(async () => closeButton!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+    // Radix restores focus asynchronously after its dialog focus scope unmounts.
+    await act(async () => {
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
     expect(window.location.search).not.toContain('dataset=');
   });
 

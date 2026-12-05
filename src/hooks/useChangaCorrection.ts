@@ -12,7 +12,9 @@ type Consent = { collection: boolean; training: boolean; research: boolean };
 type Retry<T> = { signature: string; args: T };
 export type ChangaAudioCorrection = {
   recording: ChangaRecordingDraft;
-  send: (args: FunctionArgs<typeof api.changa.corrections.submitAudioCorrection>) => Promise<{ submissionId: Id<'changaSubmissions'> }>;
+  send: (
+    args: FunctionArgs<typeof api.changa.corrections.submitAudioCorrection>
+  ) => Promise<{ submissionId: Id<'changaSubmissions'> }>;
   onConfirmed: () => void;
 };
 const genericError =
@@ -55,7 +57,9 @@ export function useChangaCorrection(
   const mounted = useRef(false);
   const activeAuth = useRef(enabled);
   const saveRetry = useRef<Retry<Parameters<typeof saveCall>[0]> | null>(null);
-  const submitRetry = useRef<(Retry<Parameters<typeof submitCall>[0]> & { audio?: ChangaAudioCorrection }) | null>(null);
+  const submitRetry = useRef<
+    (Retry<Parameters<typeof submitCall>[0]> & { audio?: ChangaAudioCorrection }) | null
+  >(null);
   const operationCount = useRef(0);
   const pendingSubmit = useRef<number | null>(null);
   const pendingSave = useRef<number | null>(null);
@@ -380,151 +384,162 @@ export function useChangaCorrection(
     finishOperation,
   ]);
 
-  const sendCorrection = useCallback(async (args: Parameters<typeof submitCall>[0], audio?: ChangaAudioCorrection) => {
-    if (!audio) return submitCall(args);
-    return audio.send({ ...args, bytes: await audio.recording.clip.arrayBuffer(), mimeType: audio.recording.clip.type });
-  }, [submitCall]);
+  const sendCorrection = useCallback(
+    async (args: Parameters<typeof submitCall>[0], audio?: ChangaAudioCorrection) => {
+      if (!audio) return submitCall(args);
+      return audio.send({
+        ...args,
+        bytes: await audio.recording.clip.arrayBuffer(),
+        mimeType: audio.recording.clip.type,
+      });
+    },
+    [submitCall]
+  );
 
-  const submit = useCallback(async (audio?: ChangaAudioCorrection) => {
-    const existing = submitRetry.current;
-    if (lock.current || !available() || !activeAuth.current || !enabled)
-      throw new Error('Correction is not ready to submit.');
-    if (existing && submitUncertain) {
+  const submit = useCallback(
+    async (audio?: ChangaAudioCorrection) => {
+      const existing = submitRetry.current;
+      if (lock.current || !available() || !activeAuth.current || !enabled)
+        throw new Error('Correction is not ready to submit.');
+      if (existing && submitUncertain) {
+        const op = startOperation();
+        pendingSubmit.current = op.operation;
+        setBusy(true);
+        setError('');
+        try {
+          const result = await sendCorrection(existing.args, existing.audio);
+          existing.audio?.onConfirmed();
+          if (!canUse(op.token, op.source, true)) return;
+          setReceipt(result.submissionId);
+          submitRetry.current = null;
+          setSubmitUncertain(false);
+          setFrozenSubmitConsent(null);
+        } catch {
+          if (canUse(op.token, op.source, true)) setError(genericError);
+          throw new Error(genericError);
+        } finally {
+          if (pendingSubmit.current === op.operation) pendingSubmit.current = null;
+          finishOperation(op);
+        }
+        return;
+      }
+      if (saveUncertain) throw new Error('Retry or reload the uncertain save before submitting.');
+      if (
+        !matching ||
+        !latest.current.matching ||
+        latest.current.scope !== scope ||
+        context?.status !== 'ready' ||
+        !read ||
+        !hydrated ||
+        stale
+      )
+        throw new Error('Correction intake is unavailable.');
+      if (
+        !consent.collection ||
+        (context.policy.requiredScopes.includes('training') && !consent.training) ||
+        (context.policy.requiredScopes.includes('research') && !consent.research)
+      )
+        throw new Error('Review and accept the required collection choices before submitting.');
+      if (read.task.recordingMode && !audio)
+        throw new Error('Record the correction before submitting.');
+      if (read.task.recordingMode !== 'read_phrase' && !form.targetText.trim())
+        throw new Error('Add an answer before submitting.');
+      const capturedSource = sourceIdentity;
+      const continuationToken = operationToken.current;
+      let savedVersion = version;
+      if (dirty || version === 0) {
+        savedVersion = await save();
+        if (
+          !mounted.current ||
+          operationToken.current !== continuationToken ||
+          !activeAuth.current ||
+          !enabled ||
+          latest.current.sourceIdentity !== capturedSource ||
+          !latest.current.readPresent ||
+          !read ||
+          !latest.current.matching
+        )
+          return;
+      }
+      if (
+        lock.current ||
+        !activeAuth.current ||
+        !enabled ||
+        latest.current.sourceIdentity !== capturedSource ||
+        !latest.current.matching
+      )
+        return;
+      const snapshot = { ...form };
+      const args: Parameters<typeof submitCall>[0] = {
+        parentSubmissionId: read.currentSubmissionId,
+        expectedClerkId: accountId,
+        expectedRevision: read.source.revision,
+        expectedReviewRound: read.source.reviewRound,
+        expectedDraftVersion: savedVersion,
+        requestKey: key(),
+        consent: {
+          isGranted: true,
+          allowTraining: audio ? false : consent.training,
+          allowResearch: audio ? false : consent.research,
+          allowPublicAttribution: false,
+          grantedAt: Date.now(),
+        },
+        consentPolicyVersion: context.policy.policyVersion,
+      };
+      const signature = JSON.stringify([scope, savedVersion, snapshot, args]);
+      submitRetry.current = { signature, args, audio };
+      setFrozenSubmitConsent({
+        collection: true,
+        training: consent.training,
+        research: consent.research,
+      });
       const op = startOperation();
       pendingSubmit.current = op.operation;
       setBusy(true);
       setError('');
       try {
-        const result = await sendCorrection(existing.args, existing.audio);
-        existing.audio?.onConfirmed();
-        if (!canUse(op.token, op.source, true)) return;
+        const result = await sendCorrection(args, audio);
+        audio?.onConfirmed();
+        if (!canUse(op.token, capturedSource, true)) return;
         setReceipt(result.submissionId);
         submitRetry.current = null;
         setSubmitUncertain(false);
         setFrozenSubmitConsent(null);
       } catch {
-        if (canUse(op.token, op.source, true)) setError(genericError);
+        if (canUse(op.token, capturedSource, true)) {
+          setError(genericError);
+          setSubmitUncertain(true);
+        }
         throw new Error(genericError);
       } finally {
         if (pendingSubmit.current === op.operation) pendingSubmit.current = null;
         finishOperation(op);
       }
-      return;
-    }
-    if (saveUncertain) throw new Error('Retry or reload the uncertain save before submitting.');
-    if (
-      !matching ||
-      !latest.current.matching ||
-      latest.current.scope !== scope ||
-      context?.status !== 'ready' ||
-      !read ||
-      !hydrated ||
-      stale
-    )
-      throw new Error('Correction intake is unavailable.');
-    if (
-      !consent.collection ||
-      (context.policy.requiredScopes.includes('training') && !consent.training) ||
-      (context.policy.requiredScopes.includes('research') && !consent.research)
-    )
-      throw new Error('Review and accept the required collection choices before submitting.');
-    if (read.task.recordingMode && !audio) throw new Error('Record the correction before submitting.');
-    if (read.task.recordingMode !== 'read_phrase' && !form.targetText.trim())
-      throw new Error('Add an answer before submitting.');
-    const capturedSource = sourceIdentity;
-    const continuationToken = operationToken.current;
-    let savedVersion = version;
-    if (dirty || version === 0) {
-      savedVersion = await save();
-      if (
-        !mounted.current ||
-        operationToken.current !== continuationToken ||
-        !activeAuth.current ||
-        !enabled ||
-        latest.current.sourceIdentity !== capturedSource ||
-        !latest.current.readPresent ||
-        !read ||
-        !latest.current.matching
-      )
-        return;
-    }
-    if (
-      lock.current ||
-      !activeAuth.current ||
-      !enabled ||
-      latest.current.sourceIdentity !== capturedSource ||
-      !latest.current.matching
-    )
-      return;
-    const snapshot = { ...form };
-    const args: Parameters<typeof submitCall>[0] = {
-      parentSubmissionId: read.currentSubmissionId,
-      expectedClerkId: accountId,
-      expectedRevision: read.source.revision,
-      expectedReviewRound: read.source.reviewRound,
-      expectedDraftVersion: savedVersion,
-      requestKey: key(),
-      consent: {
-        isGranted: true,
-        allowTraining: audio ? false : consent.training,
-        allowResearch: audio ? false : consent.research,
-        allowPublicAttribution: false,
-        grantedAt: Date.now(),
-      },
-      consentPolicyVersion: context.policy.policyVersion,
-    };
-    const signature = JSON.stringify([scope, savedVersion, snapshot, args]);
-    submitRetry.current = { signature, args, audio };
-    setFrozenSubmitConsent({
-      collection: true,
-      training: consent.training,
-      research: consent.research,
-    });
-    const op = startOperation();
-    pendingSubmit.current = op.operation;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await sendCorrection(args, audio);
-      audio?.onConfirmed();
-      if (!canUse(op.token, capturedSource, true)) return;
-      setReceipt(result.submissionId);
-      submitRetry.current = null;
-      setSubmitUncertain(false);
-      setFrozenSubmitConsent(null);
-    } catch {
-      if (canUse(op.token, capturedSource, true)) {
-        setError(genericError);
-        setSubmitUncertain(true);
-      }
-      throw new Error(genericError);
-    } finally {
-      if (pendingSubmit.current === op.operation) pendingSubmit.current = null;
-      finishOperation(op);
-    }
-  }, [
-    enabled,
-    available,
-    matching,
-    context,
-    read,
-    hydrated,
-    stale,
-    consent,
-    form,
-    sourceIdentity,
-    version,
-    dirty,
-    save,
-    accountId,
-    scope,
-    sendCorrection,
-    submitUncertain,
-    saveUncertain,
-    canUse,
-    startOperation,
-    finishOperation,
-  ]);
+    },
+    [
+      enabled,
+      available,
+      matching,
+      context,
+      read,
+      hydrated,
+      stale,
+      consent,
+      form,
+      sourceIdentity,
+      version,
+      dirty,
+      save,
+      accountId,
+      scope,
+      sendCorrection,
+      submitUncertain,
+      saveUncertain,
+      canUse,
+      startOperation,
+      finishOperation,
+    ]
+  );
 
   const withdraw = useCallback(async () => {
     if (lock.current || !available() || !activeAuth.current || !enabled)

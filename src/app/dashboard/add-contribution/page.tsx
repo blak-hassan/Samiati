@@ -186,11 +186,7 @@ function AccountWorkspace({
             <p className="text-sm text-muted-foreground">
               Your answer cannot be opened under this account or task.
             </p>
-            <Button
-              variant="outline"
-              className="min-h-11"
-              onClick={() => navigate(Screen.CHANGA)}
-            >
+            <Button variant="outline" className="min-h-11" onClick={() => navigate(Screen.CHANGA)}>
               Choose another task
             </Button>
           </Card>

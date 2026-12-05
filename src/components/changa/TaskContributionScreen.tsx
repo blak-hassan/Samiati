@@ -19,7 +19,10 @@ import {
 } from '../../lib/changaConsentPreference';
 import type { ChangaQuickTaskType } from '../../../convex/changa/constants';
 import { CheckCircle2, Clock3, Languages, Loader2, Sparkles } from 'lucide-react';
-import { CHANGA_FORMAT_LABELS, type ChangaRecordingMode } from '../../../convex/changa/recordingFormats';
+import {
+  CHANGA_FORMAT_LABELS,
+  type ChangaRecordingMode,
+} from '../../../convex/changa/recordingFormats';
 import { ChangaRecorder } from './ChangaRecorder';
 
 type ContributionTask = {
@@ -163,7 +166,8 @@ function TaskEditor({
       );
       if (definition !== policyDefinition.current) {
         policyDefinition.current = definition;
-        const remembered = value && !task.recordingMode ? readRememberedPermissions(accountId, value) : null;
+        const remembered =
+          value && !task.recordingMode ? readRememberedPermissions(accountId, value) : null;
         setPermissionChoice(
           remembered ?? {
             version: value?.policyVersion ?? '',
@@ -197,23 +201,52 @@ function TaskEditor({
   const required = new Set(policy?.requiredScopes ?? []);
   const needsTraining = required.has('training');
   const needsResearch = required.has('research');
-  const copy = task.recordingMode === 'pronunciation'
-    ? { title: 'Share a word and its pronunciation', instruction: 'Type your local word, then say that same word aloud.', placeholder: 'Type the local word' }
-    : COPY[task.taskType];
+  const copy =
+    task.recordingMode === 'pronunciation'
+      ? {
+          title: 'Share a word and its pronunciation',
+          instruction: 'Type your local word, then say that same word aloud.',
+          placeholder: 'Type the local word',
+        }
+      : COPY[task.taskType];
   const needsText = task.recordingMode !== 'read_phrase';
-  const answerReady = (!needsText || Boolean(workspace.answer.trim())) && workspace.answer.length <= 5000;
-  const mediaReady = !audio || Boolean(audio.recording && !recordingActive && audio.status !== 'saving');
+  const answerReady =
+    (!needsText || Boolean(workspace.answer.trim())) && workspace.answer.length <= 5000;
+  const mediaReady =
+    !audio || Boolean(audio.recording && !recordingActive && audio.status !== 'saving');
   const savedAudioDraft = useRef('');
   const { saveLatest, receipt, ready, offline, saving, submitting, recovery, savedAt } = workspace;
   const captureId = audio?.recording?.captureId;
   const clearRecording = audio?.clear;
 
   useEffect(() => {
-    if (!captureId || savedAudioDraft.current === captureId || !canWrite || !ready || offline ||
-      saving || submitting || recovery || receipt || savedAt) return;
+    if (
+      !captureId ||
+      savedAudioDraft.current === captureId ||
+      !canWrite ||
+      !ready ||
+      offline ||
+      saving ||
+      submitting ||
+      recovery ||
+      receipt ||
+      savedAt
+    )
+      return;
     savedAudioDraft.current = captureId;
     void saveLatest().catch(() => undefined);
-  }, [canWrite, captureId, offline, ready, receipt, recovery, saveLatest, savedAt, saving, submitting]);
+  }, [
+    canWrite,
+    captureId,
+    offline,
+    ready,
+    receipt,
+    recovery,
+    saveLatest,
+    savedAt,
+    saving,
+    submitting,
+  ]);
 
   useEffect(() => {
     if (receipt && captureId) void clearRecording?.();
@@ -227,7 +260,8 @@ function TaskEditor({
       !collect ||
       (needsTraining && !training) ||
       (needsResearch && !research) ||
-      !answerReady || !mediaReady ||
+      !answerReady ||
+      !mediaReady ||
       busy ||
       actionLock.current
     )
@@ -307,17 +341,18 @@ function TaskEditor({
 
   const canSubmitContribution = Boolean(
     workspace.ready &&
-      canWrite &&
-      policy &&
-      collect &&
-      (!needsTraining || training) &&
-      (!needsResearch || research) &&
-      answerReady && mediaReady &&
-      !busy &&
-      !workspace.saving &&
-      !workspace.submitting &&
-      !workspace.recovery &&
-      !workspace.offline
+    canWrite &&
+    policy &&
+    collect &&
+    (!needsTraining || training) &&
+    (!needsResearch || research) &&
+    answerReady &&
+    mediaReady &&
+    !busy &&
+    !workspace.saving &&
+    !workspace.submitting &&
+    !workspace.recovery &&
+    !workspace.offline
   );
 
   useEffect(() => {
@@ -360,14 +395,14 @@ function TaskEditor({
             <h2 className="font-semibold">What happens next</h2>
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>Community reviewers check your answer.</li>
-              <li>
-                Track review updates or make a requested fix anytime in My activity.
-              </li>
+              <li>Track review updates or make a requested fix anytime in My activity.</li>
               <li>
                 If Changa notifications are on, you will get a message when there is a decision.
               </li>
               <li>
-                {audio ? 'The recording stays private to you and authorized reviewers.' : 'Reviewed work can appear in the collection; this receipt is not a training grant.'}
+                {audio
+                  ? 'The recording stays private to you and authorized reviewers.'
+                  : 'Reviewed work can appear in the collection; this receipt is not a training grant.'}
               </li>
             </ul>
           </section>
@@ -435,42 +470,66 @@ function TaskEditor({
             </p>
             <p className="text-lg font-medium leading-relaxed">{prompt}</p>
           </section>
-          {needsText && <div className="space-y-2">
-            <Label htmlFor="changa-answer">Your answer</Label>
-            <Textarea
-              id="changa-answer"
-              value={workspace.answer}
-              disabled={!workspace.ready || !canWrite || busy || Boolean(workspace.recovery)}
-              onFocus={markStarted}
-              onKeyDown={(event) => {
-                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canSubmitContribution) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-              onChange={(event) => {
-                markStarted();
-                workspace.setAnswer(event.target.value);
-              }}
-              placeholder={copy.placeholder}
-              className="min-h-28 text-base"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{workspace.answer.length}/5000 characters</span>
-              <span>Ctrl/⌘ + Enter to submit when ready</span>
+          {needsText && (
+            <div className="space-y-2">
+              <Label htmlFor="changa-answer">Your answer</Label>
+              <Textarea
+                id="changa-answer"
+                value={workspace.answer}
+                disabled={!workspace.ready || !canWrite || busy || Boolean(workspace.recovery)}
+                onFocus={markStarted}
+                onKeyDown={(event) => {
+                  if (
+                    (event.ctrlKey || event.metaKey) &&
+                    event.key === 'Enter' &&
+                    canSubmitContribution
+                  ) {
+                    event.preventDefault();
+                    void submit();
+                  }
+                }}
+                onChange={(event) => {
+                  markStarted();
+                  workspace.setAnswer(event.target.value);
+                }}
+                placeholder={copy.placeholder}
+                className="min-h-28 text-base"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>{workspace.answer.length}/5000 characters</span>
+                <span>Ctrl/⌘ + Enter to submit when ready</span>
+              </div>
             </div>
-          </div>}
+          )}
           {audio && task.recordingMode && (
             <div className="space-y-2">
               <p className="text-sm font-medium">{CHANGA_FORMAT_LABELS[task.recordingMode]}</p>
               <ChangaRecorder
                 clip={audio.recording?.clip}
-                disabled={!workspace.ready || !canWrite || busy || audio.status === 'loading' || audio.status === 'saving'}
-                onCapture={(clip) => { markStarted(); void audio.capture(clip); }}
+                disabled={
+                  !workspace.ready ||
+                  !canWrite ||
+                  busy ||
+                  audio.status === 'loading' ||
+                  audio.status === 'saving'
+                }
+                onCapture={(clip) => {
+                  markStarted();
+                  void audio.capture(clip);
+                }}
                 onRecordingChange={setRecordingActive}
               />
-              {audio.status === 'saved' && <p role="status" className="text-sm">Recording saved on this device.</p>}
-              {audio.status === 'memory' && <p role="alert" className="text-sm">This device could not save your recording. Keep this page open until you submit it.</p>}
+              {audio.status === 'saved' && (
+                <p role="status" className="text-sm">
+                  Recording saved on this device.
+                </p>
+              )}
+              {audio.status === 'memory' && (
+                <p role="alert" className="text-sm">
+                  This device could not save your recording. Keep this page open until you submit
+                  it.
+                </p>
+              )}
             </div>
           )}
           {workspace.recovery && (
@@ -499,8 +558,8 @@ function TaskEditor({
               {audio?.status === 'saved'
                 ? 'Your recording is saved on this device.'
                 : workspace.localBackupAvailable && needsText
-                ? 'Your latest text stays in this tab while you reconnect.'
-                : 'Keep this page open until your draft can be saved.'}{' '}
+                  ? 'Your latest text stays in this tab while you reconnect.'
+                  : 'Keep this page open until your draft can be saved.'}{' '}
               Reconnecting saves a draft; you choose when to submit.
             </p>
           )}
@@ -531,50 +590,63 @@ function TaskEditor({
                   checked={collect}
                   onChange={(event) => choosePermission('collect', event.target.checked)}
                 />
-                <span>{audio ? 'I agree that Samiati may store this recording and let authorized community reviewers listen to it.' : 'I agree that Samiati may collect and store this contribution.'}</span>
-              </label>
-              {audio && <p className="text-sm text-muted-foreground">Recordings in this pilot are for private collection and human review.</p>}
-              {audio && (needsTraining || needsResearch) && (
-                <p role="status" className="text-sm">Recording submission is paused under the current collection terms. Your recording can stay on this device.</p>
-              )}
-              {!audio && <>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
-                    disabled={!workspace.ready || busy || workspace.submitting}
-                    checked={training}
-                    onChange={(event) => choosePermission('training', event.target.checked)}
-                  />
-                  <span>
-                    Allow internal language-model training (
-                    {needsTraining ? 'required' : 'optional'}).
-                  </span>
-                </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
-                    disabled={!workspace.ready || busy || workspace.submitting}
-                    checked={research}
-                    onChange={(event) => choosePermission('research', event.target.checked)}
-                  />
-                  <span>Allow research use ({needsResearch ? 'required' : 'optional'}).</span>
-                </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border-t px-2 pt-3 pb-1.5 text-sm hover:bg-muted/40">
-                <input
-                  type="checkbox"
-                  className="size-4 shrink-0 accent-primary"
-                  disabled={!workspace.ready || busy || workspace.submitting}
-                  checked={rememberChoice}
-                  onChange={(event) => setRememberChoice(event.target.checked)}
-                />
                 <span>
-                  Remember these choices on this device for policy {policy.policyVersion}. You can
-                  change them on any task.
+                  {audio
+                    ? 'I agree that Samiati may store this recording and let authorized community reviewers listen to it.'
+                    : 'I agree that Samiati may collect and store this contribution.'}
                 </span>
               </label>
-              </>}
+              {audio && (
+                <p className="text-sm text-muted-foreground">
+                  Recordings in this pilot are for private collection and human review.
+                </p>
+              )}
+              {audio && (needsTraining || needsResearch) && (
+                <p role="status" className="text-sm">
+                  Recording submission is paused under the current collection terms. Your recording
+                  can stay on this device.
+                </p>
+              )}
+              {!audio && (
+                <>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      disabled={!workspace.ready || busy || workspace.submitting}
+                      checked={training}
+                      onChange={(event) => choosePermission('training', event.target.checked)}
+                    />
+                    <span>
+                      Allow internal language-model training (
+                      {needsTraining ? 'required' : 'optional'}).
+                    </span>
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      disabled={!workspace.ready || busy || workspace.submitting}
+                      checked={research}
+                      onChange={(event) => choosePermission('research', event.target.checked)}
+                    />
+                    <span>Allow research use ({needsResearch ? 'required' : 'optional'}).</span>
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border-t px-2 pt-3 pb-1.5 text-sm hover:bg-muted/40">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      disabled={!workspace.ready || busy || workspace.submitting}
+                      checked={rememberChoice}
+                      onChange={(event) => setRememberChoice(event.target.checked)}
+                    />
+                    <span>
+                      Remember these choices on this device for policy {policy.policyVersion}. You
+                      can change them on any task.
+                    </span>
+                  </label>
+                </>
+              )}
               <p className="text-xs text-muted-foreground">
                 {policy.summaryText ?? 'The current Changa consent policy applies.'} Policy{' '}
                 {policy.policyVersion}. Public attribution is off.
@@ -639,8 +711,10 @@ function TaskEditor({
                   <Loader2 className="mr-2 size-4 animate-spin" />
                   {audio ? 'Uploading recording…' : 'Submitting…'}
                 </>
+              ) : audio && localError ? (
+                'Retry submission'
               ) : (
-                audio && localError ? 'Retry submission' : 'Submit contribution'
+                'Submit contribution'
               )}
             </Button>
             <div className="grid grid-cols-2 gap-3">

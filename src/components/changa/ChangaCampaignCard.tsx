@@ -71,7 +71,8 @@ export function ChangaCampaignCard({
         ))}
         {campaign.defaultValidationCount ? (
           <Badge variant="outline">
-            {campaign.defaultValidationCount} {campaign.defaultValidationCount === 1 ? 'review' : 'reviews'} to accept
+            {campaign.defaultValidationCount}{' '}
+            {campaign.defaultValidationCount === 1 ? 'review' : 'reviews'} to accept
           </Badge>
         ) : null}
       </div>
@@ -213,7 +214,11 @@ function CampaignProgress({
     const code = await ensureInviteCode(channel);
     const url = buildShareUrl(code);
     const fullMessage = `${shareText} ${url}`;
-    if (channel === 'native' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    if (
+      channel === 'native' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
       try {
         await navigator.share({ title: campaign.title, text: shareText, url });
         return;
@@ -223,7 +228,11 @@ function CampaignProgress({
     }
     if (typeof window === 'undefined') return;
     if (channel === 'whatsapp') {
-      window.open(`https://wa.me/?text=${encodeURIComponent(fullMessage)}`, '_blank', 'noopener,noreferrer');
+      window.open(
+        `https://wa.me/?text=${encodeURIComponent(fullMessage)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
     } else if (channel === 'sms') {
       window.location.href = `sms:?body=${encodeURIComponent(fullMessage)}`;
     } else if (channel === 'x') {

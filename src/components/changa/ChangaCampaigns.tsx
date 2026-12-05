@@ -126,7 +126,8 @@ function CampaignList({
   });
   const completedCampaigns = useQuery(
     api.changa.campaigns.listCompletedCampaigns,
-    activeTab === 'completed' || (inspectedId && campaigns && !campaigns.some((c) => c._id === inspectedId))
+    activeTab === 'completed' ||
+      (inspectedId && campaigns && !campaigns.some((c) => c._id === inspectedId))
       ? {
           expectedClerkId: accountId,
           languageCode: inspectedId ? undefined : language,
@@ -146,9 +147,7 @@ function CampaignList({
     if (!items) return undefined;
     const q = searchQuery.trim().toLowerCase();
     const filtered = q
-      ? items.filter((item) =>
-          `${item.title} ${item.description}`.toLowerCase().includes(q)
-        )
+      ? items.filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(q))
       : [...items];
     if (sortBy === 'ending_soon') {
       filtered.sort((a, b) => {
@@ -225,7 +224,10 @@ function CampaignList({
         />
       )}
       {submittedTitle && (
-        <Card role="status" className="gap-3 rounded-2xl border-primary/30 bg-primary/5 p-5 shadow-none">
+        <Card
+          role="status"
+          className="gap-3 rounded-2xl border-primary/30 bg-primary/5 p-5 shadow-none"
+        >
           <div className="space-y-1">
             <p className="font-display text-base font-semibold">
               Challenge proposal submitted for review
@@ -245,7 +247,11 @@ function CampaignList({
                 if (typeof window === 'undefined') return;
                 const url = `${window.location.origin}/dashboard/changa-campaigns`;
                 const msg = `Join our upcoming "${submittedTitle}" language challenge on Samiati: ${url}`;
-                window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                window.open(
+                  `https://wa.me/?text=${encodeURIComponent(msg)}`,
+                  '_blank',
+                  'noopener,noreferrer'
+                );
               }}
             >
               Invite via WhatsApp
@@ -350,7 +356,11 @@ function CampaignList({
               <h2 id="changa-challenge-results" className="font-display text-xl font-semibold">
                 {activeTab === 'active' ? 'Active challenges' : 'Completed challenges'}
               </h2>
-              <div role="tablist" aria-label="Challenge list view" className="flex flex-wrap gap-1.5">
+              <div
+                role="tablist"
+                aria-label="Challenge list view"
+                className="flex flex-wrap gap-1.5"
+              >
                 {(
                   [
                     ['active', 'Active'],
@@ -583,7 +593,12 @@ function CompletedChallengeCard({
         {releaseId && (
           <Button asChild size="sm" variant="outline" className="min-h-11">
             <Link
-              href={maktabaHref({ category: 'datasets', search: '', language: 'all', dataset: releaseId })}
+              href={maktabaHref({
+                category: 'datasets',
+                search: '',
+                language: 'all',
+                dataset: releaseId,
+              })}
             >
               View dataset in Maktaba
             </Link>
@@ -633,8 +648,7 @@ function ChallengeContributorsBoard({
           <h3 className="font-display text-lg font-semibold">Public contributors</h3>
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">
-          {board.totalContributors}{' '}
-          {board.totalContributors === 1 ? 'contributor' : 'contributors'}
+          {board.totalContributors} {board.totalContributors === 1 ? 'contributor' : 'contributors'}
           {board.myRank ? ` · Your rank: #${board.myRank}` : ''}
         </p>
       </div>
@@ -697,7 +711,11 @@ function ProposalHistory({
   const [adaptDays, setAdaptDays] = useState('');
   const [adaptQuorum, setAdaptQuorum] = useState('2');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; showAdminLink?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    error?: boolean;
+    showAdminLink?: boolean;
+  } | null>(null);
   const reviewProposal = useMutation(api.changa.campaigns.reviewCampaignProposal);
   const proposals = useQuery(api.changa.campaigns.listCampaignProposals, {
     expectedClerkId: accountId,
@@ -1035,16 +1053,12 @@ function CampaignProposal({
     setGoal(String(template.suggestedGoal));
     setDurationDays(template.suggestedDurationDays);
     const typeOpt = getChallengeTypeOption(template.typeId);
-    setSelectedTypes(
-      access.taskTypes.filter((item) => typeOpt.taskTypes.includes(item))
-    );
+    setSelectedTypes(access.taskTypes.filter((item) => typeOpt.taskTypes.includes(item)));
   }
 
   function applyChallengeType(nextTypeId: ChallengeTypeId) {
     const typeOpt = getChallengeTypeOption(nextTypeId);
-    setSelectedTypes(
-      access.taskTypes.filter((item) => typeOpt.taskTypes.includes(item))
-    );
+    setSelectedTypes(access.taskTypes.filter((item) => typeOpt.taskTypes.includes(item)));
   }
 
   async function send(event: FormEvent<HTMLFormElement>) {

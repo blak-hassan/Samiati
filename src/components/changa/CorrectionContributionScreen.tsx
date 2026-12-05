@@ -361,13 +361,13 @@ function CorrectionForm({
     (c.submitUncertain ||
       Boolean(
         editable &&
-          c.matching &&
-          policy &&
-          c.consent.collection &&
-          (!read.task.recordingMode || Boolean(audio)) &&
-          (!policy.requiredScopes.includes('training') || c.consent.training) &&
-          (!policy.requiredScopes.includes('research') || c.consent.research) &&
-          !limits.some((x) => String(form[x.field] ?? '').length > x.max)
+        c.matching &&
+        policy &&
+        c.consent.collection &&
+        (!read.task.recordingMode || Boolean(audio)) &&
+        (!policy.requiredScopes.includes('training') || c.consent.training) &&
+        (!policy.requiredScopes.includes('research') || c.consent.research) &&
+        !limits.some((x) => String(form[x.field] ?? '').length > x.max)
       ));
   const executeWithdraw = () => {
     setWithdrawDialogOpen(false);
@@ -495,8 +495,8 @@ function CorrectionForm({
                 )}
               {read.needsFixExplanation.decisionReasons.length === 0 &&
                 read.needsFixExplanation.voteComments.length === 0 &&
-                !(read.needsFixExplanation.issueCodes?.length) &&
-                !(read.needsFixExplanation.suggestedFixes?.length) && (
+                !read.needsFixExplanation.issueCodes?.length &&
+                !read.needsFixExplanation.suggestedFixes?.length && (
                   <p>A correction was requested without additional details.</p>
                 )}
               {read.task.recordingMode && (
@@ -508,29 +508,33 @@ function CorrectionForm({
                   onReady={setAudio}
                 />
               )}
-              {limits.filter(({ field }) => read.task.recordingMode !== 'read_phrase' || field !== 'targetText').map(({ field, label, max }) => (
-                <label key={field} className="block space-y-1">
-                  <span className="text-sm font-medium">
-                    {label} ({String(form[field] ?? '').length}/{max})
-                  </span>
-                  <textarea
-                    aria-label={label}
-                    className="min-h-24 w-full rounded-md border bg-background p-3"
-                    value={form[field] ?? ''}
-                    disabled={c.busy || c.stale || c.submitUncertain || c.saveUncertain}
-                    onKeyDown={(e) => {
-                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && canSubmitCorrection) {
-                        e.preventDefault();
-                        void c.submit(audio).catch(() => {});
-                      }
-                    }}
-                    onChange={(e) => c.setField(field, e.target.value)}
-                  />
-                  {String(form[field] ?? '').length > max && (
-                    <span className="text-sm text-destructive">Maximum {max} characters.</span>
-                  )}
-                </label>
-              ))}
+              {limits
+                .filter(
+                  ({ field }) => read.task.recordingMode !== 'read_phrase' || field !== 'targetText'
+                )
+                .map(({ field, label, max }) => (
+                  <label key={field} className="block space-y-1">
+                    <span className="text-sm font-medium">
+                      {label} ({String(form[field] ?? '').length}/{max})
+                    </span>
+                    <textarea
+                      aria-label={label}
+                      className="min-h-24 w-full rounded-md border bg-background p-3"
+                      value={form[field] ?? ''}
+                      disabled={c.busy || c.stale || c.submitUncertain || c.saveUncertain}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && canSubmitCorrection) {
+                          e.preventDefault();
+                          void c.submit(audio).catch(() => {});
+                        }
+                      }}
+                      onChange={(e) => c.setField(field, e.target.value)}
+                    />
+                    {String(form[field] ?? '').length > max && (
+                      <span className="text-sm text-destructive">Maximum {max} characters.</span>
+                    )}
+                  </label>
+                ))}
               {!policy && (
                 <div role="status" className="space-y-2 rounded bg-muted p-3 text-sm">
                   <p>
@@ -574,28 +578,33 @@ function CorrectionForm({
                         c.setConsent((old) => ({ ...old, collection: e.target.checked }))
                       }
                     />
-                    <span>{read.task.recordingMode ? 'Allow Samiati to store this new recording and let authorized reviewers listen to it.' : 'Allow collection of this correction under these terms'}</span>
+                    <span>
+                      {read.task.recordingMode
+                        ? 'Allow Samiati to store this new recording and let authorized reviewers listen to it.'
+                        : 'Allow collection of this correction under these terms'}
+                    </span>
                   </label>
-                  {!read.task.recordingMode && (['training', 'research'] as const).map((scope) => (
-                    <label
-                      key={scope}
-                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
-                    >
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 accent-primary"
-                        checked={c.consent[scope]}
-                        disabled={c.busy || c.submitUncertain || c.saveUncertain}
-                        onChange={(e) =>
-                          c.setConsent((old) => ({ ...old, [scope]: e.target.checked }))
-                        }
-                      />
-                      <span>
-                        {scope === 'training' ? 'Allow training use' : 'Allow research use'}
-                        {policy.requiredScopes.includes(scope) && ' (required)'}
-                      </span>
-                    </label>
-                  ))}
+                  {!read.task.recordingMode &&
+                    (['training', 'research'] as const).map((scope) => (
+                      <label
+                        key={scope}
+                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-primary"
+                          checked={c.consent[scope]}
+                          disabled={c.busy || c.submitUncertain || c.saveUncertain}
+                          onChange={(e) =>
+                            c.setConsent((old) => ({ ...old, [scope]: e.target.checked }))
+                          }
+                        />
+                        <span>
+                          {scope === 'training' ? 'Allow training use' : 'Allow research use'}
+                          {policy.requiredScopes.includes(scope) && ' (required)'}
+                        </span>
+                      </label>
+                    ))}
                   <p className="text-sm">
                     Public attribution is off. You can save without submitting.
                   </p>
@@ -710,7 +719,12 @@ function CorrectionForm({
   );
 }
 
-function CorrectionRecordingInput({ owner, item, disabled, onReady }: {
+function CorrectionRecordingInput({
+  owner,
+  item,
+  disabled,
+  onReady,
+}: {
   owner: string;
   item: string;
   disabled: boolean;
@@ -720,16 +734,37 @@ function CorrectionRecordingInput({ owner, item, disabled, onReady }: {
   const [active, setActive] = useState(false);
   const send = useAction(api.changa.corrections.submitAudioCorrection);
   useEffect(() => {
-    onReady(recording && !active && status !== 'saving'
-      ? { recording, send, onConfirmed: () => { void clear(); } }
-      : undefined);
+    onReady(
+      recording && !active && status !== 'saving'
+        ? {
+            recording,
+            send,
+            onConfirmed: () => {
+              void clear();
+            },
+          }
+        : undefined
+    );
     return () => onReady(undefined);
   }, [active, clear, onReady, recording, send, status]);
   return (
     <div className="space-y-2">
-      <ChangaRecorder clip={recording?.clip} disabled={disabled || status === 'loading' || status === 'saving'} onCapture={(clip) => void capture(clip)} onRecordingChange={setActive} />
-      {status === 'saved' && <p role="status" className="text-sm">Replacement recording saved on this device.</p>}
-      {status === 'memory' && <p role="alert" className="text-sm">Keep this page open until you submit. The new recording could not be saved on this device.</p>}
+      <ChangaRecorder
+        clip={recording?.clip}
+        disabled={disabled || status === 'loading' || status === 'saving'}
+        onCapture={(clip) => void capture(clip)}
+        onRecordingChange={setActive}
+      />
+      {status === 'saved' && (
+        <p role="status" className="text-sm">
+          Replacement recording saved on this device.
+        </p>
+      )}
+      {status === 'memory' && (
+        <p role="alert" className="text-sm">
+          Keep this page open until you submit. The new recording could not be saved on this device.
+        </p>
+      )}
     </div>
   );
 }

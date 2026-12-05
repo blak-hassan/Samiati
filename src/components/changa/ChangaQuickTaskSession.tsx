@@ -13,7 +13,10 @@ import {
 } from '../../lib/changaDraftRecovery';
 import TaskContributionScreen from './TaskContributionScreen';
 import { recentRecordingTaskIds } from '../../lib/changaRecordingDraft';
-import { isChangaRecordingMode, type ChangaContributionFormat } from '../../../convex/changa/recordingFormats';
+import {
+  isChangaRecordingMode,
+  type ChangaContributionFormat,
+} from '../../../convex/changa/recordingFormats';
 
 export type PilotContributionTask = Doc<'changaTasks'> & {
   taskType: 'lexicon_entry' | 'phrase_translation' | 'sentence_translation' | 'audio_reading';
@@ -24,8 +27,9 @@ export function isPilotContributionTask(
 ): task is PilotContributionTask {
   return (
     !!task &&
-    (task.taskType === 'audio_reading' ? isChangaRecordingMode(task.recordingMode) :
-      ['lexicon_entry', 'phrase_translation', 'sentence_translation'].includes(task.taskType))
+    (task.taskType === 'audio_reading'
+      ? isChangaRecordingMode(task.recordingMode)
+      : ['lexicon_entry', 'phrase_translation', 'sentence_translation'].includes(task.taskType))
   );
 }
 
@@ -65,14 +69,23 @@ export default function ChangaQuickTaskSession({
   const [autoScans, setAutoScans] = useState(0);
   const [browsing, setBrowsing] = useState(false);
   const [localIds, setLocalIds] = useState(() => getRecentChangaDraftRecoveryTaskIds(accountId));
-  const [waitingForRecordings, setWaitingForRecordings] = useState(recordingEnabled && !initialTask);
+  const [waitingForRecordings, setWaitingForRecordings] = useState(
+    recordingEnabled && !initialTask
+  );
   useEffect(() => {
     if (!recordingEnabled || initialTask) return;
     let current = true;
-    void recentRecordingTaskIds(accountId).then((ids) => {
-      if (current) setLocalIds((previous) => [...new Set([...ids, ...previous])].slice(0, 20));
-    }).catch(() => undefined).finally(() => { if (current) setWaitingForRecordings(false); });
-    return () => { current = false; };
+    void recentRecordingTaskIds(accountId)
+      .then((ids) => {
+        if (current) setLocalIds((previous) => [...new Set([...ids, ...previous])].slice(0, 20));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (current) setWaitingForRecordings(false);
+      });
+    return () => {
+      current = false;
+    };
   }, [accountId, initialTask, recordingEnabled]);
   const [localIndex, setLocalIndex] = useState(0);
   const [localTask, setLocalTask] = useState<PilotContributionTask | null>(null);
@@ -82,9 +95,7 @@ export default function ChangaQuickTaskSession({
   const [sprintAutoAdvance, setSprintAutoAdvance] = useState(false);
   const inviteConversionRef = (api.changa as { invites?: typeof api.changa.invites }).invites
     ?.recordInviteConversion;
-  const recordInviteConversion = useMutation(
-    inviteConversionRef ?? api.changa.tasks.skipTask
-  );
+  const recordInviteConversion = useMutation(inviteConversionRef ?? api.changa.tasks.skipTask);
   const SPRINT_GOAL = 5;
   const capacity = useQuery(api.changa.tasks.getCollectionCapacity, {
     expectedClerkId: accountId,
@@ -282,7 +293,9 @@ export default function ChangaQuickTaskSession({
               <div className="h-1.5 w-36 overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full bg-primary transition-all"
-                  style={{ width: `${Math.min(100, Math.round((sprintCount / SPRINT_GOAL) * 100))}%` }}
+                  style={{
+                    width: `${Math.min(100, Math.round((sprintCount / SPRINT_GOAL) * 100))}%`,
+                  }}
                 />
               </div>
             </div>
@@ -351,7 +364,7 @@ export default function ChangaQuickTaskSession({
             capacity.message ??
             'New tasks are paused while contributions are reviewed.'}
         </p>
-        </Card>
+      </Card>
     );
 
   return wrap(
