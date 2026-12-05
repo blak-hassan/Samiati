@@ -34,7 +34,7 @@ type SpeechRecognitionLike = {
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -410,6 +410,7 @@ function ChatSurface({
   const [voiceConsentOpen, setVoiceConsentOpen] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const voiceConsentConfirm = useRef<HTMLButtonElement>(null);
+  const dictationStopTimer = useRef<number | undefined>(undefined);
   const languageOptions = managedGeneration?.languages ?? [];
   const selectedLanguage =
     languageOptions.find((language) => language.code === selectedLanguageCode) ?? null;
@@ -439,14 +440,21 @@ function ChatSurface({
   const voiceDisabledReason = !dictationLocale
     ? 'Browser dictation is only available for English or Kiswahili when that text language is enabled.'
     : undefined;
-  const submitDisabledReason =
-    user && !user.isGuest && (!managedGeneration?.canSubmit || !selectedLanguage)
+  const submitDisabledReason = isRecording
+    ? 'Stop dictation and review your draft before sending.'
+    : user && !user.isGuest && (!managedGeneration?.canSubmit || !selectedLanguage)
       ? preferredLanguageNotice ||
         capabilityNotice ||
         'Text chat is not ready. Your draft has not been sent.'
       : undefined;
 
+  const clearDictationStopTimer = useCallback(() => {
+    window.clearTimeout(dictationStopTimer.current);
+    dictationStopTimer.current = undefined;
+  }, []);
+
   const abortDictation = useCallback(() => {
+    clearDictationStopTimer();
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     if (!recognition) return;
@@ -456,9 +464,19 @@ function ChatSurface({
     } catch {
       // Already stopped by the browser.
     }
-  }, []);
+  }, [clearDictationStopTimer]);
 
   useEffect(() => abortDictation, [abortDictation]);
+  useEffect(() => {
+    const stopWhenHidden = () => {
+      if (!document.hidden || !recognitionRef.current) return;
+      abortDictation();
+      setIsRecording(false);
+      setStatus('Dictation stopped when this tab was hidden. Your draft was kept.');
+    };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    return () => document.removeEventListener('visibilitychange', stopWhenHidden);
+  }, [abortDictation]);
   useEffect(() => {
     if (voiceConsentOpen) voiceConsentConfirm.current?.focus();
   }, [voiceConsentOpen]);
@@ -466,7 +484,13 @@ function ChatSurface({
   const handleVoiceInput = useCallback(() => {
     if (isSearching || !dictationLocale) return;
     if (recognitionRef.current) {
+      if (dictationStopTimer.current !== undefined) return;
       try {
+        dictationStopTimer.current = window.setTimeout(() => {
+          abortDictation();
+          setIsRecording(false);
+          setStatus('The browser did not finish dictation. Your draft was kept; you can try again.');
+        }, 3000);
         recognitionRef.current.stop();
       } catch {
         abortDictation();
@@ -512,14 +536,27 @@ function ChatSurface({
         if (result.isFinal) finalSegments[i] = result?.[0]?.transcript ?? '';
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = ({ error } = {}) => {
       if (recognitionRef.current !== recognition) return;
       abortDictation();
       setIsRecording(false);
-      setStatus('Browser dictation could not capture audio. Your typed draft was kept.');
+      const reason =
+        error === 'not-allowed' || error === 'service-not-allowed'
+          ? 'Microphone or speech access was blocked. Check your browser permissions before retrying.'
+          : error === 'audio-capture'
+            ? 'No available microphone was found. Connect one before retrying.'
+            : error === 'network'
+              ? 'The browser speech service could not connect. Check your connection before retrying.'
+              : error === 'language-not-supported'
+                ? 'This browser does not support dictation for this language.'
+                : error === 'no-speech'
+                  ? 'No words were captured. Try again when you are ready.'
+                  : 'Browser dictation stopped.';
+      setStatus(reason + ' Your draft was kept.');
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
+      clearDictationStopTimer();
       recognitionRef.current = null;
       setIsRecording(false);
       if (queryRef.current !== original) {
@@ -545,7 +582,7 @@ function ChatSurface({
       setIsRecording(false);
       setStatus('Browser dictation could not start. Your typed draft was kept.');
     }
-  }, [abortDictation, dictationLocale, handleQueryChange, isSearching]);
+  }, [abortDictation, clearDictationStopTimer, dictationLocale, handleQueryChange, isSearching]);
 
   const serverMessages = useMemo(
     () => activeConversation?.messages ?? [],
@@ -766,12 +803,17 @@ function ChatSurface({
   const handleLanguageSelect = useCallback(
     (language: Language) => {
       if (isSearching) return;
+      const wasRecording = Boolean(recognitionRef.current);
+      abortDictation();
+      setIsRecording(false);
       setVoiceConsentOpen(false);
-      setStatus('');
+      setStatus(
+        wasRecording ? 'Dictation stopped when you changed language. Your draft was kept.' : ''
+      );
       setSelectedLanguageCode(language.code);
       updateSetting('preferredLanguage', language.code);
     },
-    [isSearching, updateSetting]
+    [abortDictation, isSearching, updateSetting]
   );
 
   const handleAttachDocument = useCallback(() => {

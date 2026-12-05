@@ -152,7 +152,7 @@ function SearchHero({
                 onSelect={onLanguageSelect}
                 availableLanguages={availableLanguages}
                 capabilitiesAvailable={languageCapabilitiesAvailable}
-                disabled={busy}
+                disabled={isSearching || isTranscribing}
               />
             )}
           </div>

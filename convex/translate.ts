@@ -101,6 +101,10 @@ function validateEndpoint(configuredUrl: string | undefined): string | undefined
     return endpoint.toString();
 }
 
+const SUNFLOWER_ROUTER_URL = "https://router.huggingface.co/v1/chat/completions";
+const SUNFLOWER_BASE_MODEL = "BlakHasan/Sunflower-Gemma4-E2B";
+const TRANSLATION_TIMEOUT_MS = 20_000;
+
 async function callSunflower(text: string, sourceLang: string, targetLang: string): Promise<string> {
     requireLegacyAi();
     const apiKey = process.env.HUGGINGFACE_API_KEY;
@@ -122,15 +126,23 @@ async function callSunflower(text: string, sourceLang: string, targetLang: strin
     const configuredUrl = isKikPair
         ? (kiEn ? process.env.SUNFLOWER_MT_KIK_EN_URL : process.env.SUNFLOWER_MT_KIK_URL)
         : undefined;
+    const configuredModel = isKikPair
+        ? (kiEn ? process.env.SUNFLOWER_MT_KIK_EN_MODEL : process.env.SUNFLOWER_MT_KIK_MODEL)?.trim()
+        : undefined;
     let routedUrl: string;
     try {
-        routedUrl = validateEndpoint(configuredUrl) ||
-            "https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B";
+        routedUrl = validateEndpoint(configuredUrl) || SUNFLOWER_ROUTER_URL;
     } catch {
         console.error("[Sunflower] Invalid translation endpoint configuration");
         return "ERROR: Translation service configuration is invalid.";
     }
-    const modelId = routedUrl.replace(/\/+$/, '').split('/').pop() || "BlakHasan/Sunflower-Gemma4-E2B";
+    // Preserve compatibility for deployments whose dedicated endpoint encodes the model
+    // in its path. OpenAI-compatible /v1/chat/completions endpoints use a supplied model ID.
+    const dedicatedPath = new URL(routedUrl).pathname.replace(/\/+$/, '');
+    const modelId = configuredModel ||
+        (routedUrl !== SUNFLOWER_ROUTER_URL && !dedicatedPath.endsWith('/chat/completions')
+            ? dedicatedPath.split('/').pop() || SUNFLOWER_BASE_MODEL
+            : SUNFLOWER_BASE_MODEL);
 
     console.log(`[Sunflower] Translating ${sourceName} to ${langName} via ${modelId}...`);
 
@@ -140,12 +152,10 @@ async function callSunflower(text: string, sourceLang: string, targetLang: strin
     }
 
     try {
-        // Use router.huggingface.co for better reliability on free tier
-        const url = routedUrl;
-
-        const response = await fetch(url, {
+        const response = await fetch(routedUrl, {
             method: "POST",
             redirect: "error",
+            signal: AbortSignal.timeout(TRANSLATION_TIMEOUT_MS),
             headers: {
                 "Authorization": `Bearer ${apiKey}`,
                 "Content-Type": "application/json",
@@ -164,7 +174,6 @@ async function callSunflower(text: string, sourceLang: string, targetLang: strin
                 ],
                 max_tokens: 512,
                 temperature: 0.0,
-                do_sample: false,
             }),
         });
 
@@ -196,9 +205,8 @@ async function callSunflower(text: string, sourceLang: string, targetLang: strin
         const result = await response.json();
 
         // HuggingFace chat completion returns: { choices: [{ message: { content: "..." } }] }
-        if (result?.choices?.[0]?.message?.content) {
-            return result.choices[0].message.content.trim();
-        }
+        const content = result?.choices?.[0]?.message?.content;
+        if (typeof content === "string" && content.trim()) return content.trim();
 
         console.error("[Sunflower] Unexpected response format");
         return "ERROR: Translation service returned an unexpected response format.";

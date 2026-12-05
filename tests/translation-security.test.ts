@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translateText } from "../convex/translate";
 
 const fakeToken = "fake-huggingface-token";
-const fallbackUrl = "https://router.huggingface.co/BlakHasan/Sunflower-Gemma4-E2B";
+const fallbackUrl = "https://router.huggingface.co/v1/chat/completions";
 const translationArgs = {
   text: "hello",
   sourceLanguage: "en",
@@ -43,6 +43,8 @@ beforeEach(() => {
   vi.stubEnv("SAMIATI_ENABLE_LEGACY_AI", "true");
   vi.stubEnv("SUNFLOWER_MT_KIK_URL", "");
   vi.stubEnv("SUNFLOWER_MT_KIK_EN_URL", "");
+  vi.stubEnv("SUNFLOWER_MT_KIK_MODEL", "");
+  vi.stubEnv("SUNFLOWER_MT_KIK_EN_MODEL", "");
 });
 
 afterEach(() => {
@@ -77,7 +79,7 @@ describe("translation egress security", () => {
       "Content-Type": "application/json",
     });
     const requestBody = JSON.parse(String(options?.body));
-    expect(requestBody.model).toBe("Sunflower-Gemma4-E2B");
+    expect(requestBody.model).toBe("BlakHasan/Sunflower-Gemma4-E2B");
     expect(requestBody.messages[1]).toEqual({
       role: "user",
       content: "Translate from English to Kikuyu: hello",
