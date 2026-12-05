@@ -121,6 +121,6 @@ it('filters Following by verified byline or publisher, and orders Latest by real
     key: 'africasacountry.com',
     following: true,
   });
-  const following = await reader.query(api.discover.following.getFollowingFeed);
+  const following = await reader.query(api.discover.following.getFollowingFeed, {});
   expect(following.map(({ topicTitle }) => topicTitle)).toEqual(['Verified newer']);
 });
