@@ -178,7 +178,9 @@ function AdminAccess({ accountId }: { accountId: string }) {
       </Field>
       {!access.canWrite && <p role="status">Intake is closed. You can inspect existing work.</p>}
       <ChangaPilotReport accountId={accountId} />
-      <ChangaLanguageRequestSummary accountId={accountId} />
+      {process.env.NEXT_PUBLIC_SAMIATI_CHANGA_LANGUAGE_REQUESTS === '1' && (
+        <ChangaLanguageRequestSummary accountId={accountId} />
+      )}
       {access.audioEnabled && access.canWrite && (
         <RecordingPromptForm key={language} accountId={accountId} language={language} />
       )}
