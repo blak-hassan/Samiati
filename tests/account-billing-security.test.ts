@@ -6,6 +6,7 @@ import {
   cancelSubscription,
   getActiveSubscription,
   getBillingHistory,
+  getUserPlanTier,
   recordDunningAttempt,
   recordRenewalAttempt,
   startSubscription,
@@ -116,6 +117,20 @@ function context(subject: string | null = owner.clerkId, overrides: Tables = {})
           filter(q);
           rows = rows.filter((row) => predicates.every(([field, value]) => row[field] === value));
           indexReads.push({ table, index, predicates });
+          return chain;
+        },
+        filter: (apply: (q: {
+          field: (name: string) => string;
+          eq: (field: string, value: unknown) => (row: Row) => boolean;
+          gt: (field: string, value: number) => (row: Row) => boolean;
+          and: (...filters: ((row: Row) => boolean)[]) => (row: Row) => boolean;
+        }) => (row: Row) => boolean) => {
+          rows = rows.filter(apply({
+            field: (name) => name,
+            eq: (field, value) => (row) => row[field] === value,
+            gt: (field, value) => (row) => Number(row[field]) > value,
+            and: (...filters) => (row) => filters.every((check) => check(row)),
+          }));
           return chain;
         },
         order: (direction: 'asc' | 'desc') => {
@@ -520,5 +535,30 @@ describe('handle update uniqueness', () => {
       'without authentication'
     );
     expectNoWrites(db);
+  });
+});
+
+describe('paid plan entitlement', () => {
+  it.each(['pending', 'past_due', 'expired', 'canceled'])(
+    'does not grant paid access for a %s order',
+    async (status) => {
+      const { ctx } = context(owner.clerkId, { subscriptions: [{ ...subscription, status }] });
+      await expect(getHandler(getUserPlanTier)(ctx, { clerkId: owner.clerkId })).resolves.toBe('free');
+    }
+  );
+
+  it('retains valid access while a newer order is pending', async () => {
+    const { ctx } = context(owner.clerkId, {
+      subscriptions: [
+        subscription,
+        { ...subscription, _id: 'renewal', _creationTime: 3, plan: 'fluent', status: 'pending' },
+      ],
+    });
+    await expect(getHandler(getUserPlanTier)(ctx, { clerkId: owner.clerkId })).resolves.toBe('learner');
+  });
+
+  it('does not grant access at the exact expiration boundary', async () => {
+    const { ctx } = context(owner.clerkId, { subscriptions: [{ ...subscription, currentPeriodEnd: now }] });
+    await expect(getHandler(getUserPlanTier)(ctx, { clerkId: owner.clerkId })).resolves.toBe('free');
   });
 });

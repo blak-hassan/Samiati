@@ -1147,6 +1147,18 @@ export default defineSchema({
     .index('by_status', ['status'])
     .index('by_currentPeriodEnd', ['currentPeriodEnd']),
 
+  // Sandbox records are not consulted by the live entitlement or receipt code.
+  paystackSandboxOrders: defineTable({
+    reference: v.string(),
+    subject: v.string(),
+    email: v.string(),
+    status: v.union(v.literal('pending'), v.literal('not_paid'), v.literal('verified')),
+    testReceiptId: v.optional(v.string()),
+    verifiedAt: v.optional(v.number()),
+  })
+    .index('by_reference', ['reference'])
+    .index('by_subject', ['subject']),
+
   billingEvents: defineTable({
     userId: v.id('users'),
     subscriptionId: v.id('subscriptions'),

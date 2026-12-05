@@ -1,3 +1,5 @@
+import type { Id } from "../_generated/dataModel";
+import { isSandboxReference, requireSandboxConfig, submitSandboxCharge, verifySandboxCharge } from "./paystackSandbox";
 import { v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, query } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -35,6 +37,7 @@ export const verifySubscriptionOwnership = internalQuery({
 });
 
 async function paystackHeaders() {
+    requireCapability("billing");
     return {
         Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
         "Content-Type": "application/json",
@@ -76,54 +79,8 @@ export const saveCustomer = internalMutation({
     },
 });
 
-export const activateFromCard = internalMutation({
-    args: {
-        subscriptionId: v.id("subscriptions"),
-        paystackReference: v.string(),
-    },
-    handler: async (ctx, args) => {
-        const now = Date.now();
-        const periodMs = 30 * 24 * 60 * 60 * 1000;
-
-        await ctx.db.patch(args.subscriptionId, {
-            status: "active",
-            currentPeriodStart: now,
-            currentPeriodEnd: now + periodMs,
-            failedPaymentAttempts: 0,
-            lastFailedPaymentAt: undefined,
-            nextRetryAt: undefined,
-            updatedAt: now,
-        });
-    },
-});
-
-export const recordBillingEvent = internalMutation({
-    args: {
-        userId: v.id("users"),
-        subscriptionId: v.id("subscriptions"),
-        amountCents: v.number(),
-        currency: v.string(),
-        paystackReference: v.string(),
-    },
-    handler: async (ctx, args) => {
-        await ctx.db.insert("billingEvents", {
-            userId: args.userId,
-            subscriptionId: args.subscriptionId,
-            type: "payment.succeeded",
-            amountCents: args.amountCents,
-            currency: args.currency,
-            paystackReference: args.paystackReference,
-            description: "Card payment received via Paystack",
-            createdAt: Date.now(),
-        });
-    },
-});
-
-// ── Actions ──────────────────────────────────────────────────────────────────
-
-/**
- * Create a Paystack customer for a user.
- */
+// The old split activation and receipt mutations have no callers. Keep live
+// entitlement writes out of the sandbox and require a reviewed atomic path.
 export const createCustomer = internalAction({
     args: {
         userId: v.id("users"),
@@ -197,45 +154,14 @@ export const initializeTransaction = internalAction({
 });
 
 /**
- * Verify a Paystack transaction after callback.
+ * Retired legacy verification. The browser callback no longer grants access.
  */
 export const verifyTransaction = internalAction({
-    args: {
-        reference: v.string(),
-    },
-    handler: async (ctx, args) => {
-        const res = await fetch(`${PAYSTACK_BASE_URL}/transaction/verify/${args.reference}`, {
-            headers: await paystackHeaders(),
-        });
-
-        const data = await res.json();
-        if (!data.status) throw new Error(`Paystack verify failed: ${data.message}`);
-
-        const { metadata, amount } = data.data;
-        const userId = metadata.userId;
-        const subscriptionId = metadata.subscriptionId;
-
-        if (data.data.status === "success") {
-            await ctx.runMutation(internal.payments.paystack.activateFromCard, {
-                subscriptionId,
-                paystackReference: args.reference,
-            });
-
-            await ctx.runMutation(internal.payments.paystack.recordBillingEvent, {
-                userId,
-                subscriptionId,
-                amountCents: amount,
-                currency: data.data.currency,
-                paystackReference: args.reference,
-            });
-
-            return { success: true };
-        }
-
-        return { success: false, status: data.data.status };
+    args: { reference: v.string() },
+    handler: async () => {
+        throw new Error("Legacy Paystack verification is disabled. Use the isolated sandbox for provider tests.");
     },
 });
-
 /**
  * Create a Paystack subscription (for recurring card billing).
  */
@@ -357,5 +283,103 @@ export const initializePayment = action({
             amountCents,
             currency: args.currency,
         });
+    },
+});
+
+// ── Isolated M-PESA provider smoke test ──────────────────────────────────────
+// This sandbox never writes subscriptions, real receipts, usage or entitlements.
+export const reserveSandboxOrder = internalMutation({
+    args: { reference: v.string(), subject: v.string() },
+    handler: async (ctx, { reference, subject }): Promise<Id<"paystackSandboxOrders">> => {
+        const config = requireSandboxConfig();
+        if (subject !== config.subject || !isSandboxReference(reference)) throw new Error("Unauthorized");
+        const now = Date.now();
+        const latest = await ctx.db.query("paystackSandboxOrders")
+            .withIndex("by_subject", q => q.eq("subject", subject)).order("desc").first();
+        if (latest && now - latest._creationTime < 30_000) {
+            throw new Error("Wait before starting another sandbox order.");
+        }
+        return await ctx.db.insert("paystackSandboxOrders", { reference, subject, email: config.email, status: "pending" });
+    },
+});
+
+export const readSandboxOrder = internalQuery({
+    args: { reference: v.string(), subject: v.string() },
+    handler: async (ctx, { reference, subject }) => {
+        const config = requireSandboxConfig();
+        if (subject !== config.subject || !isSandboxReference(reference)) throw new Error("Unauthorized");
+        const order = await ctx.db.query("paystackSandboxOrders")
+            .withIndex("by_reference", q => q.eq("reference", reference)).unique();
+        return order?.subject === subject ? order : null;
+    },
+});
+
+type SandboxStatus = "pending" | "not_paid" | "verified";
+
+export const confirmSandboxOrder = internalMutation({
+    args: { orderId: v.id("paystackSandboxOrders"), subject: v.string(), reference: v.string(),
+        result: v.union(
+            v.object({ status: v.literal("verified"), transactionId: v.number() }),
+            v.object({ status: v.literal("not_paid") }),
+            v.object({ status: v.literal("pending") }),
+        ),
+    },
+    handler: async (ctx, { orderId, subject, reference, result }): Promise<SandboxStatus> => {
+        const config = requireSandboxConfig();
+        const order = await ctx.db.get(orderId);
+        if (subject !== config.subject || order?.subject !== subject ||
+            order.reference !== reference || order.email !== config.email) throw new Error("Unauthorized");
+        // An independently verified success supersedes a prior pending or unsuccessful check.
+        // Only the first verified result records a test receipt. Later checks cannot issue another.
+        if (order.status === "verified") return "verified";
+        if (result.status === "verified") {
+            await ctx.db.patch(orderId, { status: "verified", testReceiptId: String(result.transactionId), verifiedAt: Date.now() });
+            return "verified";
+        }
+        if (result.status === "not_paid" && order.status === "pending") {
+            await ctx.db.patch(orderId, { status: "not_paid" });
+            return "not_paid";
+        }
+        return order.status;
+    },
+});
+
+export const startSandboxMpesa = action({
+    args: {},
+    handler: async (ctx): Promise<{ reference: string; acknowledged: boolean }> => {
+        const { key, subject, email } = requireSandboxConfig();
+        if ((await ctx.auth.getUserIdentity())?.subject !== subject) throw new Error("Unauthorized");
+        const reference = `samiati-test-${crypto.randomUUID().replace(/-/g, "")}`;
+        await ctx.runMutation(internal.payments.paystack.reserveSandboxOrder, { reference, subject });
+        try {
+            await submitSandboxCharge(key, reference, email);
+            return { reference, acknowledged: true };
+        } catch {
+            // On a network failure the charge may have reached Paystack. Do not retry the charge;
+            // give the tester the same reference to reconcile instead.
+            return { reference, acknowledged: false };
+        }
+    },
+});
+
+export const reconcileSandboxMpesa = action({
+    args: { reference: v.string() },
+    handler: async (ctx, { reference }): Promise<{ status: SandboxStatus; testReceiptId?: string }> => {
+        const { key, subject } = requireSandboxConfig();
+        if ((await ctx.auth.getUserIdentity())?.subject !== subject) throw new Error("Unauthorized");
+        const order = await ctx.runQuery(internal.payments.paystack.readSandboxOrder, { reference, subject });
+        if (!order) throw new Error("Sandbox order not found.");
+        if (order.status === "verified") return { status: "verified", testReceiptId: order.testReceiptId };
+
+        const result = await verifySandboxCharge(key, reference, order.email);
+        const status = await ctx.runMutation(internal.payments.paystack.confirmSandboxOrder, {
+            orderId: order._id, subject, reference, result,
+        });
+        // Re-read the persisted result instead of returning the transport response; another
+        // reconciliation could win the race and store the receipt first.
+        const final = status === "verified"
+            ? await ctx.runQuery(internal.payments.paystack.readSandboxOrder, { reference, subject })
+            : null;
+        return final?.testReceiptId ? { status, testReceiptId: final.testReceiptId } : { status };
     },
 });

@@ -38,10 +38,14 @@ export const getUserPlanTier = internalQuery({
         const subscription = await ctx.db
             .query("subscriptions")
             .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .filter(q => q.and(
+                q.eq(q.field("status"), "active"),
+                q.gt(q.field("currentPeriodEnd"), Date.now())
+            ))
             .order("desc")
             .first();
 
-        if (!subscription || subscription.status === "canceled" || subscription.status === "expired") {
+        if (!subscription || subscription.status !== "active") {
             return "free";
         }
 

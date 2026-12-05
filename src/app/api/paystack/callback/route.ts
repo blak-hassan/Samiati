@@ -5,16 +5,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.redirect(new URL('/checkout', request.url));
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    await request.json();
-
-    // Paystack sends webhook events here
-    // Verify the webhook signature in production
-
-    return NextResponse.json({ status: 'ok' });
-  } catch (error) {
-    console.error('Paystack webhook error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
+export async function POST() {
+  // Explicitly reject delivery while billing is paused; never falsely acknowledge a processed event.
+  return NextResponse.json({ error: 'Payment webhooks are unavailable' }, { status: 503 });
 }
