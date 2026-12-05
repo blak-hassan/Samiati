@@ -5,7 +5,7 @@ export const SANDBOX_PHONE = "+254710000000";
 const URL = "https://api.paystack.co";
 const SYNTHETIC_EMAIL = /^samiati-sandbox(?:[+.-][a-z0-9-]+)?@example\.com$/;
 
-export function requireSandboxConfig(env = process.env): { key: string; subject: string; email: string } {
+export function requireSandboxConfig(env: Record<string, string | undefined> = process.env): { key: string; subject: string; email: string } {
     const { SAMIATI_PAYSTACK_SANDBOX_KEY: key, SAMIATI_PAYSTACK_SANDBOX_SUBJECT: subject,
         SAMIATI_PAYSTACK_SANDBOX_EMAIL: email } = env;
     if (env.SAMIATI_ENABLE_PAYSTACK_SANDBOX !== "true" || env.SAMIATI_ENABLE_BILLING === "true" ||
